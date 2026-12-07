@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AuthContext } from "../auth/AuthContext";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "../lib/api";
-import { createAuthValue, withAuth } from "../test/auth";
+import { createAuthValue } from "../test/auth";
 import type { SourceDetail } from "../types";
 import { SourcePage } from "./SourcePage";
 
@@ -25,10 +26,13 @@ const source: SourceDetail = {
   data_origin: "LIVE",
 };
 
-function renderSource(auth = createAuthValue()) {
+function renderSource(auth = createAuthValue(), entry: string | { pathname: string; state: unknown } = "/sources/source-1") {
   render(
-    <Routes><Route path="/sources/:sourceId" element={<SourcePage />} /></Routes>,
-    { wrapper: withAuth(auth, ["/sources/source-1"]) },
+    <AuthContext.Provider value={auth}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes><Route path="/sources/:sourceId" element={<SourcePage />} /></Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>,
   );
   return auth;
 }
@@ -73,5 +77,31 @@ describe("SourcePage", () => {
     sourceMock.mockRejectedValue(new ApiError("Authentication required.", 401, "unauthorized"));
     const auth = renderSource();
     await vi.waitFor(() => expect(auth.expireSession).toHaveBeenCalled());
+  });
+
+  it("shows the AI analysis passed from the Dashboard", async () => {
+    sourceMock.mockResolvedValue(source);
+    renderSource(createAuthValue(), {
+      pathname: "/sources/source-1",
+      state: {
+        item: {
+          item_id: "item-1", tenant_id: "tenant-1", owner_id: "owner-1", source_id: "source-1", score: 91,
+          summary: "Synthetic AI summary", importance_reason: "Synthetic AI reason", next_step: "Synthetic AI step",
+          source_timestamp: "2026-12-07T10:17:00Z", data_origin: "LIVE",
+        },
+      },
+    });
+    const panel = await screen.findByRole("complementary", { name: "Анализ AI" });
+    expect(panel).toHaveTextContent("Synthetic AI summary");
+    expect(panel).toHaveTextContent("Synthetic AI reason");
+    expect(panel).toHaveTextContent("Synthetic AI step");
+    expect(panel).toHaveTextContent("Срочно · 91/100");
+  });
+
+  it("ignores router state for another source", async () => {
+    sourceMock.mockResolvedValue(source);
+    renderSource(createAuthValue(), { pathname: "/sources/source-1", state: { item: { source_id: "other", score: 1 } } });
+    expect(await screen.findByRole("heading", { name: "Synthetic subject" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Анализ AI" })).not.toBeInTheDocument();
   });
 });

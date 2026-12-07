@@ -100,3 +100,13 @@
 Создан [MR !11 — docs: bootstrap parallel team development](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/11) из `feat/kimi/team-bootstrap` в `main`.
 
 Первый documentation commit: `a4ead87`. MR содержит результаты проверок и предупреждение `npm audit`. Auto-merge и самостоятельный merge не выполняются; решение остается за владельцем проекта.
+
+## 9. Frontend — Claude Code (07.12.2026)
+
+**Проверено локально / mock-tested**, live API и VPS не использовались.
+
+- !13 `feat/claude/yandex-integration-ui` и !14 `fix/claude/frontend-audit-deps` объединены в `main@a1e70f6`, pipelines success. Повторно на дереве `main`: npm audit 0, Vitest 63, build, Playwright 10, backend unit 49.
+- Backend-задачи по жизненному циклу интеграций переданы Kimi: Issues #1–#3. Frontend их не дублирует; после изменения `IntegrationStatus` нужен только fallback-апдейт UI.
+- `feat/claude/dashboard-improvements`: Dashboard как рабочее пространство — группы по важности (UI-пороги 80/60/40 по `score`, backend их не задает), поиск по AI-полям и загруженному тексту писем, фильтры по важности и `source_type`, состояние фильтров в URL, preview письма в карточке, AI-анализ на странице источника (из router state, без новых запросов), skeleton/empty/no-results/error states, mobile.
+- Ограничение: `AttentionItem` не содержит типа источника, поэтому UI загружает `GET /sources/{id}` для первых 200 событий (4 параллельных запроса, кэш в памяти до logout). Предложено additive-поле — Issue #4.
+- Следующий независимый шаг frontend: обработка нового поля `IntegrationStatus` после решения по Issue #2; polling Dashboard — только после этапа 2 (автоматический sync).

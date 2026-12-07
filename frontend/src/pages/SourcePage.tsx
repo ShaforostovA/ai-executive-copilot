@@ -1,12 +1,51 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ApiError, api } from "../lib/api";
 import { ErrorState, LoadingState } from "../components/States";
 import { OriginBadge } from "../components/OriginBadge";
 import { providerLabel } from "../lib/integrations";
 import { resolveExternalLink } from "../lib/sourceLink";
-import type { SourceDetail } from "../types";
+import { bandInfo, priorityBand } from "../lib/priority";
+import type { AttentionItem, SourceDetail } from "../types";
+
+/** The Dashboard passes the analysed item in router state; nothing is fetched for it. */
+function analysisFromState(state: unknown, sourceId: string | undefined): AttentionItem | null {
+  if (typeof state !== "object" || state === null || !("item" in state)) return null;
+  const item = (state as { item: unknown }).item;
+  if (typeof item !== "object" || item === null) return null;
+  const candidate = item as Partial<AttentionItem>;
+  if (
+    candidate.source_id !== sourceId ||
+    typeof candidate.score !== "number" ||
+    typeof candidate.summary !== "string" ||
+    typeof candidate.importance_reason !== "string" ||
+    typeof candidate.next_step !== "string"
+  ) {
+    return null;
+  }
+  return candidate as AttentionItem;
+}
+
+function AnalysisPanel({ item }: { item: AttentionItem }) {
+  const band = bandInfo(priorityBand(item.score));
+  return (
+    <aside className="analysis-panel" aria-labelledby="analysis-heading">
+      <div className="analysis-panel-header">
+        <h2 id="analysis-heading">Анализ AI</h2>
+        <span className={`band-pill band-pill-${band.id}`}>{band.label} · {item.score}/100</span>
+      </div>
+      <dl>
+        <dt>Резюме</dt>
+        <dd>{item.summary}</dd>
+        <dt>Почему важно</dt>
+        <dd>{item.importance_reason}</dd>
+        <dt>Предложенное действие</dt>
+        <dd>{item.next_step}</dd>
+      </dl>
+    </aside>
+  );
+}
 
 function ExternalSourceLink({ sourceUrl }: { sourceUrl: string | null }) {
   const link = resolveExternalLink(sourceUrl);
@@ -32,6 +71,8 @@ function ExternalSourceLink({ sourceUrl }: { sourceUrl: string | null }) {
 
 export function SourcePage() {
   const { sourceId } = useParams<{ sourceId: string }>();
+  const location = useLocation();
+  const analysis = analysisFromState(location.state, sourceId);
   const auth = useAuth();
   const [source, setSource] = useState<SourceDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,6 +122,7 @@ export function SourcePage() {
       <Link className="back-link" to="/">← Назад к приоритетам</Link>
       {loading ? <LoadingState label="Загружаем исходное сообщение…" /> : null}
       {!loading && error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
+      {!loading && !error && source && analysis ? <AnalysisPanel item={analysis} /> : null}
       {!loading && !error && source ? (
         <article>
           <div className="section-heading">

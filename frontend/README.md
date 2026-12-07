@@ -37,6 +37,13 @@ Playwright запускает Vite и проверяет login → dashboard →
 - `src/components/` — priority cards, action items, integrations, badges и UI states.
 - `e2e/` — Playwright browser tests.
 
+## Dashboard
+
+- События сгруппированы по важности: «Срочно» ≥ 80, «Высокий» 60–79, «Средний» 40–59, «Низкий» < 40. Это UI-соглашение поверх `AttentionItem.score`, backend групп не задает.
+- Поиск идет по AI-резюме, причине и действию, а после загрузки источника — также по теме и тексту письма. Фильтры: важность и `source_type`. Состояние фильтров хранится в URL (`?q=&priority=&source=`).
+- Тип источника есть только в `SourceDetail`, поэтому Dashboard загружает `GET /api/v1/sources/{id}` для первых 200 событий (4 параллельных запроса). Кэш `src/sources/sourceStore.ts` живет в памяти защищенного layout и сбрасывается при logout; содержимое писем не пишется в browser storage.
+- `e2e/dashboard-workspace.spec.ts` проверяет группы, поиск, фильтры, URL, preview, страницу источника с AI-анализом, empty и error states на route mocks.
+
 ## Яндекс Почта
 
 - Пароль приложения существует только в состоянии поля формы до отправки, очищается сразу при submit и не пишется в browser storage, логи или URL.

@@ -5,6 +5,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SourcePage } from "./pages/SourcePage";
+import { SourceCacheProvider } from "./sources/SourceCache";
 
 function ProtectedLayout() {
   const auth = useAuth();
@@ -32,7 +33,11 @@ function ProtectedLayout() {
           </button>
         </div>
       </header>
-      <main className="page-shell"><Outlet /></main>
+      <main className="page-shell">
+        <SourceCacheProvider>
+          <Outlet />
+        </SourceCacheProvider>
+      </main>
     </>
   );
 }

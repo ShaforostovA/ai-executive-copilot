@@ -5,6 +5,7 @@ import { YANDEX_PROVIDER } from "../types";
 const providerLabels: Record<string, string> = {
   [YANDEX_PROVIDER]: "Яндекс Почта",
   email: "Почта",
+  synthetic: "Синтетический источник",
 };
 
 export function providerLabel(provider: string): string {

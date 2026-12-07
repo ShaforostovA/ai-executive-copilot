@@ -34,14 +34,14 @@
 | Server auth / cookie sessions | Реализован | Login/logout/me, scrypt, session token hash, cleanup loop; integration + E2E |
 | Tenant/owner isolation | Реализован в repository paths | Integration tests для разных owners/organizations |
 | React / TypeScript / Vite / PWA | Реализован | Login, Dashboard, source detail, responsive UI; lint/typecheck/unit/build/E2E |
-| Dashboard | Работает на saved analyses | Все результаты без pagination; score DESC, created_at DESC; empty state есть |
-| Интерфейс подключения интеграций | **Отсутствует** | `IntegrationList` только отображает статусы; frontend API не содержит Yandex methods |
+| Dashboard | Рабочее пространство руководителя (`feat/claude/dashboard-improvements`) | Группы по важности (UI-пороги по score), поиск, фильтры по важности/источнику, preview письма, empty/loading/error states; без pagination; источник определяется через `GET /sources/{id}` (N запросов, Issue #4) |
+| Интерфейс подключения интеграций | Реализован (!13, `main@a1e70f6`) | Connect/sync/revoke на mock E2E и локальном FastAPI; статус после connect — «Ожидает проверки»; backend-ограничения — Issues #1–#3 |
 | GigaChat OAuth/provider | **Mock-tested, live не подтвержден** | Token cache/refresh, typed errors, strict JSON Schema; реальных вызовов не было |
 | Structured AI workflow | Реализован и mock-tested | Idempotency, tenant binding, LIVE validation, budget; synthetic endpoint существует |
 | Yandex IMAP adapter | **Mock-tested, live не подтвержден** | TLS/read-only/UID cursor/plain text; реальный mailbox не вызывался |
 | Ручная Yandex sync API | Реализована на backend | Connect/sync/revoke; sync запускает AI для новых сообщений |
 | Автоматическая Yandex sync | **Отсутствует** | Background loop очищает только expired sessions; Celery/scheduler/worker нет |
-| Открытие исходного письма | **Частично** | Внутренний source detail работает; Yandex `source_url=None`, внешней ссылки нет |
+| Открытие исходного письма | **Частично** | Внутренний source detail, preview в карточке и AI-анализ при переходе с Dashboard; внешняя ссылка только для HTTPS; Yandex `source_url=None` — показывается пустое состояние |
 | AI usage budget | Реализован | Per-owner minute/UTC day ledger, advisory lock, replay без нового вызова |
 | Fernet credentials | Реализован | Ciphertext-only storage и revoke; integration tests + исторический restore drill |
 | GitLab CI | Реализован | Backend unit/PostgreSQL, frontend lint/typecheck/unit/build, Playwright |
@@ -85,7 +85,7 @@
 
 ## 6. Кодовые пробелы и риски для ближайших задач
 
-1. Frontend не вызывает `/integrations`, `/analysis/run` и Yandex endpoints — только auth/dashboard/source.
+1. Frontend вызывает `/integrations` и Yandex endpoints с !13 (07.12.2026); `/analysis/run` в UI не используется.
 2. `YandexMailService.sync` всегда создает `SourceDetail(source_url=None)`; MVP «открыть исходное письмо» ограничен внутренней страницей.
 3. Автоматической периодической синхронизации и durable retry queue нет.
 4. Connect сохраняет credentials и возвращает `NOT_CONFIGURED`; фактическая IMAP auth происходит только при sync.
