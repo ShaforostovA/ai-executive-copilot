@@ -41,6 +41,10 @@ Provider сохраняет OAuth cache, UUID4 RqUID, TLS verification, timeout,
 - Tenant/owner filters применяются к connection, credentials, source и analysis.
 - Новые сообщения передаются в общий `AnalysisWorkflowService.run_source` и появляются в PostgreSQL Dashboard как LIVE.
 - Revoke удаляет ciphertext, очищает cursor и переводит integration в `NOT_CONFIGURED`; импортированные сообщения не выдаются за удаленные.
+- Concurrent sync для одного organization/owner сериализуется PostgreSQL advisory transaction lock на отдельном connection; commits repository не освобождают acquired lock преждевременно. Ожидание использует `pg_try_advisory_xact_lock` с короткими retry, поэтому waiting request не удерживает DB connection между попытками; exception/cancellation освобождает transaction и connection.
+- Cursor продвигается после каждого успешно обработанного сообщения в UID-порядке. При IMAP/provider/budget/save failure он остается на последнем успешном UID; сохраненный source без analysis повторно обрабатывается без дубликата.
+- GigaChat rate limit и AI budget возвращают `429`; GigaChat/provider validation failures — `503 Analysis provider could not produce a validated result.`; IMAP authentication — `502`, mailbox/configuration failures — `503` с прежними response shapes.
+- AI calls имеют at-least-once semantics. Если GigaChat ответ получен, но сохранение analysis не удалось, cursor не продвигается и retry выполняет новый provider call: каждая фактическая попытка списывает один AI budget item. Durable exactly-once для внешнего paid API невозможно гарантировать только текущей PostgreSQL transaction.
 
 Protected endpoints:
 
@@ -48,7 +52,11 @@ Protected endpoints:
 - `POST /api/v1/integrations/yandex/sync`;
 - `DELETE /api/v1/integrations/yandex`.
 
-Реальные почтовые аккаунты не подключались. Mock IMAP tests проверяют encryption, allowed folder, two-message sync, AI analysis, idempotent second sync, dashboard LIVE, cross-tenant denial и revoke.
+Реальные почтовые аккаунты не подключались. Mock IMAP tests проверяют encryption, allowed folder, sync, AI analysis, idempotent repeat, dashboard LIVE, cross-tenant denial и revoke. PostgreSQL reliability tests проверяют partial provider failure, contiguous cursor, retry без потерь/дублей, concurrent sync, AI budget и tenant/owner isolation.
+
+### Ссылка на исходное письмо
+
+Исследование 07.12.2026 не подтвердило документированного преобразования IMAP `UIDVALIDITY:UID` в Yandex web deep link. В наблюдаемых публичных примерах web URL использует числовой UID аккаунта и внутренний `#message/<id>`, который не совпадает с IMAP UID. Поэтому `source_url` остается `null`: подстановка IMAP UID в параметр аккаунта или выдуманный fragment создала бы неверную ссылку. Для формирования deep link требуется отдельная проверка на техническом mailbox после разрешения владельца либо документированный provider identifier.
 
 ## CI и воспроизводимость
 

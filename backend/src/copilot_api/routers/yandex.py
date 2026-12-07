@@ -8,6 +8,10 @@ from copilot_api.infrastructure.database.repository import (
     AIRequestLimitError,
     PostgresDashboardRepository,
 )
+from copilot_api.infrastructure.gigachat.errors import (
+    GigaChatError,
+    GigaChatRateLimitError,
+)
 from copilot_api.infrastructure.yandex_imap import (
     YandexIMAPAuthenticationError,
     YandexIMAPClient,
@@ -25,7 +29,7 @@ from copilot_api.services.dependencies import (
     get_db_session,
 )
 from copilot_api.services.interfaces import AnalysisProvider
-from copilot_api.services.workflow import AnalysisWorkflowService
+from copilot_api.services.workflow import AnalysisWorkflowError, AnalysisWorkflowService
 from copilot_api.services.yandex_mail import YandexIntegrationError, YandexMailService
 
 router = APIRouter(prefix="/integrations/yandex", tags=["integrations"])
@@ -80,10 +84,15 @@ async def sync_yandex(
     )
     try:
         return await _service(request, session).sync(principal, workflow)
-    except AIRequestLimitError:
+    except (AIRequestLimitError, GigaChatRateLimitError):
         raise HTTPException(status_code=429, detail="Analysis request limit exceeded.") from None
     except YandexIMAPAuthenticationError:
         raise HTTPException(status_code=502, detail="Mailbox authentication failed.") from None
+    except (GigaChatError, AnalysisWorkflowError):
+        raise HTTPException(
+            status_code=503,
+            detail="Analysis provider could not produce a validated result.",
+        ) from None
     except (YandexIntegrationError, YandexIMAPError, CredentialEncryptionError):
         raise HTTPException(status_code=503, detail="Mailbox synchronization failed.") from None
 

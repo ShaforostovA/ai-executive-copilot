@@ -328,9 +328,10 @@ Statuses:
 - 502 `Mailbox authentication failed.`;
 - 503 `Mailbox synchronization failed.` для not connected/revoked, IMAP/network и credential errors;
 - 503 `LIVE AI is disabled.`;
-- **текущая реализация:** `GigaChatError` и `AnalysisWorkflowError` не перехватываются router sync и попадают в общий 500 `Internal server error.` Это зафиксированный дефект семантики, а не рекомендуемый контракт для будущего hardening.
+- 503 `Analysis provider could not produce a validated result.` для `GigaChatError` и `AnalysisWorkflowError`;
+- 500 `Internal server error.` только для необработанных internal/DB failures с общим error envelope.
 
-Успешный sync обновляет `last_sync_at`, `status=CONNECTED`, cursor UIDVALIDITY:last_uid. Повтор без новых сообщений возвращает нулевые счетчики и не вызывает AI для существующих анализов.
+Успешный sync обновляет `last_sync_at`, `status=CONNECTED`, cursor UIDVALIDITY:last_uid. Cursor продвигается только после успешной обработки каждого сообщения; при provider/budget/save failure он остается на последнем успешном UID. Concurrent sync одного organization/owner сериализуется PostgreSQL advisory lock. Повтор без новых сообщений возвращает нулевые счетчики и не вызывает AI для существующих анализов.
 
 ### `DELETE /api/v1/integrations/yandex`
 
