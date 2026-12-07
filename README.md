@@ -71,11 +71,13 @@ docs/                       контекст, API, состояние, roadmap, 
 
 История и эксплуатация:
 
+- [Offline staging deployment и перенос Docker images](docs/OFFLINE_DEPLOYMENT.md)
 - [Public MVP safeguards и Яндекс Почта](docs/PHASE5_PUBLIC_MVP.md)
 - [React и AI workflow](docs/PHASE4_REACT_AI_WORKFLOW.md)
 - [PostgreSQL и серверная авторизация](docs/PHASE3_POSTGRES_AUTH.md)
 - [GigaChatProvider](docs/GIGACHAT_PROVIDER.md)
 - [Staging deployment](docs/STAGING_DEPLOYMENT.md)
+- [Фактический анализ VPS и memory profile](docs/VPS_ANALYSIS.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
 - [Production deploy, backup и rollback](docs/PRODUCTION_RUNBOOK.md)
 - [Live integration smoke после разрешения](docs/LIVE_INTEGRATION_SMOKE.md)
