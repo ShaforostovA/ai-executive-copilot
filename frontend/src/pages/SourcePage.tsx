@@ -4,7 +4,31 @@ import { useAuth } from "../auth/AuthContext";
 import { ApiError, api } from "../lib/api";
 import { ErrorState, LoadingState } from "../components/States";
 import { OriginBadge } from "../components/OriginBadge";
+import { providerLabel } from "../lib/integrations";
+import { resolveExternalLink } from "../lib/sourceLink";
 import type { SourceDetail } from "../types";
+
+function ExternalSourceLink({ sourceUrl }: { sourceUrl: string | null }) {
+  const link = resolveExternalLink(sourceUrl);
+  if (link.kind === "available") {
+    return (
+      <a className="external-link" href={link.href} target="_blank" rel="noopener noreferrer">
+        Открыть оригинал ({link.host})
+        <span className="visually-hidden"> — откроется в новой вкладке</span>
+      </a>
+    );
+  }
+  return (
+    <div className="notice source-link-missing" role="note">
+      <strong>{link.kind === "missing" ? "Ссылка на оригинал недоступна" : "Ссылка на оригинал скрыта"}</strong>
+      <p>
+        {link.kind === "missing"
+          ? "Источник не передал ссылку на исходное сообщение. Полный текст, сохраненный при синхронизации, показан выше."
+          : "Ссылка источника не использует защищенный протокол HTTPS и поэтому не открывается из приложения."}
+      </p>
+    </div>
+  );
+}
 
 export function SourcePage() {
   const { sourceId } = useParams<{ sourceId: string }>();
@@ -61,7 +85,7 @@ export function SourcePage() {
         <article>
           <div className="section-heading">
             <div>
-              <p className="eyebrow">{source.source_type} · {source.external_id}</p>
+              <p className="eyebrow">{providerLabel(source.source_type)} · {source.external_id}</p>
               <h1 id="source-heading">{source.title}</h1>
             </div>
             <OriginBadge origin={source.data_origin} />
@@ -70,9 +94,7 @@ export function SourcePage() {
             {new Intl.DateTimeFormat("ru-RU", { dateStyle: "full", timeStyle: "short" }).format(new Date(source.source_timestamp))}
           </time>
           <p className="source-content">{source.content}</p>
-          {source.source_url ? (
-            <a href={source.source_url} target="_blank" rel="noreferrer">Открыть внешний источник</a>
-          ) : null}
+          <ExternalSourceLink sourceUrl={source.source_url} />
         </article>
       ) : null}
     </section>

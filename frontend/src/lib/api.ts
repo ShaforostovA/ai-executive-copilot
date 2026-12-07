@@ -1,12 +1,20 @@
 import type {
   Digest,
+  ErrorDetail,
   ErrorResponse,
+  IntegrationStatus,
   LoginCredentials,
   Principal,
   SourceDetail,
+  YandexConnectRequest,
+  YandexConnectResponse,
+  YandexSyncResponse,
 } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+
+/** Status used for failures where no HTTP response was received at all. */
+export const NETWORK_ERROR_STATUS = 0;
 
 export class ApiError extends Error {
   constructor(
@@ -14,6 +22,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly requestId?: string,
+    readonly details?: ErrorDetail[],
   ) {
     super(message);
     this.name = "ApiError";
@@ -21,15 +30,21 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-      "X-Request-ID": crypto.randomUUID(),
-      ...init?.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        "X-Request-ID": crypto.randomUUID(),
+        ...init?.headers,
+      },
+    });
+  } catch {
+    // Request bodies (including mailbox passwords) are intentionally not attached to the error.
+    throw new ApiError("Нет соединения с сервером.", NETWORK_ERROR_STATUS, "network_error");
+  }
   if (!response.ok) {
     let payload: ErrorResponse | undefined;
     try {
@@ -38,10 +53,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       payload = undefined;
     }
     throw new ApiError(
-      payload?.error.message ?? "Сервис временно недоступен.",
+      payload?.error?.message ?? "Сервис временно недоступен.",
       response.status,
-      payload?.error.code ?? "http_error",
-      payload?.error.request_id ?? response.headers.get("X-Request-ID") ?? undefined,
+      payload?.error?.code ?? "http_error",
+      payload?.error?.request_id ?? response.headers.get("X-Request-ID") ?? undefined,
+      payload?.error?.details,
     );
   }
   if (response.status === 204) {
@@ -50,15 +66,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export const api = {
   me: () => request<Principal>("/api/v1/auth/me"),
-  login: (credentials: LoginCredentials) =>
-    request<Principal>("/api/v1/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials),
-    }),
+  login: (credentials: LoginCredentials) => postJson<Principal>("/api/v1/auth/login", credentials),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
   dashboard: () => request<Digest>("/api/v1/dashboard"),
-  source: (sourceId: string) => request<SourceDetail>(`/api/v1/sources/${sourceId}`),
+  source: (sourceId: string) =>
+    request<SourceDetail>(`/api/v1/sources/${encodeURIComponent(sourceId)}`),
+  integrations: () => request<IntegrationStatus[]>("/api/v1/integrations"),
+  connectYandex: (payload: YandexConnectRequest) =>
+    postJson<YandexConnectResponse>("/api/v1/integrations/yandex/connect", payload),
+  /** Runs one manual sync batch. The response has counters only; reload the Dashboard afterwards. */
+  syncYandex: () =>
+    request<YandexSyncResponse>("/api/v1/integrations/yandex/sync", { method: "POST" }),
+  revokeYandex: () => request<void>("/api/v1/integrations/yandex", { method: "DELETE" }),
 };

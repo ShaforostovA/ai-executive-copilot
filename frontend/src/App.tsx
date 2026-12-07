@@ -1,7 +1,8 @@
-import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { LoadingState } from "./components/States";
 import { DashboardPage } from "./pages/DashboardPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SourcePage } from "./pages/SourcePage";
 
@@ -20,6 +21,10 @@ function ProtectedLayout() {
     <>
       <header className="app-header">
         <a className="brand" href="/">AI Executive Co-pilot</a>
+        <nav className="main-nav" aria-label="Основная навигация">
+          <NavLink to="/" end>Приоритеты</NavLink>
+          <NavLink to="/integrations">Интеграции</NavLink>
+        </nav>
         <div className="account-area">
           <span>{auth.user.email}</span>
           <button className="button button-secondary" onClick={() => void logout()} type="button">
@@ -38,6 +43,7 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedLayout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/sources/:sourceId" element={<SourcePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
