@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID, uuid5
 
@@ -16,6 +17,7 @@ from copilot_api.services.workflow import AnalysisWorkflowService
 
 _PROVIDER = "yandex_email"
 _SOURCE_NAMESPACE = UUID("77777777-7777-4777-8777-777777777777")
+_LOCK_RETRY_DELAY_SECONDS = 0.1
 
 
 class YandexIntegrationError(Exception):
@@ -86,12 +88,17 @@ class YandexMailService:
         limit: int = 50,
     ) -> YandexSyncResponse:
         lock_key = f"{principal.organization_id}:{principal.user_id}:{_PROVIDER}"
-        async with self.session.bind.begin() as lock_connection:
-            await lock_connection.execute(
-                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-                {"key": lock_key},
-            )
-            return await self._sync(principal, workflow, limit)
+        while True:
+            async with self.session.bind.begin() as lock_connection:
+                acquired = (
+                    await lock_connection.execute(
+                        text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"),
+                        {"key": lock_key},
+                    )
+                ).scalar_one()
+                if acquired:
+                    return await self._sync(principal, workflow, limit)
+            await asyncio.sleep(_LOCK_RETRY_DELAY_SECONDS)
 
     async def _sync(
         self,

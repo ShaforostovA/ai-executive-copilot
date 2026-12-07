@@ -41,9 +41,10 @@ Provider сохраняет OAuth cache, UUID4 RqUID, TLS verification, timeout,
 - Tenant/owner filters применяются к connection, credentials, source и analysis.
 - Новые сообщения передаются в общий `AnalysisWorkflowService.run_source` и появляются в PostgreSQL Dashboard как LIVE.
 - Revoke удаляет ciphertext, очищает cursor и переводит integration в `NOT_CONFIGURED`; импортированные сообщения не выдаются за удаленные.
-- Concurrent sync для одного organization/owner сериализуется PostgreSQL advisory transaction lock на отдельном connection; commits repository не освобождают lock преждевременно.
-- Cursor продвигается после каждого успешно обработанного сообщения в UID-порядке. При IMAP/provider/budget failure он остается на последнем успешном UID; сохраненный source без analysis повторно обрабатывается без дубликата.
+- Concurrent sync для одного organization/owner сериализуется PostgreSQL advisory transaction lock на отдельном connection; commits repository не освобождают acquired lock преждевременно. Ожидание использует `pg_try_advisory_xact_lock` с короткими retry, поэтому waiting request не удерживает DB connection между попытками; exception/cancellation освобождает transaction и connection.
+- Cursor продвигается после каждого успешно обработанного сообщения в UID-порядке. При IMAP/provider/budget/save failure он остается на последнем успешном UID; сохраненный source без analysis повторно обрабатывается без дубликата.
 - GigaChat rate limit и AI budget возвращают `429`; GigaChat/provider validation failures — `503 Analysis provider could not produce a validated result.`; IMAP authentication — `502`, mailbox/configuration failures — `503` с прежними response shapes.
+- AI calls имеют at-least-once semantics. Если GigaChat ответ получен, но сохранение analysis не удалось, cursor не продвигается и retry выполняет новый provider call: каждая фактическая попытка списывает один AI budget item. Durable exactly-once для внешнего paid API невозможно гарантировать только текущей PostgreSQL transaction.
 
 Protected endpoints:
 

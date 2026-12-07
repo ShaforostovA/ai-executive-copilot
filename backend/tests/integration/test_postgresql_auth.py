@@ -13,6 +13,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from copilot_api.core.config import Settings
@@ -864,23 +865,35 @@ async def test_yandex_sync_serializes_concurrent_requests_and_consumes_budget_on
     provider = ConcurrentAnalysisProvider()
     setup_service = reliability_service(db_session, client, provider, cipher)
     await setup_service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
-    session_factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    engine = create_async_engine(
+        os.environ["COPILOT_TEST_DATABASE_URL"],
+        pool_size=2,
+        max_overflow=0,
+        connect_args={"timeout": 2},
+    )
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def run_sync(session: AsyncSession):
         service = reliability_service(session, client, provider, cipher)
         workflow = reliability_workflow(session, provider)
         return await service.sync(principal, workflow)
 
-    async with session_factory() as first_session, session_factory() as second_session:
-        first_task = asyncio.create_task(run_sync(first_session))
-        await asyncio.wait_for(provider.started.wait(), timeout=2)
-        second_task = asyncio.create_task(run_sync(second_session))
-        try:
-            await asyncio.sleep(0.1)
-            calls_while_first_was_blocked = provider.calls
-        finally:
-            provider.release.set()
-        first, second = await asyncio.gather(first_task, second_task)
+    try:
+        async with session_factory() as first_session, session_factory() as second_session:
+            first_task = asyncio.create_task(run_sync(first_session))
+            await asyncio.wait_for(provider.started.wait(), timeout=2)
+            second_task = asyncio.create_task(run_sync(second_session))
+            try:
+                await asyncio.sleep(0.1)
+                calls_while_first_was_blocked = provider.calls
+            finally:
+                provider.release.set()
+            first, second = await asyncio.wait_for(
+                asyncio.gather(first_task, second_task),
+                timeout=5,
+            )
+    finally:
+        await engine.dispose()
 
     assert calls_while_first_was_blocked == 1
     assert provider.calls == 1
@@ -936,3 +949,135 @@ async def test_yandex_sync_budget_failure_does_not_advance_cursor_or_call_provid
         await db_session.execute(select(func.count()).select_from(AnalysisResult))
     ).scalar_one() == 1
     assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 1
+
+
+class FailOnceAnalysisRepository(PostgresDashboardRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session)
+        self.should_fail = True
+
+    async def record_analysis_result(
+        self,
+        analysis: AttentionItem,
+        model_name: str,
+    ) -> AttentionItem:
+        if self.should_fail:
+            self.should_fail = False
+            raise SQLAlchemyError("Synthetic post-provider write failure")
+        return await super().record_analysis_result(analysis, model_name)
+
+
+@pytest.mark.asyncio
+async def test_yandex_sync_cancellation_releases_lock_for_retry(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "yandex-cancelled",
+        "yandex-cancelled@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    client = StaticMailboxClient([1])
+    provider = ConcurrentAnalysisProvider()
+    setup_service = reliability_service(db_session, client, provider, cipher)
+    await setup_service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+    engine = create_async_engine(
+        os.environ["COPILOT_TEST_DATABASE_URL"],
+        pool_size=2,
+        max_overflow=0,
+        connect_args={"timeout": 2},
+    )
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def run_sync(session: AsyncSession):
+        service = reliability_service(session, client, provider, cipher)
+        workflow = reliability_workflow(session, provider)
+        return await service.sync(principal, workflow)
+
+    try:
+        async with session_factory() as cancelled_session:
+            cancelled_task = asyncio.create_task(run_sync(cancelled_session))
+            await asyncio.wait_for(provider.started.wait(), timeout=2)
+            cancelled_task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled_task
+
+        async with session_factory() as retry_session:
+            retried = await asyncio.wait_for(run_sync(retry_session), timeout=5)
+    finally:
+        await engine.dispose()
+
+    assert retried.imported_messages == 0
+    assert retried.analyzed_messages == 1
+    assert retried.last_uid == 1
+    assert provider.calls == 2
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+
+
+@pytest.mark.asyncio
+async def test_yandex_post_provider_save_failure_retries_safely_and_charges_actual_attempts(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "yandex-save-failure",
+        "yandex-save-failure@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    client = StaticMailboxClient([1])
+    provider = MockAnalysisProvider()
+    repository = FailOnceAnalysisRepository(db_session)
+    service = YandexMailService(
+        db_session,
+        repository,
+        client,
+        cipher,
+        {"INBOX"},
+    )
+    workflow = AnalysisWorkflowService(repository, provider, "mock-gigachat")
+    await service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+
+    with pytest.raises(SQLAlchemyError):
+        await service.sync(principal, workflow)
+    await db_session.rollback()
+
+    connection = await service._connection(principal)
+    assert connection is not None
+    assert connection.sync_cursor is None
+    assert provider.calls == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 0
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 1
+
+    retried = await service.sync(principal, workflow)
+    assert retried.imported_messages == 0
+    assert retried.analyzed_messages == 1
+    assert retried.last_uid == 1
+    assert connection.sync_cursor == "42:1"
+    assert provider.calls == 2
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
