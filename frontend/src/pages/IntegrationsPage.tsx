@@ -1,0 +1,326 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+import { api } from "../lib/api";
+import {
+  describeOperationError,
+  findYandexIntegration,
+  formatDateTime,
+  integrationStatusLabel,
+  providerLabel,
+  statusTone,
+} from "../lib/integrations";
+import type { OperationErrorView } from "../lib/integrations";
+import { useYandexSync } from "../integrations/useYandexSync";
+import { LoadingState } from "../components/States";
+import { OperationError } from "../components/OperationError";
+import { OriginBadge } from "../components/OriginBadge";
+import { SyncStatusMessage } from "../components/SyncStatusMessage";
+import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectForm";
+import type { IntegrationStatus } from "../types";
+import { YANDEX_PROVIDER } from "../types";
+
+/** What this browser tab knows beyond the server status (the API cannot distinguish these for NOT_CONFIGURED). */
+type LocalKnowledge = "connected" | "revoked" | "verified" | null;
+
+export function IntegrationsPage() {
+  const { expireSession } = useAuth();
+  const [integrations, setIntegrations] = useState<IntegrationStatus[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<OperationErrorView | null>(null);
+  const [knowledge, setKnowledge] = useState<LocalKnowledge>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [revokeError, setRevokeError] = useState<OperationErrorView | null>(null);
+  const [dashboardNote, setDashboardNote] = useState<string | undefined>();
+  const confirmRef = useRef<HTMLDivElement>(null);
+
+  const handleLoadError = useCallback((reason: unknown) => {
+    const view = describeOperationError("load", reason);
+    if (view.sessionExpired) {
+      expireSession();
+      return;
+    }
+    setLoadError(view);
+  }, [expireSession]);
+
+  const reload = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setIntegrations(await api.integrations());
+    } catch (reason) {
+      handleLoadError(reason);
+    } finally {
+      setLoading(false);
+    }
+  }, [handleLoadError]);
+
+  useEffect(() => {
+    let active = true;
+    api.integrations()
+      .then((result) => {
+        if (active) setIntegrations(result);
+      })
+      .catch((reason: unknown) => {
+        if (active) handleLoadError(reason);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [handleLoadError]);
+
+  const afterSync = useCallback(async () => {
+    setKnowledge("verified");
+    setDashboardNote(undefined);
+    // Sync returns counters only: re-read integrations and the Dashboard digest.
+    const [integrationsResult, digestResult] = await Promise.allSettled([api.integrations(), api.dashboard()]);
+    if (integrationsResult.status === "fulfilled") setIntegrations(integrationsResult.value);
+    setDashboardNote(
+      digestResult.status === "fulfilled"
+        ? `Dashboard обновлен: приоритетных событий — ${digestResult.value.attention_items.length}.`
+        : "Не удалось обновить Dashboard, откройте его вручную.",
+    );
+  }, []);
+  const sync = useYandexSync(afterSync);
+
+  useEffect(() => {
+    if (confirmRevoke) confirmRef.current?.focus();
+  }, [confirmRevoke]);
+
+  function handleConnected(integration: IntegrationStatus) {
+    setIntegrations((current) => [
+      ...(current ?? []).filter((item) => item.provider !== YANDEX_PROVIDER),
+      integration,
+    ].sort((a, b) => a.provider.localeCompare(b.provider)));
+    setKnowledge("connected");
+    setFormOpen(false);
+    setConfirmRevoke(false);
+    setRevokeError(null);
+    setDashboardNote(undefined);
+    sync.reset();
+  }
+
+  async function revoke() {
+    if (revoking) return;
+    setRevoking(true);
+    setRevokeError(null);
+    try {
+      await api.revokeYandex();
+      setKnowledge("revoked");
+      setConfirmRevoke(false);
+      setFormOpen(false);
+      setDashboardNote(undefined);
+      sync.reset();
+      await reload();
+    } catch (reason) {
+      const view = describeOperationError("revoke", reason);
+      if (view.sessionExpired) {
+        expireSession();
+        return;
+      }
+      setRevokeError(view);
+    } finally {
+      setRevoking(false);
+    }
+  }
+
+  if (loading) return <LoadingState label="Загружаем интеграции…" />;
+  if (loadError && integrations === null) {
+    return (
+      <section className="integrations-page">
+        <OperationError error={loadError} />
+        <button className="button button-secondary" type="button" onClick={() => { setLoading(true); void reload(); }}>
+          Повторить
+        </button>
+      </section>
+    );
+  }
+
+  const list = integrations ?? [];
+  const yandex = findYandexIntegration(list);
+  const others = list.filter((item) => item.provider !== YANDEX_PROVIDER);
+  const revoked = knowledge === "revoked";
+  const canOperate = yandex !== null && !revoked;
+  const busy = sync.running || revoking;
+
+  let label = "Не подключено";
+  let tone: ReturnType<typeof statusTone> = "neutral";
+  if (yandex && revoked) {
+    label = "Отключено";
+  } else if (yandex && knowledge === "connected" && yandex.status === "NOT_CONFIGURED") {
+    label = "Ожидает проверки";
+    tone = "warning";
+  } else if (yandex) {
+    label = integrationStatusLabel(yandex);
+    tone = yandex.status === "NOT_CONFIGURED" ? "warning" : statusTone(yandex.status);
+  }
+
+  const showForm = !canOperate || formOpen;
+
+  return (
+    <div className="integrations-page">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Источники данных</p>
+          <h1 id="integrations-heading">Интеграции</h1>
+        </div>
+      </div>
+
+      {loadError ? <OperationError error={loadError} /> : null}
+
+      <article className="integration-card" aria-labelledby="yandex-heading" aria-busy={busy || undefined}>
+        <header className="integration-card-header">
+          <div>
+            <h2 id="yandex-heading">Яндекс Почта</h2>
+            <p className="muted">
+              Письма из папки «Входящие» импортируются по IMAP только на чтение и проходят AI-анализ приоритетов.
+            </p>
+          </div>
+          <span className={`status-pill status-${tone}`} data-testid="yandex-status">{label}</span>
+        </header>
+
+        {yandex ? (
+          <dl className="integration-facts">
+            <div>
+              <dt>Последняя синхронизация</dt>
+              <dd>{yandex.last_sync_at ? formatDateTime(yandex.last_sync_at) : "еще не выполнялась"}</dd>
+            </div>
+            <div>
+              <dt>Папка</dt>
+              <dd>{YANDEX_FOLDER}</dd>
+            </div>
+            <div>
+              <dt>Комментарий сервера</dt>
+              <dd>{yandex.detail}</dd>
+            </div>
+            <div>
+              <dt>Данные</dt>
+              <dd><OriginBadge origin={yandex.data_origin} /></dd>
+            </div>
+          </dl>
+        ) : null}
+
+        {knowledge === "connected" ? (
+          <div className="notice notice-warning" role="status">
+            <strong>Учетные данные сохранены, вход еще не проверен</strong>
+            <p>
+              Сервер хранит пароль приложения в зашифрованном виде, но подключение к почте проверяется только
+              при синхронизации. Запустите синхронизацию, чтобы убедиться, что адрес и пароль верны.
+            </p>
+          </div>
+        ) : null}
+        {yandex && knowledge === null && yandex.status === "NOT_CONFIGURED" ? (
+          <div className="notice notice-warning">
+            <p>
+              Подключение не подтверждено: пароль приложения проверяется только при синхронизации. Если
+              интеграция была отключена, подключите почту заново.
+            </p>
+          </div>
+        ) : null}
+        {revoked ? (
+          <div className="notice" role="status">
+            <strong>Яндекс Почта отключена</strong>
+            <p>Пароль приложения удален с сервера. Импортированные письма и результаты анализа сохранены.</p>
+          </div>
+        ) : null}
+
+        {canOperate ? (
+          <div className="integration-actions">
+            <button className="button button-primary" type="button" onClick={() => void sync.run()} disabled={busy}>
+              {sync.running ? "Синхронизация…" : "Синхронизировать сейчас"}
+            </button>
+            {!formOpen ? (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => { setFormOpen(true); setConfirmRevoke(false); }}
+                disabled={busy}
+              >
+                Обновить пароль приложения
+              </button>
+            ) : null}
+            {!confirmRevoke ? (
+              <button
+                className="button button-danger-outline"
+                type="button"
+                onClick={() => { setConfirmRevoke(true); setFormOpen(false); setRevokeError(null); }}
+                disabled={busy}
+              >
+                Отключить
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <SyncStatusMessage state={sync.state} dashboardNote={dashboardNote} />
+        {sync.state.phase === "success" ? (
+          <p className="small"><Link to="/">Перейти к приоритетам</Link></p>
+        ) : null}
+
+        {confirmRevoke ? (
+          <div
+            className="confirm-panel"
+            role="group"
+            aria-labelledby="revoke-heading"
+            aria-describedby="revoke-description"
+            ref={confirmRef}
+            tabIndex={-1}
+          >
+            <h3 id="revoke-heading">Отключить Яндекс Почту?</h3>
+            <p id="revoke-description">
+              Сервер удалит сохраненный пароль приложения и сбросит позицию синхронизации. Уже импортированные
+              письма и результаты анализа останутся на Dashboard.
+            </p>
+            {revokeError ? <OperationError error={revokeError} /> : null}
+            <div className="form-actions">
+              <button className="button button-danger" type="button" onClick={() => void revoke()} disabled={revoking}>
+                {revoking ? "Отключаем…" : "Да, отключить"}
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => { setConfirmRevoke(false); setRevokeError(null); }}
+                disabled={revoking}
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {showForm ? (
+          <YandexConnectForm
+            mode={canOperate ? "replace" : "connect"}
+            disabled={busy}
+            onConnected={handleConnected}
+            onCancel={canOperate ? () => setFormOpen(false) : undefined}
+          />
+        ) : null}
+      </article>
+
+      {others.length > 0 ? (
+        <section className="integrations-panel" aria-labelledby="other-integrations-heading">
+          <h2 id="other-integrations-heading">Другие источники</h2>
+          <ul className="integration-list">
+            {others.map((integration) => (
+              <li key={integration.integration_id}>
+                <div>
+                  <strong>{providerLabel(integration.provider)}</strong>
+                  <p>{integration.detail}</p>
+                </div>
+                <div className="integration-status">
+                  <OriginBadge origin={integration.data_origin} />
+                  <span>{integrationStatusLabel(integration)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

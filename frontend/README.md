@@ -24,12 +24,23 @@ Vite proxy направляет `/api`, `/healthz` и `/readyz` на `http://127
 
 Playwright запускает Vite и проверяет login → dashboard → source → logout и invalid credentials в desktop Chromium и mobile viewport. Тесты используют только synthetic учетную запись.
 
+`e2e/yandex-integration.spec.ts` проверяет сценарий Яндекс Почты (connect → sync → обновленный Dashboard → source без внешней ссылки → revoke, ошибка IMAP-аутентификации 502, истекшая сессия) на browser route mocks по `docs/API_CONTRACT.md`. Эти тесты не требуют backend, реального ящика или GigaChat и не трогают login rate limit.
+
 ## Структура
 
 - `src/lib/api.ts` — typed fetch client, `credentials: include`, structured errors.
 - `src/auth/AuthContext.tsx` — server session lifecycle и session expiry.
-- `src/pages/` — login, dashboard, source detail.
+- `src/pages/` — login, dashboard, интеграции (`/integrations`), source detail.
+- `src/lib/integrations.ts` — подписи провайдеров/статусов и перевод ошибок integrations/Yandex API в сообщения UI.
+- `src/lib/sourceLink.ts` — внешняя ссылка на источник показывается только для HTTPS URL; `source_url=null` дает понятное пустое состояние.
+- `src/integrations/useYandexSync.ts` — ручная синхронизация с защитой от двойного запуска; после успеха страница перечитывает `GET /api/v1/dashboard`.
 - `src/components/` — priority cards, action items, integrations, badges и UI states.
 - `e2e/` — Playwright browser tests.
+
+## Яндекс Почта
+
+- Пароль приложения существует только в состоянии поля формы до отправки, очищается сразу при submit и не пишется в browser storage, логи или URL.
+- `connect` не проверяет IMAP-вход: после него UI показывает «Ожидает проверки», а подтверждение дает только успешная синхронизация.
+- Для `NOT_CONFIGURED` API не различает «сохранено, не проверено» и «отключено», поэтому после перезагрузки страницы статус нейтральный — «Не подтверждено».
 
 DEMO и LIVE данные визуально различаются. Не добавляйте реальные credentials, пользовательские данные или session tokens в исходники, screenshots и отчеты.

@@ -62,6 +62,36 @@ export interface ErrorResponse {
     code: string;
     message: string;
     request_id: string;
-    details?: Array<{ field: string; message: string; type: string }>;
+    details?: ErrorDetail[];
   };
+}
+
+export interface ErrorDetail {
+  field: string;
+  message: string;
+  type: string;
+}
+
+/** Provider identifier used by the backend for Yandex Mail connections. */
+export const YANDEX_PROVIDER = "yandex_email";
+
+/** `POST /api/v1/integrations/yandex/connect` request (see docs/API_CONTRACT.md §9). */
+export interface YandexConnectRequest {
+  email: string;
+  /** Yandex application password. Never persist it in browser storage or logs. */
+  password: string;
+  folder?: string;
+}
+
+export interface YandexConnectResponse {
+  integration: IntegrationStatus;
+}
+
+/** `POST /api/v1/integrations/yandex/sync` response. Contains counters only, no Digest. */
+export interface YandexSyncResponse {
+  connection_id: string;
+  imported_messages: number;
+  analyzed_messages: number;
+  last_uid: number;
+  uid_validity: string;
 }

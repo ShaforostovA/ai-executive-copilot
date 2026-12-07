@@ -5,6 +5,9 @@ import { AttentionCard } from "../components/AttentionCard";
 import { IntegrationList } from "../components/IntegrationList";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { OriginBadge } from "../components/OriginBadge";
+import { SyncStatusMessage } from "../components/SyncStatusMessage";
+import { useYandexSync } from "../integrations/useYandexSync";
+import { findYandexIntegration } from "../lib/integrations";
 import type { Digest } from "../types";
 
 export function DashboardPage() {
@@ -32,6 +35,16 @@ export function DashboardPage() {
       setLoading(false);
     }
   }, [handleError]);
+
+  // Sync returns counters only; the new attention items come from a fresh Dashboard digest.
+  const refreshAfterSync = useCallback(async () => {
+    try {
+      setDigest(await api.dashboard());
+    } catch (reason) {
+      handleError(reason);
+    }
+  }, [handleError]);
+  const sync = useYandexSync(refreshAfterSync);
 
   useEffect(() => {
     let active = true;
@@ -69,7 +82,24 @@ export function DashboardPage() {
           </div>
         ) : null}
       </section>
-      {digest && !loading && !error ? <IntegrationList integrations={digest.integrations} /> : null}
+      {digest && !loading && !error ? (
+        <IntegrationList
+          integrations={digest.integrations}
+          yandexControls={findYandexIntegration(digest.integrations) ? (
+            <>
+              <button
+                className="button button-secondary button-small"
+                type="button"
+                onClick={() => void sync.run()}
+                disabled={sync.running}
+              >
+                {sync.running ? "Синхронизация…" : "Синхронизировать"}
+              </button>
+              <SyncStatusMessage state={sync.state} />
+            </>
+          ) : undefined}
+        />
+      ) : null}
     </div>
   );
 }

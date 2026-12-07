@@ -23,7 +23,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/auth/AuthContext.tsx"],
+    files: ["src/auth/AuthContext.tsx", "src/test/**/*.{ts,tsx}"],
     rules: { "react-refresh/only-export-components": "off" },
   },
 );

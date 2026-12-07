@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../auth/AuthContext";
@@ -8,10 +9,11 @@ import { DashboardPage } from "./DashboardPage";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, api: { ...actual.api, dashboard: vi.fn() } };
+  return { ...actual, api: { ...actual.api, dashboard: vi.fn(), syncYandex: vi.fn() } };
 });
 
 const dashboardMock = vi.mocked(api.dashboard);
+const syncMock = vi.mocked(api.syncYandex);
 const authValue = {
   user: { user_id: "owner-1", organization_id: "tenant-1", organization_slug: "demo", email: "demo@example.test" },
   loading: false,
@@ -73,5 +75,42 @@ describe("DashboardPage", () => {
     screen.getByRole("button", { name: "Повторить" }).click();
     expect(await screen.findByText("Synthetic dashboard item")).toBeInTheDocument();
     expect(dashboardMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("syncs Yandex Mail and reloads the dashboard digest", async () => {
+    const user = userEvent.setup();
+    const yandex = {
+      integration_id: "connection-1",
+      provider: "yandex_email",
+      status: "CONNECTED" as const,
+      last_sync_at: "2026-12-07T10:00:00Z",
+      detail: "Yandex Mail synchronized read-only.",
+      data_origin: "LIVE" as const,
+    };
+    dashboardMock
+      .mockResolvedValueOnce({ ...digest, attention_items: [], integrations: [yandex], data_origin: "LIVE" })
+      .mockResolvedValueOnce({
+        ...digest,
+        attention_items: [{ ...digest.attention_items[0], item_id: "item-2", summary: "Fresh mailbox item", data_origin: "LIVE" }],
+        integrations: [yandex],
+        data_origin: "LIVE",
+      });
+    syncMock.mockResolvedValue({ connection_id: "connection-1", imported_messages: 1, analyzed_messages: 1, last_uid: 18, uid_validity: "42" });
+    renderDashboard();
+    expect(await screen.findByText("Срочных событий нет")).toBeInTheDocument();
+    expect(screen.getByText("Яндекс Почта")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Синхронизировать" }));
+    expect(await screen.findByText("Fresh mailbox item")).toBeInTheDocument();
+    expect(screen.getByText("Синхронизация завершена")).toBeInTheDocument();
+    expect(dashboardMock).toHaveBeenCalledTimes(2);
+    expect(syncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer sync without a Yandex connection", async () => {
+    dashboardMock.mockResolvedValue(digest);
+    renderDashboard();
+    expect(await screen.findByText("Synthetic dashboard item")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Синхронизировать" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Управлять интеграциями" })).toHaveAttribute("href", "/integrations");
   });
 });
