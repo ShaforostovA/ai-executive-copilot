@@ -1,5 +1,7 @@
 # Staging Deployment — Ubuntu VPS 4 GB RAM
 
+> Исторический runbook подготовки RC1. Для текущего состояния и offline deployment см. `docs/CURRENT_STATE.md` и открытый MR !10.
+
 ## Статус
 
 - RC1 объединен в `main` и отмечен тегом `v0.1.0-rc1`.
