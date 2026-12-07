@@ -97,4 +97,6 @@
 
 ## 8. Bootstrap MR
 
-MR создается из `feat/kimi/team-bootstrap` в `main` после финального diff check и push. Ссылка передается владельцу в итоговом отчете; merge самостоятельно не выполняется.
+Создан [MR !11 — docs: bootstrap parallel team development](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/11) из `feat/kimi/team-bootstrap` в `main`.
+
+Первый documentation commit: `a4ead87`. MR содержит результаты проверок и предупреждение `npm audit`. Auto-merge и самостоятельный merge не выполняются; решение остается за владельцем проекта.
