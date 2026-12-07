@@ -1,5 +1,7 @@
 # Phase 4 — React Dashboard и защищенный AI workflow
 
+> Исторический отчет этапа. Актуальное состояние проекта и staging: `docs/CURRENT_STATE.md`.
+
 ## React / TypeScript / Vite / PWA
 
 Frontend реализован в `frontend/` и работает с FastAPI через same-origin `/api` в development/production topology. Vite dev proxy направляет запросы на backend; GigaChat credentials и другие API-секреты в браузере отсутствуют.

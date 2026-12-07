@@ -1,5 +1,7 @@
 # Phase 5 — Public MVP safeguards, Yandex Mail и production preparation
 
+> Исторический отчет этапа. Актуальное состояние проекта и staging: `docs/CURRENT_STATE.md`.
+
 ## LIVE GigaChat
 
 LIVE provider отключен по умолчанию (`COPILOT_GIGACHAT_ENABLED=false`) и требует credentials только из защищенного env/secret manager. Frontend получает только typed API responses и никогда не получает GigaChat credentials.

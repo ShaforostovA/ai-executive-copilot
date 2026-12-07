@@ -1,0 +1,354 @@
+# Фактический API contract backend/frontend
+
+Версия аудита: 07.12.2026, база `main@59ea315`.
+
+Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
+
+## 1. Общие правила
+
+- API prefix: `/api/v1`; health endpoints находятся вне prefix.
+- Development и production используют same-origin `/api`; `VITE_API_BASE_URL` по умолчанию пустой.
+- JSON request/response, кроме `204 No Content`.
+- Browser client отправляет `credentials: include`, `Accept: application/json` и `X-Request-ID`.
+- Для JSON POST обязателен `Content-Type: application/json`.
+- UUID передаются строками; даты — ISO 8601 с timezone; `source_url` — HTTP(S) URL или `null`.
+- Входной `X-Request-ID` принимается при полном совпадении с `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`, иначе генерируется UUID. Response содержит `X-Request-ID`.
+
+### CSRF и CORS
+
+Каждый `POST`, `PUT`, `PATCH`, `DELETE` к `/api/*` требует header `Origin`, точно входящий в `COPILOT_ALLOWED_ORIGINS`. Иначе — `403 csrf_rejected` до handler. Это относится и к login/logout.
+
+CORS разрешает credentials, methods `GET`, `POST`, `DELETE`, headers `Content-Type`, `X-Request-ID`; wildcard origin не используется.
+
+### Session cookie
+
+После login сервер ставит cookie (default name `copilot_session`):
+
+- `Path=/`, `HttpOnly`, `SameSite=lax`;
+- `Secure` по умолчанию и обязательно в production;
+- `Max-Age` и `Expires` из session TTL (default 480 минут);
+- session token не возвращается в JSON и хранится в БД только как SHA-256 hash.
+
+`POST /auth/logout` не требует действительной session: очищает cookie и удаляет server session, если token существует.
+
+## 2. Общий error response
+
+Обычные HTTP/validation/internal errors:
+
+```json
+{
+  "error": {
+    "code": "unauthorized",
+    "message": "Authentication required.",
+    "request_id": "01fc4e65-...",
+    "details": [
+      {"field": "body.email", "message": "Field required", "type": "missing"}
+    ]
+  }
+}
+```
+
+`details` присутствует в основном при `422`; в других ошибках обычно omitted. Текст `message` показывается текущим frontend как есть, поэтому локализацию следует менять согласованно.
+
+| HTTP | `error.code` |
+|---|---|
+| 400 | `bad_request` |
+| 401 | `unauthorized` |
+| 403 | `forbidden`; CSRF middleware использует `csrf_rejected` |
+| 404 | `not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `conflict` |
+| 422 | `validation_error` |
+| 429 | `rate_limit_exceeded` |
+| 500 | `internal_error` |
+| 503 | `service_unavailable` |
+| другие, включая 502 | `http_error` |
+
+Исключение: failed `/readyz` возвращает readiness body со status `not_ready`, а не общий error envelope.
+
+## 3. Скалярные типы и enums
+
+```text
+DataOrigin       = "DEMO" | "LIVE"
+IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR"
+```
+
+Все response models Dashboard имеют `extra="forbid"` при валидации внутри backend; это не означает versioning policy для будущих additive response fields.
+
+## 4. Общие response objects
+
+### Principal
+
+```json
+{
+  "user_id": "22222222-2222-4222-8222-222222222222",
+  "organization_id": "11111111-1111-4111-8111-111111111111",
+  "organization_slug": "demo",
+  "email": "demo@example.test"
+}
+```
+
+Все UUID обязательны; `organization_slug` и `email` — строки.
+
+### AttentionItem
+
+```json
+{
+  "item_id": "<analysis-uuid>",
+  "tenant_id": "<organization-uuid>",
+  "owner_id": "<user-uuid>",
+  "source_id": "<source-uuid>",
+  "score": 82,
+  "summary": "Краткое описание",
+  "importance_reason": "Почему важно",
+  "next_step": "Предлагаемое действие",
+  "source_timestamp": "2026-11-25T12:00:00Z",
+  "data_origin": "LIVE"
+}
+```
+
+- `score`: integer 0–100;
+- `summary`, `importance_reason`, `next_step`: non-empty strings;
+- `item_id` — ID AnalysisResult, не SourceMessage.
+
+### IntegrationStatus
+
+```json
+{
+  "integration_id": "<connection-uuid>",
+  "provider": "yandex_email",
+  "status": "NOT_CONFIGURED",
+  "last_sync_at": null,
+  "detail": "Yandex Mail configured; first sync has not completed.",
+  "data_origin": "LIVE"
+}
+```
+
+`detail` non-empty; `last_sync_at` nullable. Ответ **не содержит** email аккаунта, folder, cursor, password, progress или next scheduled sync.
+
+### SourceDetail
+
+```json
+{
+  "source_id": "<source-uuid>",
+  "tenant_id": "<organization-uuid>",
+  "owner_id": "<user-uuid>",
+  "external_id": "42:17",
+  "source_type": "yandex_email",
+  "title": "Тема сообщения",
+  "content": "Plain-text содержимое",
+  "source_timestamp": "2026-11-26T10:17:00Z",
+  "source_url": null,
+  "data_origin": "LIVE"
+}
+```
+
+`external_id`, `source_type`, `title`, `content` non-empty. Для текущего Yandex adapter `source_url` всегда `null`; synthetic source может содержать URL.
+
+### Digest
+
+```json
+{
+  "digest_id": "<deterministic-owner-digest-uuid>",
+  "generated_at": "2026-12-07T10:00:00Z",
+  "attention_items": ["<AttentionItem objects>"],
+  "integrations": ["<IntegrationStatus objects>"],
+  "data_origin": "LIVE"
+}
+```
+
+`attention_items` и `integrations` — массивы объектов, не строки. Pagination отсутствует. Items сортируются score DESC, затем analysis created_at DESC. `data_origin=DEMO`, только если есть хотя бы один origin и все они DEMO; иначе LIVE, включая полностью пустой digest.
+
+## 5. Health endpoints
+
+### `GET /healthz`
+
+Public, 200:
+
+```json
+{"status":"ok"}
+```
+
+### `GET /readyz`
+
+Public. PostgreSQL mode выполняет `SELECT 1`.
+
+200:
+
+```json
+{"status":"ready","checks":{"application":"ok","database":"ok"}}
+```
+
+DEMO mode: 200 с `database="disabled"`. DB failure: **503**:
+
+```json
+{"status":"not_ready","checks":{"application":"ok","database":"error"}}
+```
+
+## 6. Auth endpoints
+
+### `POST /api/v1/auth/login`
+
+Public, но требует разрешенный `Origin`. Request:
+
+```json
+{
+  "organization_slug": "demo",
+  "email": "demo@example.test",
+  "password": "<password>"
+}
+```
+
+- `organization_slug`: 1–100 chars;
+- `email`: string 3–320 chars, не Pydantic `EmailStr`;
+- `password`: обязательная строка, SecretStr только скрывает repr/logging.
+
+200 — `Principal` + Set-Cookie. 401 `Invalid credentials.`; 429 `Too many login attempts.`; 403 CSRF; 422 validation. Rate limit — per-client-IP in-memory sliding window, default 5 попыток/60 секунд.
+
+### `POST /api/v1/auth/logout`
+
+Body отсутствует. 204, cookie очищается. 403 при недопустимом Origin; DB/internal failures могут дать 500.
+
+### `GET /api/v1/auth/me`
+
+Session required. 200 — `Principal`; 401 `Authentication required.`
+
+## 7. Dashboard endpoints
+
+Все требуют session; tenant/owner берутся только из principal.
+
+### `GET /api/v1/dashboard`
+
+200 — `Digest`; 401 без/с недействительной session.
+
+### `GET /api/v1/integrations`
+
+200 — массив `IntegrationStatus`, сортировка provider ASC; 401. Отдельный endpoint существует, хотя Dashboard также содержит integrations.
+
+### `GET /api/v1/sources/{source_id}`
+
+`source_id` — UUID path parameter.
+
+200 — `SourceDetail` только текущего organization/owner; 401; 404 `Source not found.` также для чужого/несуществующего source; 422 для malformed UUID.
+
+## 8. Synthetic AI workflow
+
+### `POST /api/v1/analysis/run`
+
+Session + PostgreSQL mode + enabled LIVE provider. Request `SyntheticAnalysisRequest`:
+
+```json
+{
+  "source_id": "<client-generated-uuid>",
+  "external_id": "workflow-event-001",
+  "source_type": "synthetic",
+  "title": "Synthetic workflow message",
+  "content": "Synthetic message for analysis",
+  "source_timestamp": "2026-11-25T12:00:00Z",
+  "source_url": null
+}
+```
+
+Ограничения:
+
+- `external_id`: 1–512; `source_type`: 1–100; `title`: 1–1000;
+- `content`: min 1; timezone-aware timestamp;
+- `source_url`: valid HTTP(S) URL/null, optional;
+- extra request fields запрещены;
+- `tenant_id`, `owner_id`, `data_origin` в request отсутствуют и не принимаются.
+
+200 `AnalysisWorkflowResponse`:
+
+```json
+{
+  "source": {"<SourceDetail>": "source.data_origin=DEMO"},
+  "analysis": {"<AttentionItem>": "analysis.data_origin=LIVE"},
+  "idempotent_replay": false
+}
+```
+
+Повтор source с существующим analysis не вызывает provider и возвращает `idempotent_replay=true`.
+
+Statuses: 401; 403 CSRF; 422; 429 `Analysis request limit exceeded.`; 503 `LIVE AI is disabled.`, `Analysis workflow requires PostgreSQL.` или `Analysis provider could not produce a validated result.` Provider/validation errors не создают DEMO analysis.
+
+## 9. Yandex Mail endpoints
+
+Session required для всех. Provider name — `yandex_email`. Folder allowlist по умолчанию содержит только `INBOX`.
+
+### `POST /api/v1/integrations/yandex/connect`
+
+Request:
+
+```json
+{
+  "email": "technical-account@yandex.ru",
+  "password": "<application-password>",
+  "folder": "INBOX"
+}
+```
+
+- `email`: string 3–320;
+- `password`: обязательная строка;
+- `folder`: optional, default `INBOX`.
+
+200:
+
+```json
+{"integration":{"<IntegrationStatus>":"..."}}
+```
+
+Успешный connect сохраняет Fernet ciphertext, сбрасывает cursor и обычно возвращает `status=NOT_CONFIGURED`, `last_sync_at=null`. **IMAP login при connect не выполняется**; реальная проверка credentials происходит при sync. Повторный connect заменяет credentials и cursor.
+
+400 `Yandex Mail configuration is invalid.` для disallowed folder, cipher/configuration errors; 401; 403; 422; возможен 500 при необработанной DB/internal error.
+
+### `POST /api/v1/integrations/yandex/sync`
+
+Request body и query parameters отсутствуют. Backend использует текущий cursor и batch limit 50.
+
+200 `YandexSyncResponse`:
+
+```json
+{
+  "connection_id": "<connection-uuid>",
+  "imported_messages": 2,
+  "analyzed_messages": 2,
+  "last_uid": 17,
+  "uid_validity": "42"
+}
+```
+
+- `imported_messages`: новые SourceMessage в этом вызове;
+- `analyzed_messages`: новые анализы, не idempotent replays;
+- response не содержит Digest/AttentionItems; после успеха frontend вызывает `GET /api/v1/dashboard`.
+
+Statuses:
+
+- 401; 403 CSRF;
+- 429 `Analysis request limit exceeded.`;
+- 502 `Mailbox authentication failed.`;
+- 503 `Mailbox synchronization failed.` для not connected/revoked, IMAP/network и credential errors;
+- 503 `LIVE AI is disabled.`;
+- **текущая реализация:** `GigaChatError` и `AnalysisWorkflowError` не перехватываются router sync и попадают в общий 500 `Internal server error.` Это зафиксированный дефект семантики, а не рекомендуемый контракт для будущего hardening.
+
+Успешный sync обновляет `last_sync_at`, `status=CONNECTED`, cursor UIDVALIDITY:last_uid. Повтор без новых сообщений возвращает нулевые счетчики и не вызывает AI для существующих анализов.
+
+### `DELETE /api/v1/integrations/yandex`
+
+Body отсутствует. 204; идемпотентно удаляет ciphertext, сбрасывает cursor/last_sync и переводит connection в `NOT_CONFIGURED`. Импортированные SourceMessage/AnalysisResult не удаляются. 401; 403; 503 `Credential storage is unavailable.`
+
+## 10. Текущее покрытие frontend
+
+На базовом commit `frontend/src/lib/api.ts` реализует только:
+
+- `me`, `login`, `logout`;
+- `dashboard`, `source`.
+
+`/integrations`, `/analysis/run`, Yandex connect/sync/delete в typed client еще отсутствуют. Их можно добавлять без изменения backend по этому документу.
+
+## 11. Порядок изменения контракта
+
+1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.
+2. После согласования обновить Pydantic schemas, TypeScript types/client, tests и этот документ в связанных MR.
+3. Для additive response fields проверить старый клиент; для новых enum values — fallback UI.
+4. Несовместимое удаление/переименование, изменение auth или tenant semantics требует явного решения владельца и отдельного migration plan.
+5. После merge зафиксировать commit и результаты в `docs/HANDOFF.md` и, при изменении готовности, `docs/CURRENT_STATE.md`.

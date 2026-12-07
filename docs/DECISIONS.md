@@ -15,3 +15,14 @@
 4. Подключить GigaChat API через провайдер и тестовые секреты CI.
 5. Ввести self-hosted окружение pilot с HTTPS, резервным копированием, secrets management и деплоем.
 6. Зафиксировать architecture v1.1 в `docs/architecture/` после утверждения командой.
+
+## Актуализация 07.12.2026
+
+Первоначальные «следующие задачи» выше сохранены как история bootstrap и в основном выполнены в Phase 1–7. Актуальный план находится в `docs/DEVELOPMENT_ROADMAP.md`.
+
+- ADR-B05 дополнен: CI теперь включает backend unit/PostgreSQL integration, frontend lint/typecheck/unit/build и Playwright E2E. Deploy по-прежнему не выполняется автоматически из CI.
+- ADR-B06 дополнен: подготовлены production Compose, Caddy HTTPS, backup/restore и VPS memory override; публичный staging доступен, но production operations остаются под контролем владельца.
+- ADR-B07: принят модульный монолит FastAPI + PostgreSQL для первого vertical slice; Celery/Redis не добавлять без обоснованной потребности scheduler design.
+- ADR-B08: GigaChat и Yandex разрабатываются через mock-tested adapters; LIVE результат создается только после валидного live provider response, DEMO не служит fallback при ошибке.
+- ADR-B09: зоны владения разделены — Kimi backend/integrations/DB/infra, Claude Code frontend/UI/E2E. API_CONTRACT является общей точкой синхронизации.
+- ADR-B10: префиксы веток `feat|fix/kimi/*` и `feat|fix/claude/*`; merge в main и production/live действия контролирует владелец.

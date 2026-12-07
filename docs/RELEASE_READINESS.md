@@ -1,5 +1,7 @@
 # Release Readiness — Ubuntu VPS 4 GB RAM
 
+> Исторический release-отчет от 26.11.2026. Новые проверки и фактический staging status: `docs/CURRENT_STATE.md`.
+
 Дата проверки: 26.11.2026. Статус: **release candidate готов локально**, production rollout не выполнялся.
 
 ## Фактические результаты
