@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.credentials import CredentialCipher
@@ -85,6 +85,20 @@ class YandexMailService:
         workflow: AnalysisWorkflowService,
         limit: int = 50,
     ) -> YandexSyncResponse:
+        lock_key = f"{principal.organization_id}:{principal.user_id}:{_PROVIDER}"
+        async with self.session.bind.begin() as lock_connection:
+            await lock_connection.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                {"key": lock_key},
+            )
+            return await self._sync(principal, workflow, limit)
+
+    async def _sync(
+        self,
+        principal: Principal,
+        workflow: AnalysisWorkflowService,
+        limit: int,
+    ) -> YandexSyncResponse:
         connection = await self._connection(principal)
         if connection is None or connection.provider_account_id is None:
             raise YandexIntegrationError("Yandex Mail is not connected.")
@@ -109,7 +123,7 @@ class YandexMailService:
         )
         imported = 0
         analyzed = 0
-        for message in batch.messages:
+        for message in sorted(batch.messages, key=lambda item: item.uid):
             source = SourceDetail(
                 source_id=uuid5(
                     _SOURCE_NAMESPACE,
@@ -136,7 +150,9 @@ class YandexMailService:
             result = await workflow.run_source(stored, principal)
             if not result.idempotent_replay:
                 analyzed += 1
-        last_uid = max((message.uid for message in batch.messages), default=last_uid)
+            last_uid = message.uid
+            connection.sync_cursor = f"{batch.uid_validity}:{last_uid}"
+            await self.session.commit()
         connection.sync_cursor = f"{batch.uid_validity}:{last_uid}"
         connection.status = IntegrationState.CONNECTED.value
         connection.last_sync_at = datetime.now(UTC)

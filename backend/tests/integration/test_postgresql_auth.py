@@ -1,3 +1,4 @@
+import asyncio
 import os
 import subprocess
 import sys
@@ -12,12 +13,13 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from copilot_api.core.config import Settings
 from copilot_api.core.security import hash_password, hash_session_token
 from copilot_api.infrastructure.credentials import CredentialCipher
 from copilot_api.infrastructure.database.models import (
+    AIRequest,
     AnalysisResult,
     AuthSession,
     Connection,
@@ -680,3 +682,257 @@ async def test_yandex_mock_imap_sync_ai_isolation_and_revoke(
     revoked = await repository.list_integrations(organization.id, owner.id)
     yandex = next(item for item in revoked if item.integration_id == integration.integration_id)
     assert yandex.status is IntegrationState.NOT_CONFIGURED
+
+
+class StaticMailboxClient:
+    def __init__(self, uids: list[int]) -> None:
+        self.messages = [self._message(uid) for uid in uids]
+        self.calls = 0
+
+    async def fetch_new(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+        uid_validity: str | None,
+        last_uid: int,
+        limit: int,
+    ) -> MailboxBatch:
+        self.calls += 1
+        return MailboxBatch(
+            uid_validity="42",
+            messages=[message for message in self.messages if message.uid > last_uid][:limit],
+        )
+
+    @staticmethod
+    def _message(uid: int) -> MailboxMessage:
+        return MailboxMessage(
+            uid=uid,
+            uid_validity="42",
+            external_id=f"42:{uid}",
+            subject=f"Synthetic reliable message {uid}",
+            content="Synthetic reliability test content",
+            timestamp=datetime(2026, 11, 26, 10, uid, tzinfo=UTC),
+        )
+
+
+class FailOnceOnSecondMessageProvider(MockAnalysisProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.failed = False
+
+    async def analyze(self, source: SourceDetail) -> AttentionItem:
+        if source.external_id == "42:2" and not self.failed:
+            self.calls += 1
+            self.failed = True
+            raise GigaChatResponseError("Synthetic second-message outage")
+        return await super().analyze(source)
+
+
+class ConcurrentAnalysisProvider(MockAnalysisProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def analyze(self, source: SourceDetail) -> AttentionItem:
+        self.calls += 1
+        if self.calls == 1:
+            self.started.set()
+            await self.release.wait()
+        return AttentionItem(
+            item_id=uuid4(),
+            tenant_id=source.tenant_id,
+            owner_id=source.owner_id,
+            source_id=source.source_id,
+            score=88,
+            summary="Mock LIVE analysis",
+            importance_reason="Synthetic concurrency deadline",
+            next_step="Review the synthetic concurrency action",
+            source_timestamp=source.source_timestamp,
+            data_origin=DataOrigin.LIVE,
+        )
+
+
+def reliability_service(
+    session: AsyncSession,
+    client: StaticMailboxClient,
+    provider: MockAnalysisProvider,
+    cipher: CredentialCipher,
+) -> YandexMailService:
+    repository = PostgresDashboardRepository(session)
+    return YandexMailService(
+        session,
+        repository,
+        client,
+        cipher,
+        {"INBOX"},
+    )
+
+
+def reliability_workflow(
+    session: AsyncSession,
+    provider: MockAnalysisProvider,
+    per_minute_limit: int = 10,
+    daily_limit: int = 20,
+) -> AnalysisWorkflowService:
+    return AnalysisWorkflowService(
+        PostgresDashboardRepository(session),
+        provider,
+        "mock-gigachat",
+        per_minute_limit=per_minute_limit,
+        daily_limit=daily_limit,
+    )
+
+
+@pytest.mark.asyncio
+async def test_yandex_partial_failure_preserves_contiguous_cursor_and_retries_without_loss(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "yandex-retry",
+        "yandex-retry@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    client = StaticMailboxClient([1, 2, 3])
+    provider = FailOnceOnSecondMessageProvider()
+    service = reliability_service(db_session, client, provider, cipher)
+    workflow = reliability_workflow(db_session, provider)
+    await service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+
+    with pytest.raises(GigaChatResponseError):
+        await service.sync(principal, workflow)
+
+    connection = await service._connection(principal)
+    assert connection is not None
+    assert connection.sync_cursor == "42:1"
+    assert connection.status == IntegrationState.NOT_CONFIGURED.value
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 2
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+
+    retried = await service.sync(principal, workflow)
+    assert retried.imported_messages == 1
+    assert retried.analyzed_messages == 2
+    assert retried.last_uid == 3
+    assert connection.sync_cursor == "42:3"
+    assert provider.calls == 4
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 3
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 3
+    sources = (await db_session.execute(select(SourceMessage))).scalars().all()
+    assert all(source.source_url is None for source in sources)
+
+    repeated = await service.sync(principal, workflow)
+    assert repeated.imported_messages == 0
+    assert repeated.analyzed_messages == 0
+    assert provider.calls == 4
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 4
+
+
+@pytest.mark.asyncio
+async def test_yandex_sync_serializes_concurrent_requests_and_consumes_budget_once(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "yandex-concurrent",
+        "yandex-concurrent@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    client = StaticMailboxClient([1])
+    provider = ConcurrentAnalysisProvider()
+    setup_service = reliability_service(db_session, client, provider, cipher)
+    await setup_service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+    session_factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+
+    async def run_sync(session: AsyncSession):
+        service = reliability_service(session, client, provider, cipher)
+        workflow = reliability_workflow(session, provider)
+        return await service.sync(principal, workflow)
+
+    async with session_factory() as first_session, session_factory() as second_session:
+        first_task = asyncio.create_task(run_sync(first_session))
+        await asyncio.wait_for(provider.started.wait(), timeout=2)
+        second_task = asyncio.create_task(run_sync(second_session))
+        try:
+            await asyncio.sleep(0.1)
+            calls_while_first_was_blocked = provider.calls
+        finally:
+            provider.release.set()
+        first, second = await asyncio.gather(first_task, second_task)
+
+    assert calls_while_first_was_blocked == 1
+    assert provider.calls == 1
+    assert first.imported_messages + second.imported_messages == 1
+    assert first.analyzed_messages + second.analyzed_messages == 1
+    assert first.last_uid == second.last_uid == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 1
+
+
+@pytest.mark.asyncio
+async def test_yandex_sync_budget_failure_does_not_advance_cursor_or_call_provider_twice(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "yandex-budget",
+        "yandex-budget@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    client = StaticMailboxClient([1])
+    provider = MockAnalysisProvider()
+    service = reliability_service(db_session, client, provider, cipher)
+    workflow = reliability_workflow(db_session, provider, per_minute_limit=1, daily_limit=1)
+    await service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+
+    first = await service.sync(principal, workflow)
+    assert first.analyzed_messages == 1
+    client.messages.append(client._message(2))
+
+    with pytest.raises(AIRequestLimitError):
+        await service.sync(principal, workflow)
+
+    connection = await service._connection(principal)
+    assert connection is not None
+    assert connection.sync_cursor == "42:1"
+    assert provider.calls == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(SourceMessage))
+    ).scalar_one() == 2
+    assert (
+        await db_session.execute(select(func.count()).select_from(AnalysisResult))
+    ).scalar_one() == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 1
