@@ -1,8 +1,10 @@
 # Staging Deployment — Ubuntu VPS 4 GB RAM
 
+> Исторический runbook подготовки RC1/RC2. Для текущего состояния и offline deployment см. `docs/CURRENT_STATE.md` и `docs/OFFLINE_DEPLOYMENT.md`.
+
 ## Статус
 
-- RC1 объединен в `main` и отмечен тегом `v0.1.0-rc2`.
+- RC2 объединен в `main` и отмечен тегом `v0.1.0-rc2`.
 - SSH, DNS, firewall и production VPS не изменялись.
 - Live GigaChat и реальная Яндекс Почта не вызывались.
 - Этот документ описывает будущий запуск только после разрешения владельца и получения безопасных diagnostic results.

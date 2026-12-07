@@ -1,5 +1,7 @@
 # Phase 3 — PostgreSQL и серверная авторизация
 
+> Исторический отчет этапа. Актуальное состояние проекта и staging: `docs/CURRENT_STATE.md`.
+
 ## Цель
 
 Заменить DEMO repository PostgreSQL 17-адаптером, добавить Alembic-миграции, серверные сессии и обязательную organization/owner isolation. Phase 3 остается модульным монолитом и не активирует live GigaChat автоматически.

@@ -1,30 +1,37 @@
 # Как вносить изменения
 
-1. В GitLab создайте Issue с четкими критериями приемки.
-2. Ответвитесь от `main`: `git switch -c feat/123-my-task`.
-3. Делайте небольшие коммиты; не включайте персональные данные, токены, `.env`.
-4. `git push -u origin feat/123-my-task`.
-5. Создайте Merge Request -> `main`, привяжите Issue и назначьте ревьюера.
-6. Дождитесь зеленого pipeline. Проведите ревью; после согласования объедините ветку.
-7. После merge GitLab обновит GitHub push mirror.
+Сначала прочитайте `AGENTS.md` и `docs/TEAM_WORKFLOW.md`; они содержат актуальные обязательные правила для Kimi и Claude Code.
+
+1. Проверьте задачу и критерии приемки в GitLab Issue/roadmap.
+2. Обновите `origin/main` и создайте собственную ветку:
+   - `feat/kimi/<topic>` / `fix/kimi/<topic>`;
+   - `feat/claude/<topic>` / `fix/claude/<topic>`.
+3. Делайте небольшие коммиты; не включайте персональные данные, токены, `.env`, lockfile changes вне задачи и generated artifacts.
+4. API-изменения заранее согласуйте со вторым разработчиком и обновите `docs/API_CONTRACT.md`, типы и тесты.
+5. Выполните проверки из `docs/TEAM_WORKFLOW.md` на итоговом diff.
+6. Отправьте только свою feature-ветку в GitLab и создайте Merge Request → `main`.
+7. Дождитесь содержательного review и зеленого pipeline. Merge контролирует владелец проекта; auto-merge самостоятельно не включать.
+8. После merge GitLab обновляет GitHub push mirror. Прямой push в GitHub запрещен.
 
 ## Правила MR
 
-- Не объединять при красном CI.
-- Минимум один содержательный review командой — договоренность команды (встроенное требование approvals зависит от тарифа).
-- Критерии готовности описать в MR.
-- Для API-изменений добавить тесты и обновить документацию.
+- Не объединять при красном CI и не скрывать warnings/audit failures.
+- Описать цель, фактические изменения, API compatibility, команды и результаты проверок, ограничения.
+- Отдельно указать, что live API/VPS не вызывались, либо сослаться на явное разрешение и безопасный протокол.
+- Не смешивать feature, dependency remediation и deployment без необходимости.
+- Обновить `docs/HANDOFF.md` и, при изменении готовности, `docs/CURRENT_STATE.md`.
 
 ## Политика веток
 
-- `main`: protected; Allowed to push = No one; Allowed to merge = Maintainers.
-- `feat/*`, `fix/*`, `docs/*`: разработка; удалять после merge.
-- Срочное исправление: `fix/<issue>-...` из `main`, обычный MR.
-- GitHub — read-only копия. Не добавлять туда PR или коммиты.
+- `main`: protected; прямые push запрещены.
+- `feat/kimi/*`, `fix/kimi/*`: backend/integrations/DB/infra задачи Kimi.
+- `feat/claude/*`, `fix/claude/*`: frontend/UI/E2E задачи Claude Code.
+- Чужие ветки не изменять. Опубликованную ветку не перезаписывать force push/rebase; синхронизацию с main выполнять обычным merge.
+- Ветки удаляются после merge владельцем.
 
 ## Именование коммитов
 
-- `feat: add mail connector skeleton`
-- `fix: avoid duplicate webhook update`
-- `docs: describe Telegram restrictions`
-- `chore: initialize CI`
+- `feat: add Yandex connection form`
+- `fix: preserve mailbox cursor after provider failure`
+- `docs: update actual API contract`
+- `chore: refresh frontend dependency lockfile`
