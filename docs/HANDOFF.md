@@ -1,102 +1,86 @@
-# Handoff — переход к командной разработке
+# Handoff — параллельная функциональная разработка
 
-Дата: 07.12.2026.
+Дата актуализации: 08.12.2026.
 
-Ветка: `feat/kimi/team-bootstrap`.
+База: `origin/main@a1e70f6f124861bd70919e1145729d361f32953e`.
 
-База: `origin/main@59ea315e33b469693dddf9d604b8f575d61f1caf` (`v0.1.0-rc2`).
+Документационная ветка: `feat/kimi/yandex-reliability-handoff`.
 
-## 1. Что сделано в этой сессии
+Первоначальный team bootstrap handoff сохранен в истории MR !11. Этот документ фиксирует состояние после merge !10–!14.
 
-- Выполнен `git fetch --all --prune --tags`; проверены `main`, tags, все MR через GitLab API и pipelines.
-- Подтверждено: MR !1–!9 merged; !10 opened/mergeable на `9b3319d`; более новых изменений нет.
-- Изучены backend/frontend код, Pydantic/TypeScript contracts, SQLAlchemy models/Alembic, workflows, tests, CI, Compose и существующая документация.
-- Создано окружение Python 3.13.17 в `backend/.venv`, установлены dependencies с `requirements.lock`; frontend установлен через `npm ci`.
-- Выполнены unit, реальные PostgreSQL integration и browser E2E; собраны оба Docker images.
-- Выполнены только read-only HTTPS checks staging root/health/readiness.
-- Подготовлены `AGENTS.md`, `CLAUDE.md`, project/current/API/roadmap/team/handoff documents.
-- Функциональный код, dependencies lockfiles, production и внешние live API не изменялись.
+## 1. Статусы MR
 
-## 2. Фактические результаты проверок
+- **!10 merged** — offline staging deployment, merge commit `6890385019ec886e4da3154e42e794de8ed52043`, pipeline success.
+- **!11 merged** — общая командная документация; ветка синхронизирована с !10 обычным merge, конфликты README/runbook разрешены с сохранением обоих изменений. Merge commit `16e6d23bdd50535f351437ca76c1077b01369b46`, pipeline success.
+- **!12 merged** — Yandex sync reliability после дополнительного review. Merge commit `9a949d2cd6d9cdc0f493647e4b9866a011238a40`, pipeline success.
+- **!13 merged** — frontend Yandex integration UI от Claude Code. Merge commit `4e17efbde0a5f027d848a4e12e32928c520d9858`, pipeline success.
+- **!14 merged** — frontend dependency remediation. Merge commit `a1e70f6f124861bd70919e1145729d361f32953e`, pipeline success.
+
+Force push, direct push в `main`/GitHub и merge вне разрешенных !10–!12 от Kimi не выполнялись. Новый релиз не создавался.
+
+## 2. Что реализовано и проверено
+
+### Backend reliability
+
+- Согласованные HTTP-коды GigaChat/IMAP/AI budget; `docs/API_CONTRACT.md` обновлен без изменения API shapes.
+- Per-message contiguous cursor и безопасный partial retry.
+- Идемпотентность source/analysis и отсутствие повторного AI call для сохраненного результата.
+- PostgreSQL advisory lock на organization/owner/provider; concurrent sync не расходует budget повторно.
+- `pg_try_advisory_xact_lock` polling освобождает DB connection между попытками; exception/cancellation безопасны.
+- Tests подтверждают работу при `pool_size=2`, cancellation, provider outage и сбое записи после ответа provider.
+- AI calls — at-least-once; retry после потери сохранения ответа снова вызывает provider и корректно списывает новую фактическую попытку.
+
+### Frontend и dependencies
+
+- Страница интеграций: connect/update password/sync/revoke, counters и Dashboard refresh.
+- Обработка session/CSRF/validation/IMAP/AI errors и отсутствие password в browser storage.
+- HTTPS-only external links; для Yandex `source_url=null` отображается понятное empty state.
+- `cross-spawn` и `minimatch` обновлены; audit чистый.
+
+### Финальные проверки merged `main`
 
 | Область | Результат |
 |---|---|
-| Backend compile/Ruff/format | PASS |
-| Backend unit | 41 passed |
-| PostgreSQL 17 integration | 12 passed |
-| Frontend lint/typecheck | PASS |
-| Frontend Vitest | 7 passed |
-| Frontend Vite/PWA build | PASS |
-| Playwright desktop/mobile | 4 passed |
-| Backend/frontend Docker builds | PASS |
-| Development Compose config | PASS |
+| Backend unit | 49 passed |
+| PostgreSQL 17 integration | 17 passed |
+| **Backend всего** | **66 passed** |
+| Frontend Vitest | 63 passed / 9 files |
+| Playwright desktop/mobile | 10 passed |
+| Ruff/format/compileall/ESLint/TypeScript | PASS |
+| Backend/frontend Vite и Docker builds | PASS |
 | `pip check` | PASS |
-| `npm audit` | 2 vulnerabilities: 1 low (`minimatch`), 1 critical (`cross-spawn`) |
-| `https://mariandr.ru/` | React login отображается |
-| `https://mariandr.ru/healthz` | `status=ok` |
-| `https://mariandr.ru/readyz` | `status=ready`, `database=ok` |
-
-Временные контейнеры PostgreSQL удалены, локальный API остановлен. Один известный Starlette TestClient deprecation warning не влияет на результат.
+| `npm audit` | 0 vulnerabilities |
+| Pipelines !10–!14 | success |
 
 ## 3. Что не выполнялось
 
-- Не было GigaChat OAuth/completion, платных запросов или реальных credentials.
-- Не было подключения к Yandex mailbox или чтения реальных писем.
-- Не было SSH/VPS actions, production login, migrations, backup/restore, deploy или изменений DNS/firewall.
-- Не было push в GitHub, прямого push в `main`, force push или merge.
-- Не повторялся historical release backup/restore drill; его прошлый PASS относится к release smoke !7, а не к этой сессии.
+- Реальные GigaChat OAuth/completion и платные запросы.
+- Подключение к реальному Yandex mailbox и чтение писем.
+- Scheduler/automatic synchronization.
+- Deployment текущего `main`, SSH/VPS, production migrations, backup/restore или DNS/firewall changes.
+- Новый release/tag, direct GitHub push и force push.
 
-## 4. Главные выводы
+## 4. Оставшиеся задачи
 
-- Backend endpoints Yandex connect/sync/revoke существуют, но frontend ими еще не пользуется.
-- Автоматической синхронизации нет; текущий maintenance loop очищает только expired sessions.
-- Yandex source содержит внутренний текст, но `source_url=null`; внешняя ссылка на письмо не реализована.
-- GigaChat и Yandex подтверждены только mocks/tests, не live.
-- Connect не проверяет IMAP credentials до sync.
-- Sync router не маппит `GigaChatError`/`AnalysisWorkflowError` в 503; они получают общий 500. Нужны regression tests и исправление отдельной backend-задачей.
-- `npm audit` больше не соответствует историческому `0 vulnerabilities`; требуется отдельный dependency maintenance MR.
+1. **#1:** очистить устаревшие `detail`/`last_sync_at` при повторном Yandex connect.
+2. **#2:** сделать состояние подключения различимым и фиксировать sync failures в статусе.
+3. **#3:** определить безопасную проверку mailbox credentials без включенного LIVE AI.
+4. **#4:** отдельно согласовать API proposal для source type/title без N+1; не менять контракт вне согласования.
+5. **K3:** Yandex deep link только после документированного identifier mapping или проверки на техническом mailbox; пока `source_url=null`.
+6. **Scheduler:** отдельный MR после manual acceptance, с overlap protection, retry/restart tests и проверкой resource budget VPS.
+7. **Live acceptance:** только после отдельного разрешения владельца, на технических аккаунтах и с минимальным budget.
 
-Точное состояние — `docs/CURRENT_STATE.md`, точный контракт — `docs/API_CONTRACT.md`.
+Подробности — `docs/CURRENT_STATE.md`, `docs/API_CONTRACT.md`, `docs/DEVELOPMENT_ROADMAP.md`.
 
-## 5. Следующие независимые шаги
+## 5. Как продолжить новому агенту
 
-### Kimi
+1. Прочитать `AGENTS.md` и обязательные документы из его первого раздела.
+2. Выполнить fetch и проверить актуальный `origin/main`; не считать SHA выше новее Git.
+3. Выбрать задачу своей зоны и создать собственную feature-ветку от актуального `main`.
+4. Сохранить API compatibility; для #4 и других публичных изменений сначала согласовать контракт.
+5. Не выдавать mock-tested ручной vertical slice за live MVP и не запускать scheduler в рамках manual-sync MR.
+6. После задачи обновить CURRENT_STATE/HANDOFF с фактическими tests, commit/MR и блокерами.
 
-1. **K1/K2:** Yandex sync error mapping + batch/cursor retry safety без изменения response shape.
-2. **K3:** безопасная ссылка на исходное письмо через существующий `source_url`.
-3. После ручного vertical slice — scheduler/automatic sync с overlap/budget/restart tests.
-4. Live smoke только после отдельного разрешения владельца.
+## 6. Документационный MR
 
-### Claude Code
-
-1. **C1:** typed API client/types для integrations и Yandex согласно API_CONTRACT.
-2. **C2/C3:** форма connect, sync/revoke, sync counters, refresh Dashboard и error states.
-3. **C4/C5:** source external-link states и Playwright mock vertical flow desktop/mobile.
-4. Не ожидать email аккаунта/folder/progress/new analyses в ответах, которых нет.
-
-### Один владелец dependency task
-
-Согласовать K5/C6: обновить `cross-spawn` и `minimatch` через lockfile, затем повторить audit + полный frontend suite. Не дублировать lockfile edits в двух ветках.
-
-Подробные acceptance criteria и зависимости — `docs/DEVELOPMENT_ROADMAP.md`.
-
-## 6. Блокеры и внешние решения
-
-- Merge bootstrap и !10 контролирует владелец; auto-merge не использовать.
-- Live GigaChat/Yandex и любые действия на VPS требуют отдельного явного разрешения.
-- Для live acceptance нужны технические аккаунты/app password и согласованный budget; секреты не переносить в Git/chat.
-- Для scheduler нужно согласовать resource budget VPS 4 GB до добавления нового долгоживущего service.
-
-## 7. Как продолжить новому агенту
-
-1. Прочитать `AGENTS.md` и документы из его раздела «Начало каждой задачи».
-2. Выполнить fetch, проверить merge bootstrap/!10 и актуальный `origin/main` — не предполагать, что этот HANDOFF новее Git.
-3. Выбрать задачу своей зоны из roadmap, создать собственную feature-ветку.
-4. Не менять API без предварительного согласования; не выдавать mock за live.
-5. После задачи обновить CURRENT_STATE/HANDOFF с commit, MR и фактическими проверками.
-
-## 8. Bootstrap MR
-
-Создан [MR !11 — docs: bootstrap parallel team development](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/11) из `feat/kimi/team-bootstrap` в `main`.
-
-Первый documentation commit: `a4ead87`. MR содержит результаты проверок и предупреждение `npm audit`. Auto-merge и самостоятельный merge не выполняются; решение остается за владельцем проекта.
+Эта актуализация подготовлена отдельной веткой `feat/kimi/yandex-reliability-handoff`, чтобы не смешивать handoff с уже объединенным функциональным !12. Merge этой документационной ветки отдельно не выполнялся в рамках разрешения !10–!12.
