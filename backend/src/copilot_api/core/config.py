@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     yandex_imap_host: str = "imap.yandex.com"
     yandex_imap_port: int = Field(default=993, ge=1, le=65535)
     yandex_allowed_folders: str = "INBOX"
+    yandex_verify_rate_limit_attempts: int = Field(default=5, ge=1, le=100)
 
     gigachat_enabled: bool = False
     gigachat_credentials: SecretStr | None = None

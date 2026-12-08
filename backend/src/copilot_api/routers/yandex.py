@@ -67,6 +67,27 @@ async def connect_yandex(
     return YandexConnectResponse(integration=integration)
 
 
+@router.post("/verify", response_model=YandexConnectResponse)
+async def verify_yandex(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> YandexConnectResponse:
+    rate_limit_key = f"{principal.organization_id}:{principal.user_id}"
+    if not request.app.state.yandex_verify_rate_limiter.allow(rate_limit_key):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many credential verification attempts.",
+        )
+    try:
+        integration = await _service(request, session).verify(principal)
+    except YandexIMAPAuthenticationError:
+        raise HTTPException(status_code=502, detail="Mailbox authentication failed.") from None
+    except (YandexIntegrationError, YandexIMAPError, CredentialEncryptionError):
+        raise HTTPException(status_code=503, detail="Mailbox verification failed.") from None
+    return YandexConnectResponse(integration=integration)
+
+
 @router.post("/sync", response_model=YandexSyncResponse)
 async def sync_yandex(
     request: Request,

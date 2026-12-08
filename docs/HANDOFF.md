@@ -1,102 +1,73 @@
-# Handoff — переход к командной разработке
+# Handoff — Yandex integration lifecycle
 
-Дата: 07.12.2026.
+Дата: 08.12.2026.
 
-Ветка: `feat/kimi/team-bootstrap`.
+База: `origin/main@a1e70f6f124861bd70919e1145729d361f32953e`.
 
-База: `origin/main@59ea315e33b469693dddf9d604b8f575d61f1caf` (`v0.1.0-rc2`).
+Ветка: `feat/kimi/integration-lifecycle`.
 
-## 1. Что сделано в этой сессии
+## 1. Предыдущее состояние
 
-- Выполнен `git fetch --all --prune --tags`; проверены `main`, tags, все MR через GitLab API и pipelines.
-- Подтверждено: MR !1–!9 merged; !10 opened/mergeable на `9b3319d`; более новых изменений нет.
-- Изучены backend/frontend код, Pydantic/TypeScript contracts, SQLAlchemy models/Alembic, workflows, tests, CI, Compose и существующая документация.
-- Создано окружение Python 3.13.17 в `backend/.venv`, установлены dependencies с `requirements.lock`; frontend установлен через `npm ci`.
-- Выполнены unit, реальные PostgreSQL integration и browser E2E; собраны оба Docker images.
-- Выполнены только read-only HTTPS checks staging root/health/readiness.
-- Подготовлены `AGENTS.md`, `CLAUDE.md`, project/current/API/roadmap/team/handoff documents.
-- Функциональный код, dependencies lockfiles, production и внешние live API не изменялись.
+- MR !10–!14 объединены: offline deployment, team docs, Yandex sync reliability, frontend integration UI и dependency remediation.
+- Backend ручной синхронизации уже имеет per-message cursor, idempotency, advisory lock и regression tests для concurrency/cancellation/pool/save failure.
+- Frontend !13 реализует connect/sync/revoke и совместим с additive полем `credentials_configured`.
+- История предыдущих этапов и handoff сохранена в Git history и `docs/CURRENT_STATE.md` из документационного MR !15.
 
-## 2. Фактические результаты проверок
+## 2. Текущая задача и Issues
 
-| Область | Результат |
-|---|---|
-| Backend compile/Ruff/format | PASS |
-| Backend unit | 41 passed |
-| PostgreSQL 17 integration | 12 passed |
-| Frontend lint/typecheck | PASS |
-| Frontend Vitest | 7 passed |
-| Frontend Vite/PWA build | PASS |
-| Playwright desktop/mobile | 4 passed |
-| Backend/frontend Docker builds | PASS |
-| Development Compose config | PASS |
-| `pip check` | PASS |
-| `npm audit` | 2 vulnerabilities: 1 low (`minimatch`), 1 critical (`cross-spawn`) |
-| `https://mariandr.ru/` | React login отображается |
-| `https://mariandr.ru/healthz` | `status=ok` |
-| `https://mariandr.ru/readyz` | `status=ready`, `database=ok` |
+Реализация закрывает backend lifecycle Issues #1–#3 без scheduler и без frontend changes.
 
-Временные контейнеры PostgreSQL удалены, локальный API остановлен. Один известный Starlette TestClient deprecation warning не влияет на результат.
+Предложение контракта зафиксировано заранее:
 
-## 3. Что не выполнялось
+- [Issue #1 — replace/revoke lifecycle](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/work_items/1#note_4422886898);
+- [Issue #2 — credentials/status semantics](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/work_items/2#note_4422887113);
+- [Issue #3 — independent IMAP verification](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/work_items/3#note_4422887415).
 
-- Не было GigaChat OAuth/completion, платных запросов или реальных credentials.
-- Не было подключения к Yandex mailbox или чтения реальных писем.
-- Не было SSH/VPS actions, production login, migrations, backup/restore, deploy или изменений DNS/firewall.
-- Не было push в GitHub, прямого push в `main`, force push или merge.
-- Не повторялся historical release backup/restore drill; его прошлый PASS относится к release smoke !7, а не к этой сессии.
+## 3. Реализовано
 
-## 4. Главные выводы
+- `IntegrationStatus.credentials_configured: boolean` — additive field, вычисляется outer join с ciphertext без N+1; для providers без credentials — `false`.
+- `NOT_CONFIGURED + false` означает revoked/нет credentials; `NOT_CONFIGURED + true` — credentials сохранены, но IMAP еще не подтвержден.
+- `POST /api/v1/integrations/yandex/verify` выполняет только IMAP login + `SELECT allowed_folder readonly=True`: без UID SEARCH/FETCH, содержимого писем, GigaChat и AI budget.
+- Verify имеет per-owner rate limit, по умолчанию 5 attempts/60 seconds (`COPILOT_YANDEX_VERIFY_RATE_LIMIT_ATTEMPTS`).
+- Connect сохраняет прежнее поведение без IMAP-вызова. Replace обновляет ciphertext, сбрасывает cursor/`last_sync_at` и устаревший detail.
+- Revoke удаляет ciphertext/provider account; повторный connect не наследует текст revoked или прежней sync.
+- Успешная IMAP verification/fetch устанавливает `CONNECTED`; auth failure — `ERROR`, временная IMAP/network ошибка — `DEGRADED`.
+- Connect/verify/sync/revoke используют общий per-owner advisory lock, включая verify↔revoke race; после revoke не остается ложный `CONNECTED`.
+- AI/provider/budget failures не меняют mailbox status. `last_sync_at` обновляется только после полностью успешной sync и сохраняется при ошибках.
+- `docs/API_CONTRACT.md` содержит точную новую семантику и error responses.
 
-- Backend endpoints Yandex connect/sync/revoke существуют, но frontend ими еще не пользуется.
-- Автоматической синхронизации нет; текущий maintenance loop очищает только expired sessions.
-- Yandex source содержит внутренний текст, но `source_url=null`; внешняя ссылка на письмо не реализована.
-- GigaChat и Yandex подтверждены только mocks/tests, не live.
-- Connect не проверяет IMAP credentials до sync.
-- Sync router не маппит `GigaChatError`/`AnalysisWorkflowError` в 503; они получают общий 500. Нужны regression tests и исправление отдельной backend-задачей.
-- `npm audit` больше не соответствует историческому `0 vulnerabilities`; требуется отдельный dependency maintenance MR.
+## 4. Проверки
 
-Точное состояние — `docs/CURRENT_STATE.md`, точный контракт — `docs/API_CONTRACT.md`.
+Выполнены только mock IMAP/mock GigaChat и одноразовый PostgreSQL 17:
 
-## 5. Следующие независимые шаги
+- **57 backend unit tests**, включая verify router, rate limit и IMAP adapter без message fetch;
+- **22 PostgreSQL integration tests**, включая connect→sync→replace, connect→revoke→connect, verification, encryption, verify↔revoke race, error states, AI budget и tenant/owner isolation;
+- **79 backend tests всего**;
+- Ruff check и Ruff format — успешно.
 
-### Kimi
+Проверено, что email/app password отсутствуют в ciphertext, error detail, API responses и логах verify. Реальные внешние API и VPS не вызывались.
 
-1. **K1/K2:** Yandex sync error mapping + batch/cursor retry safety без изменения response shape.
-2. **K3:** безопасная ссылка на исходное письмо через существующий `source_url`.
-3. После ручного vertical slice — scheduler/automatic sync с overlap/budget/restart tests.
-4. Live smoke только после отдельного разрешения владельца.
+## 5. API compatibility
 
-### Claude Code
+Additive изменения:
 
-1. **C1:** typed API client/types для integrations и Yandex согласно API_CONTRACT.
-2. **C2/C3:** форма connect, sync/revoke, sync counters, refresh Dashboard и error states.
-3. **C4/C5:** source external-link states и Playwright mock vertical flow desktop/mobile.
-4. Не ожидать email аккаунта/folder/progress/new analyses в ответах, которых нет.
+1. `IntegrationStatus.credentials_configured: boolean`;
+2. `POST /api/v1/integrations/yandex/verify` с существующим `YandexConnectResponse`;
+3. `429 Too many credential verification attempts.` и `503 Mailbox verification failed.` для нового endpoint.
 
-### Один владелец dependency task
+Существующие connect/sync/revoke paths и request/response shapes сохранены. Frontend !13 может игнорировать новое поле. Отдельная кнопка «Проверить подключение» требует следующего frontend MR после backend review.
 
-Согласовать K5/C6: обновить `cross-spawn` и `minimatch` через lockfile, затем повторить audit + полный frontend suite. Не дублировать lockfile edits в двух ветках.
+## 6. Оставшиеся задачи
 
-Подробные acceptance criteria и зависимости — `docs/DEVELOPMENT_ROADMAP.md`.
+- #4: отдельно согласовать source type/title API proposal без N+1.
+- Yandex deep link остается `null` до подтвержденного mapping IMAP UID → web message ID.
+- Scheduler не реализован и требует отдельного design/MR.
+- Live GigaChat и реальный technical mailbox acceptance — только после разрешения владельца.
+- Документационный MR !15 остается отдельным от этой функциональной ветки.
 
-## 6. Блокеры и внешние решения
+## 7. Следующий агент
 
-- Merge bootstrap и !10 контролирует владелец; auto-merge не использовать.
-- Live GigaChat/Yandex и любые действия на VPS требуют отдельного явного разрешения.
-- Для live acceptance нужны технические аккаунты/app password и согласованный budget; секреты не переносить в Git/chat.
-- Для scheduler нужно согласовать resource budget VPS 4 GB до добавления нового долгоживущего service.
-
-## 7. Как продолжить новому агенту
-
-1. Прочитать `AGENTS.md` и документы из его раздела «Начало каждой задачи».
-2. Выполнить fetch, проверить merge bootstrap/!10 и актуальный `origin/main` — не предполагать, что этот HANDOFF новее Git.
-3. Выбрать задачу своей зоны из roadmap, создать собственную feature-ветку.
-4. Не менять API без предварительного согласования; не выдавать mock за live.
-5. После задачи обновить CURRENT_STATE/HANDOFF с commit, MR и фактическими проверками.
-
-## 8. Bootstrap MR
-
-Создан [MR !11 — docs: bootstrap parallel team development](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/11) из `feat/kimi/team-bootstrap` в `main`.
-
-Первый documentation commit: `a4ead87`. MR содержит результаты проверок и предупреждение `npm audit`. Auto-merge и самостоятельный merge не выполняются; решение остается за владельцем проекта.
+1. Обновить `origin/main` и проверить merge этого lifecycle MR и !15.
+2. Claude Code может использовать `credentials_configured` для устранения локального `LocalKnowledge` fallback и добавить verify action по `docs/API_CONTRACT.md`.
+3. Kimi продолжает #1–#4/scheduler только отдельными задачами от актуального `main`, без изменения чужих веток.
+4. Не выдавать mock verification за live acceptance и не логировать credentials.

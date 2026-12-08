@@ -29,6 +29,7 @@ class IntegrationStatus(DashboardModel):
     last_sync_at: AwareDatetime | None
     detail: str = Field(min_length=1)
     data_origin: DataOrigin
+    credentials_configured: bool = False
 
 
 class SourceDetail(DashboardModel):

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -12,6 +14,8 @@ from copilot_api.infrastructure.yandex_imap import (
     YandexIMAPError,
 )
 from copilot_api.routers import yandex
+from copilot_api.schemas.common import DataOrigin, IntegrationState
+from copilot_api.schemas.dashboard import IntegrationStatus
 from copilot_api.services.dependencies import get_analysis_provider
 from copilot_api.services.workflow import AnalysisWorkflowError
 from copilot_api.services.yandex_mail import YandexIntegrationError
@@ -30,6 +34,22 @@ class FailingYandexService:
 
     async def sync(self, principal, workflow):
         raise self.error
+
+    async def verify(self, principal):
+        raise self.error
+
+
+class SuccessfulVerificationService:
+    async def verify(self, principal):
+        return IntegrationStatus(
+            integration_id=UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+            provider="yandex_email",
+            status=IntegrationState.CONNECTED,
+            last_sync_at=None,
+            detail="Yandex Mail credentials verified; no successful sync yet.",
+            data_origin=DataOrigin.LIVE,
+            credentials_configured=True,
+        )
 
 
 @pytest.mark.parametrize(
@@ -91,3 +111,80 @@ def test_yandex_sync_maps_typed_errors(
 
     assert response.status_code == status_code
     assert response.json()["error"]["message"] == message
+
+
+def test_yandex_verify_succeeds_with_live_ai_disabled(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        yandex,
+        "_service",
+        lambda request, session: SuccessfulVerificationService(),
+    )
+
+    response = client.post("/api/v1/integrations/yandex/verify")
+
+    assert response.status_code == 200
+    integration = response.json()["integration"]
+    assert integration["status"] == "CONNECTED"
+    assert integration["credentials_configured"] is True
+    assert "password" not in response.text
+    assert "email" not in integration
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "message"),
+    [
+        (
+            YandexIMAPAuthenticationError("Synthetic verify auth"),
+            502,
+            "Mailbox authentication failed.",
+        ),
+        (
+            YandexIMAPError("Synthetic verify network"),
+            503,
+            "Mailbox verification failed.",
+        ),
+        (
+            YandexIntegrationError("Synthetic verify disconnected"),
+            503,
+            "Mailbox verification failed.",
+        ),
+    ],
+)
+def test_yandex_verify_maps_typed_errors(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    status_code: int,
+    message: str,
+) -> None:
+    monkeypatch.setattr(
+        yandex,
+        "_service",
+        lambda request, session: FailingYandexService(error),
+    )
+
+    response = client.post("/api/v1/integrations/yandex/verify")
+
+    assert response.status_code == status_code
+    assert response.json()["error"]["message"] == message
+
+
+def test_yandex_verify_is_rate_limited_per_owner(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        yandex,
+        "_service",
+        lambda request, session: SuccessfulVerificationService(),
+    )
+
+    for _ in range(5):
+        assert client.post("/api/v1/integrations/yandex/verify").status_code == 200
+
+    response = client.post("/api/v1/integrations/yandex/verify")
+    assert response.status_code == 429
+    assert response.json()["error"]["message"] == "Too many credential verification attempts."
