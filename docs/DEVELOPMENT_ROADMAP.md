@@ -36,7 +36,7 @@
 - loading/error/empty states, responsive navigation, unit + Playwright;
 - backward-compatible API без фиктивных данных или неработающих controls.
 
-## 4. Этап C — live acceptance preparation
+## 4. Этап C — live acceptance preparation (реализовано в `feat/kimi/live-acceptance-runbook`)
 
 Отдельный documentation MR `docs/LIVE_ACCEPTANCE_TESTING.md`:
 

@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@1cc4d75c781de424cc9b4bdb73ef4c36c6d71001` плюс `feat/kimi/dashboard-attention-view`.
+База: `origin/main@72a7139295bd78703bab527d508997ed56851aec` плюс `feat/kimi/live-acceptance-runbook`.
 
 ## 1. Организация разработки
 
@@ -20,7 +20,8 @@ Claude Code временно не участвует. Его реализаци�
 - **!15 merged** — актуальное состояние vertical slice, merge `67bfb336afa529207c0abbc4b477c67dbc44f580`.
 - **!16 merged** — integration lifecycle, merge `72504b3c373f401e821a066a2f65bd9fb6453fdc`; конфликт HANDOFF с !15 разрешен с сохранением истории и результатов lifecycle.
 - **!17 merged** — independent verification UI, merge `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001`.
-- **Текущая ветка** — `feat/kimi/dashboard-attention-view`: Dashboard filters и additive source fields.
+- **!18 merged** — Dashboard attention filters, merge `72a7139295bd78703bab527d508997ed56851aec`.
+- **Текущая ветка** — `feat/kimi/live-acceptance-runbook`: безопасный протокол реальных приемочных испытаний.
 
 Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
@@ -51,10 +52,11 @@ Claude Code временно не участвует. Его реализаци�
 
 Проверки: **76 frontend unit + 18 Playwright**, включая реальные FastAPI/PostgreSQL с mock IMAP/GigaChat: login → connect → verify → sync → PostgreSQL → Dashboard → source → repeat без дублей → revoke. Backend — **79 tests**. `backend/scripts/mock_vertical_slice_server.py` используется только в development/E2E и отклоняет production.
 
+`docs/LIVE_ACCEPTANCE_TESTING.md` подготовлен: точные команды, protected env, TLS/OAuth/structured output, independent IMAP verify, 2 sync analyses, repeat без дублей, third budget block, PostgreSQL counts, revoke и диагностика. Максимум 1 standalone + 2 sync paid completions; реальные вызовы не выполнялись.
+
 Следующие этапы:
 
-1. `docs/LIVE_ACCEPTANCE_TESTING.md`: точный безопасный live protocol без вызовов до разрешения владельца.
-2. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
+1. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
 3. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
 
 Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
