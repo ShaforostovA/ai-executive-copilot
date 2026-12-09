@@ -1,6 +1,6 @@
-# Совместная разработка Kimi и Claude Code
+# Рабочий процесс разработки
 
-Актуализировано: 07.12.2026. Обязательные правила безопасности — `AGENTS.md`; этот документ описывает практический процесс.
+Актуализировано: 09.12.2026. Kimi временно ведет полный цикл backend/frontend/infra/docs; Claude Code неактивен, но его ветки и результаты сохраняются. Обязательные правила — `AGENTS.md`.
 
 ## 1. Репозитории и разрешения
 
@@ -8,12 +8,12 @@
 - GitHub read-only mirror: https://github.com/ShaforostovA/ai-executive-copilot
 - Staging: https://mariandr.ru
 
-Все push, Issues, MR и CI — только GitLab. Прямой push в GitHub/main, force push, изменение чужих веток и самостоятельный merge запрещены. Production VPS и платные/live API требуют отдельного разрешения владельца.
+Все push, Issues, MR и CI — только GitLab. Прямой push в GitHub/main, force push и изменение чужих веток запрещены. Merge допускается владельцем или в пределах его явного письменного разрешения после self-review и зеленого CI. Production VPS и платные/live API требуют отдельного разрешения владельца.
 
 ## 2. Ветки
 
-- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>`.
-- Claude: `feat/claude/<topic>`, `fix/claude/<topic>`.
+- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>` — все текущие модули.
+- При будущем возвращении Claude: `feat/claude/<topic>`, `fix/claude/<topic>` — по согласованной зоне задачи.
 
 Начало задачи:
 
@@ -29,23 +29,22 @@ git switch -c feat/kimi/<topic>   # или feat/claude/<topic>
 
 Не редактировать `origin/feat/offline-staging-release` (!10) или ветки второго разработчика. Для связанной работы создать свою ветку от согласованной базы и явно указать dependency в MR.
 
-## 3. Правила параллельной работы
+## 3. Координация изменений
 
-- Backend и frontend можно разрабатывать независимо против зафиксированного `docs/API_CONTRACT.md`.
-- Любое предложение изменить API сначала оформить в Issue/MR или HANDOFF: мотивация, exact JSON, statuses/errors, backward compatibility, миграция клиента.
-- До согласования frontend использует mocks существующего контракта; backend не публикует несовместимое изменение как неожиданность.
-- Изменения `frontend/package-lock.json` имеет один владелец в задаче, чтобы избежать ненужных конфликтов.
-- Общие `CURRENT_STATE.md`, `API_CONTRACT.md` и `HANDOFF.md` обновлять короткими точечными правками; при parallel edits синхронизироваться с `origin/main` перед push.
-- Не смешивать feature, dependency remediation и deployment changes в одном MR без необходимости.
+- Backend и frontend развиваются на основе зафиксированного `docs/API_CONTRACT.md` и существующей реализации Claude/Kimi.
+- Новые fields/endpoints сначала оформлять в GitLab Issue: мотивация, exact JSON, statuses/errors, backward compatibility и миграция клиента. При возвращении Claude уведомление направляется там же.
+- Изменения `frontend/package-lock.json` имеет один владелец в задаче, чтобы избежать конфликтов и не связанных обновлений.
+- `CURRENT_STATE.md`, `API_CONTRACT.md`, `HANDOFF.md` и `DEVELOPMENT_ROADMAP.md` обновлять после каждого этапа; перед push синхронизироваться с `origin/main` обычным merge.
+- Не смешивать независимые крупные features, dependency remediation и deployment changes в одном MR.
 
 ## 4. Commit и Merge Request
 
 1. Проверить `git diff --check`, состав diff и отсутствие секретов/generated artifacts.
 2. Сделать небольшой conventional commit, например `docs: bootstrap team workflow` или `feat: add Yandex connection form`.
 3. `git push -u origin <branch>` — разрешено для собственной feature-ветки.
-4. Создать MR → `main`, без auto-merge и без самостоятельного merge.
+4. Создать MR → `main`; auto-merge только при явном разрешении владельца.
 5. В MR указать: цель, фактические изменения, API compatibility, команды/результаты тестов, ограничения, отсутствие live/VPS действий и следующий шаг.
-6. Дождаться review владельца/второго разработчика и зеленого pipeline. Merge контролирует владелец.
+6. Выполнить self-review и дождаться зеленого pipeline. Merge выполняет владелец или Kimi только в пределах явного письменного разрешения: задача выполнена, конфликтов/секретов/критических регрессий нет, обязательный CI зеленый. При возвращении Claude применяется тот же принцип.
 
 ## 5. Воспроизводимое окружение
 

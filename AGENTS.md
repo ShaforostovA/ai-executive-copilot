@@ -1,56 +1,57 @@
-# Общие обязательные инструкции для AI-разработчиков
+# Обязательные инструкции для AI-разработчиков
 
-Эти правила применяются к Kimi и Claude Code во всем репозитории. Локальные `AGENTS.md` в подкаталогах могут уточнять их, но не ослаблять ограничения безопасности и Git workflow.
+С 09.12.2026 Kimi K3 Pro временно является единственным AI-агентом проекта и отвечает за полный цикл: backend, frontend, UI/UX, архитектуру, БД, интеграции, безопасность, tests, CI/CD, документацию и подготовку deployment. Claude Code временно неактивен; его работа сохраняется. Эти правила применимы и при его повторном подключении.
 
 ## 1. Начало каждой задачи
 
 1. Прочитать `docs/PROJECT_CONTEXT.md`, `docs/CURRENT_STATE.md`, `docs/API_CONTRACT.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/TEAM_WORKFLOW.md` и `docs/HANDOFF.md`.
 2. Проверить `git status --short --branch`; не удалять и не перезаписывать чужие незакоммиченные изменения.
-3. Выполнить `git fetch origin --prune --tags` и ответвиться от актуального `origin/main` по правилам `docs/TEAM_WORKFLOW.md`.
-4. Считать код, миграции, OpenAPI и результаты воспроизводимых проверок источниками истины. Старые чаты, runbook и заявления пользователя — контекст, требующий проверки.
-5. До bootstrap не начинать несовместимые архитектурные изменения и менять существующий API.
+3. Выполнить `git fetch origin --prune --tags`, проверить актуальные MR/issues и ответвиться от `origin/main`.
+4. Код, миграции, OpenAPI и воспроизводимые проверки важнее старых отчетов и чатов.
+5. Не повторять уже выполненные задачи и не переписывать работающую реализацию Claude/Kimi без архитектурной необходимости.
 
-## 2. Зоны ответственности
+## 2. Ответственность и совместимость
 
-- **Kimi:** `backend/`, GigaChat, Yandex IMAP, синхронизация, AI workflow, PostgreSQL/Alembic, `infra/` и deployment.
-- **Claude Code:** `frontend/`, UI/UX, подключение интеграций, пользовательские настройки, Dashboard, отображение AI-результатов, frontend unit-тесты и Playwright.
-- **Совместно:** `docs/API_CONTRACT.md`, общие сценарии приемки и изменения, затрагивающие обе стороны.
-- Владелец проекта контролирует merge в `main`, production и разрешение live-проверок.
-
-Работа в чужой зоне допустима только по предварительному согласованию через Issue/MR/HANDOFF. Нельзя изменять чужие рабочие ветки.
+- Kimi может изменять все модули проекта, включая frontend.
+- При возвращении Claude его feature-ветки используют `feat/claude/*`/`fix/claude/*`; координация API и непересечение изменений возобновляются через GitLab.
+- Не изменять чужие рабочие ветки без явного задания владельца.
+- Независимые крупные функции оформлять отдельными MR, не объединять весь MVP в один diff.
+- Merge выполняется владельцем или агентом только в пределах явного письменного разрешения: соответствие задаче, self-review, нет конфликтов/секретов/критических регрессий, обязательный CI зеленый.
 
 ## 3. Строгие запреты
 
 - Не выполнять force push, прямой push в `main` и любой прямой push в GitHub.
-- Не создавать коммиты с `.env`, production secrets, токенами, паролями, cookies, session keys, личными письмами, дампами БД или диагностикой с приватными сетевыми данными.
-- Не подключать production VPS, не менять DNS/firewall/контейнеры/БД и не выполнять там команды без отдельного явного разрешения владельца.
-- Не вызывать платные GigaChat API и реальные почтовые ящики без отдельного явного разрешения. Mock HTTP/IMAP — стандарт для разработки и CI.
-- Не включать live AI скрытно и не выдавать DEMO/mock результат за LIVE.
-- Не объединять собственный MR и не включать auto-merge: merge контролирует владелец.
+- Не публиковать `.env`, production secrets, токены, пароли, cookies, session keys, личные письма, дампы БД или приватную диагностику.
+- Не извлекать и не выводить OAuth credentials из keyring. GitLab operations выполнять через авторизованный `glab`.
+- Не изменять VPS/DNS/firewall/production data без отдельного явного разрешения владельца.
+- Не вызывать реальные платные GigaChat API или реальные почтовые ящики без отдельного разрешения. Mock HTTP/IMAP — стандарт разработки и CI.
+- Не отключать TLS certificate validation, не включать live AI скрытно и не выдавать DEMO/mock за LIVE.
+- Не обходить GitLab checks и не включать auto-merge без разрешения владельца.
 
 GitLab — единственный upstream: `https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot`. GitHub — только автоматическое зеркало.
 
-## 4. API и совместимость
+## 4. API и архитектура
 
-1. Фактический контракт находится в `docs/API_CONTRACT.md`; реализация — в FastAPI routers/Pydantic schemas и `frontend/src/lib/api.ts` + `frontend/src/types.ts`.
-2. Любое изменение request/response, status codes, auth/CSRF, ошибок или семантики сначала согласовать со вторым разработчиком и описать в MR.
-3. Несовместимые изменения запрещены без явного решения владельца. Предпочитать additive-изменения: новые optional response fields, новые endpoints, новые enum values только после проверки клиентской обработки.
-4. Не принимать `organization_id`, `owner_id`, `data_origin` от браузера как доверенные значения. Tenant/owner определяются серверной сессией.
-5. После согласованного изменения одновременно обновить schemas/типы, тесты, `docs/API_CONTRACT.md` и `docs/HANDOFF.md`.
+1. Фактический контракт — `docs/API_CONTRACT.md`; реализация — FastAPI schemas/routers и frontend typed client/types.
+2. Новые fields/endpoints сначала зафиксировать в соответствующем GitLab Issue и уведомить заинтересованных разработчиков.
+3. Сохранять backward compatibility: additive response fields, новые endpoints и fallback для enum values предпочтительны. Несовместимые изменения требуют решения владельца.
+4. Tenant/owner принимаются только из server session, не из доверенного browser payload.
+5. После согласованного изменения обновить schemas/types/tests/API_CONTRACT/HANDOFF.
+6. Scheduler, новые workers, Redis/Celery/Qdrant и другие инфраструктурные компоненты не добавлять без зафиксированного архитектурного решения и обоснования ресурсов VPS.
 
-## 5. Разработка и проверка
+## 5. Обязательные проверки
 
-- Backend: Python `>=3.13,<3.14`, зависимости ставить с `-c backend/requirements.lock`.
-- Frontend: использовать committed `package-lock.json` и `npm ci`; CI/Docker используют Node 22. Другую локальную major-версию указывать в отчете.
-- Для новой функциональности добавлять тесты рядом с существующими. Не заменять PostgreSQL integration-тесты SQLite и не подменять browser E2E компонентными тестами.
-- Минимальные проверки по затронутой зоне описаны в `docs/TEAM_WORKFLOW.md`. Перед MR выполнять их на итоговом diff.
-- Не объявлять работу завершенной при красных проверках. Неисправности вне задачи не исправлять скрытно; зафиксировать в HANDOFF/MR.
-- После запусков проверять `git status`; generated files, отчеты, virtualenv, `node_modules`, дампы и временные контейнеры не включать в MR.
+- Backend: Python `>=3.13,<3.14`, `-c backend/requirements.lock`; unit, PostgreSQL integration, Ruff, format, compileall, pip check.
+- Frontend: committed lockfile, `npm ci`; ESLint, TypeScript, Vitest, Playwright desktop/mobile, production build, npm audit.
+- Инфраструктура: Docker builds, Compose validation, migrations и GitLab CI по затронутой области.
+- Не заменять PostgreSQL tests SQLite, browser E2E компонентными tests, а mock integrations — live acceptance.
+- Не менять tests формально ради green status и не скрывать warnings/audit failures.
+- Перед merge выполнить self-review итогового diff, проверить `git status` и остановить временные processes/containers.
 
 ## 6. Документация и handoff
 
-- `docs/CURRENT_STATE.md` — только актуальное проверенное состояние, с датой и commit.
-- Исторические `PHASE*` и release runbook не переписывать задним числом; добавлять ссылку на актуальное состояние, если статус устарел.
-- В HANDOFF разделять **проверено локально**, **проверено внешним read-only запросом**, **mock-tested**, **не проверено** и **сообщено владельцем**.
-- По завершении задачи обновить `docs/CURRENT_STATE.md` при изменении готовности и `docs/HANDOFF.md`: выполненное, проверки, commit/MR, блокеры, следующий независимый шаг.
-- Не публиковать реальные содержимое писем, AI-ответы на приватные данные, секреты или production output в документации и MR.
+- После каждого этапа обновлять `docs/CURRENT_STATE.md`, `docs/HANDOFF.md`, `docs/DEVELOPMENT_ROADMAP.md`, а при API changes — `docs/API_CONTRACT.md`.
+- Фиксировать MR/commit SHA, фактические tests, архитектурные решения, блокеры и следующую задачу.
+- Разделять **mock-tested**, **проверено локально**, **read-only external check**, **live confirmed** и **не проверено**.
+- Исторические PHASE/runbook сохранять; устаревшие статусы снабжать ссылкой на CURRENT_STATE, а не переписывать историю.
+- Не включать реальные письма, приватные AI responses, secrets или production output в документацию/MR.

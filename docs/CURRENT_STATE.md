@@ -1,103 +1,94 @@
 # Фактическое состояние проекта
 
-Дата аудита: 07.12.2026.
+Дата актуализации: 08.12.2026.
 
-Базовый код: `origin/main`, commit `59ea315e33b469693dddf9d604b8f575d61f1caf`, annotated tag `v0.1.0-rc2`. Аудит и документация выполняются в `feat/kimi/team-bootstrap`; функциональный код ветка не меняет.
+База: `origin/main@a1e70f6f124861bd70919e1145729d361f32953e`. Эта документационная ветка — `feat/kimi/yandex-reliability-handoff`.
 
-Предыдущий Phase 0 audit от 25.11.2026 был исторически верен для commit `26ebfa6`, но устарел после merge Phase 1–7. История реализации сохранена в `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и Git history.
+Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!14.
 
 ## 1. Краткий вывод
 
-В `main` находится проверенный локальный MVP foundation: FastAPI, PostgreSQL 17, Alembic, server cookie auth, tenant/owner isolation, React Dashboard/source detail, mock-tested GigaChat и Yandex IMAP workflow, security safeguards, CI и production deployment artifacts.
+В `main` объединены offline deployment, командная документация, надежная ручная Yandex sync, frontend подключения интеграций и исправление frontend dependencies.
 
-**Сквозной MVP еще не завершен.** В браузере нет подключения Yandex и запуска sync; автоматической синхронизации нет; Yandex source не содержит внешней ссылки на письмо; реальные GigaChat и Yandex не подтверждены. Публичный staging открывает React login и отвечает healthy/ready, но это не доказывает работу live-интеграций.
+**Mock-tested ручной vertical slice собран:** login → Yandex connect → sync → AI workflow → Dashboard → source/revoke. Надежность backend подтверждена PostgreSQL tests, UI — unit tests и Playwright route mocks.
 
-## 2. Git, MR и pipelines
+**До полного MVP еще остается:** реальные GigaChat/Yandex acceptance, ссылка на исходное письмо и автоматическая синхронизация. Наличие ручного UI и mock-tested workflow не является подтверждением live-интеграций или появления новых писем без ручного запуска.
 
-- `main` и `origin/main` совпадают на `59ea315`; рабочий каталог до bootstrap был чистым.
-- `v0.1.0-rc2` указывает на тот же release commit. Предыдущий тег — `v0.1.0-rc1` (`0ded031`).
-- MR !1–!9 объединены.
-- **MR !10 открыт**, `mergeable`: `feat/offline-staging-release` → `main`, commit `9b3319dc3548677065a0462187cc561cfa0a9d93`. Добавляет offline deployment docs/script, не входит в `main`.
-- После !10 более новых веток и MR в GitLab API не обнаружено.
-- [Pipeline !10 #3120419371](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3120419371) — `success`.
-- [Pipeline `main` #3120373968](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3120373968) и [tag pipeline #3120375179](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3120375179) — `success`.
-- Прямых обращений к GitHub и push в зеркало не выполнялось.
+## 2. Git и Merge Requests
 
-Ссылки на MR: [!10 — offline staging deployment](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/10).
+MR !1–!14 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+
+| MR | Результат | Merge commit | Финальный pipeline |
+|---|---|---|---|
+| !10 — offline staging deployment | merged | `6890385019ec886e4da3154e42e794de8ed52043` | [#3120419371](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3120419371) — success |
+| !11 — team bootstrap | merged после обычного merge с !10 | `16e6d23bdd50535f351437ca76c1077b01369b46` | [#3164394662](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164394662) — success |
+| !12 — Yandex sync reliability | merged после дополнительного review | `9a949d2cd6d9cdc0f493647e4b9866a011238a40` | [#3164483133](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164483133) — success |
+| !13 — Yandex integration UI | merged параллельным frontend-разработчиком | `4e17efbde0a5f027d848a4e12e32928c520d9858` | [#3164469339](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164469339) — success |
+| !14 — frontend audit dependencies | merged | `a1e70f6f124861bd70919e1145729d361f32953e` | [#3164467757](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164467757) — success |
+
+Force push и прямой push в `main`/GitHub не использовались. VPS и реальные GigaChat/IMAP API не вызывались.
 
 ## 3. Готовность по функциям
 
 | Функция | Фактическое состояние | Доказательство / ограничение |
 |---|---|---|
-| FastAPI backbone | Реализован | Request IDs, typed errors, CORS/CSRF, `/healthz`, `/readyz` |
-| PostgreSQL 17 / SQLAlchemy / Alembic | Реализован | 12 integration tests; downgrade base + upgrade head в fixtures |
-| Server auth / cookie sessions | Реализован | Login/logout/me, scrypt, session token hash, cleanup loop; integration + E2E |
-| Tenant/owner isolation | Реализован в repository paths | Integration tests для разных owners/organizations |
-| React / TypeScript / Vite / PWA | Реализован | Login, Dashboard, source detail, responsive UI; lint/typecheck/unit/build/E2E |
-| Dashboard | Работает на saved analyses | Все результаты без pagination; score DESC, created_at DESC; empty state есть |
-| Интерфейс подключения интеграций | **Отсутствует** | `IntegrationList` только отображает статусы; frontend API не содержит Yandex methods |
-| GigaChat OAuth/provider | **Mock-tested, live не подтвержден** | Token cache/refresh, typed errors, strict JSON Schema; реальных вызовов не было |
-| Structured AI workflow | Реализован и mock-tested | Idempotency, tenant binding, LIVE validation, budget; synthetic endpoint существует |
-| Yandex IMAP adapter | **Mock-tested, live не подтвержден** | TLS/read-only/UID cursor/plain text; реальный mailbox не вызывался |
-| Ручная Yandex sync API | Реализована на backend | Connect/sync/revoke; sync запускает AI для новых сообщений |
-| Автоматическая Yandex sync | **Отсутствует** | Background loop очищает только expired sessions; Celery/scheduler/worker нет |
-| Открытие исходного письма | **Частично** | Внутренний source detail работает; Yandex `source_url=None`, внешней ссылки нет |
-| AI usage budget | Реализован | Per-owner minute/UTC day ledger, advisory lock, replay без нового вызова |
-| Fernet credentials | Реализован | Ciphertext-only storage и revoke; integration tests + исторический restore drill |
-| GitLab CI | Реализован | Backend unit/PostgreSQL, frontend lint/typecheck/unit/build, Playwright |
-| Production Compose / Caddy / backups | Artifacts реализованы | Docker builds и config проверены; production restore не выполнялся в этом аудите |
-| Offline deployment | Реализован в открытом !10 | Не входит в `main`; использование на VPS сообщено владельцем |
-| Calendar / Telegram / Qdrant / AI chat / стенографист | Не реализованы | Следующие этапы после MVP; Redis/Qdrant в dev Compose не являются интеграцией |
+| FastAPI / security / typed errors | Реализовано | Request IDs, CORS/CSRF, rate limits, `/healthz`, `/readyz` |
+| PostgreSQL 17 / SQLAlchemy / Alembic | Реализовано | 17 integration tests; downgrade base + upgrade head |
+| Server auth и tenant/owner isolation | Реализовано | Integration + browser tests; server session hash и owner filters |
+| React / TypeScript / Vite / PWA | Реализовано | 63 unit tests, production build, responsive UI |
+| Yandex integration UI | Реализовано и mock-tested | Connect/update password/sync/revoke, counters, Dashboard refresh, error states |
+| Ручная Yandex sync API | Реализовано и укреплено | Per-message cursor, retry, concurrency lock, typed GigaChat/IMAP errors |
+| GigaChat OAuth/provider | Mock-tested, live не подтвержден | Structured output, token lifecycle, budget; реальных вызовов не было |
+| Yandex IMAP adapter | Mock-tested, live не подтвержден | TLS/read-only/UID cursor; реальный mailbox не вызывался |
+| Автоматическая Yandex sync | **Отсутствует** | Scheduler/worker не реализован; maintenance очищает только sessions |
+| Открытие исходного письма | **Частично** | Internal source detail работает; Yandex `source_url=null`, UI корректно показывает отсутствие ссылки |
+| AI usage budget | Реализовано | Per-owner limits, replay без списания, каждая фактическая provider attempt учитывается |
+| Offline deployment | Реализовано в `main` | `docs/OFFLINE_DEPLOYMENT.md`, `infra/scripts/offline_load.sh`; VPS здесь не менялся |
+| Frontend dependencies | Исправлено | `cross-spawn`/`minimatch` обновлены; `npm audit` — 0 vulnerabilities |
+| Calendar / Telegram / Qdrant / AI chat / стенографист | Не реализованы | Последующие этапы после Yandex MVP |
 
-## 4. Проверки этого аудита
+## 4. Надежность ручной синхронизации !12
 
-Среда: Windows, Docker Desktop linux/amd64; Python venv 3.13.17; Node.js 24.12.0; npm 11.7.0; Docker Engine 29.10.1; Compose 5.8.1. CI/Docker baseline — Python 3.13 и Node 22.
+- `GigaChatError`/`AnalysisWorkflowError` → `503 Analysis provider could not produce a validated result.`; GigaChat rate limit и AI budget → `429`; IMAP auth/network semantics сохранена.
+- Cursor сохраняется после каждого успешно обработанного сообщения в UID-порядке. При IMAP/provider/budget/save failure он остается на последнем успешном UID.
+- Повтор после частичного batch не создает дубликаты и не теряет сообщения; idempotent replay не вызывает provider.
+- Concurrent sync одного organization/owner сериализуется PostgreSQL advisory transaction lock на отдельном connection.
+- Ожидание lock использует `pg_try_advisory_xact_lock` с короткими retry, поэтому waiting request не удерживает connection между попытками. Tests с `pool_size=2` и cancellation подтверждают освобождение lock/connection и отсутствие deadlock.
+- AI calls имеют **at-least-once semantics**. Если provider ответ получен, но analysis не сохранился, cursor не продвигается, retry вызывает provider снова и каждая фактическая попытка списывает один budget item. PostgreSQL transaction не обеспечивает exactly-once внешнего paid API.
+- Публичные endpoints и request/response shapes не изменены; `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-| Проверка | Результат 07.12.2026 |
+## 5. Финальная проверка merged `main`
+
+Среда: Windows, Python 3.13.17 venv, Node.js 24.12.0/npm 11.7.0, Docker Engine 29.10.1 linux/amd64. CI/Docker baseline — Python 3.13 и Node 22.
+
+| Проверка | Результат |
 |---|---|
-| `compileall`, `ruff check`, `ruff format --check` | PASS; 62 файла formatted |
-| Backend unit без integration | **41 passed**, 1 Starlette deprecation warning |
-| PostgreSQL 17 integration на одноразовом контейнере | **12 passed**, включая downgrade/upgrade |
-| Итого backend | **53 passed** |
-| ESLint + TypeScript | PASS |
-| Vitest | **7 passed** в 4 test files |
+| Backend compileall, Ruff check/format, `pip check` | PASS; 63 файла formatted |
+| Backend unit | **49 passed** |
+| PostgreSQL 17 integration | **17 passed** |
+| **Backend всего** | **66 passed** |
+| Frontend ESLint / TypeScript | PASS |
+| Frontend Vitest | **63 passed** в 9 files |
+| Playwright desktop/mobile | **10 passed**: 4 против реального FastAPI/PostgreSQL + 6 Yandex route-mock scenarios |
 | Vite/PWA production build | PASS, 6 precache entries |
-| Playwright desktop/mobile против реального FastAPI + PostgreSQL + migrations + seed | **4 passed** |
-| Backend Docker build | PASS, `copilot-api:team-bootstrap` |
-| Frontend Docker build (Node 22 → Nginx) | PASS, `copilot-frontend:team-bootstrap` |
-| Development Compose `config --quiet` с synthetic values | PASS |
-| `pip check` | PASS |
-| `npm audit` | **FAIL: 2 dev-dependency vulnerabilities — 1 low, 1 critical** |
+| Backend и frontend Docker builds | PASS |
+| `npm audit` | **0 vulnerabilities** |
+| `git diff --check`, Markdown links, conflict scan | PASS |
 
-`npm audit` показывает `cross-spawn` (critical, Windows batch/spawn advisories) и `minimatch` (low), обе с доступным fix через lockfile update. Это расхождение с историческим отчетом `0 vulnerabilities`; lockfile в документационном bootstrap не менялся.
+Одноразовые PostgreSQL containers и API остановлены/удалены. Live GigaChat, реальный IMAP и VPS не вызывались. Сохраняется известный некритичный Starlette TestClient deprecation warning.
 
-Одноразовые PostgreSQL containers и API были остановлены/удалены. Live GigaChat, реальный IMAP и VPS не вызывались.
+## 6. Внешний staging
 
-## 5. Внешний staging — только read-only проверка
+Read-only проверка 07.12.2026 подтвердила React login, `/healthz status=ok` и `/readyz database=ok` на `https://mariandr.ru`.
 
-07.12.2026 без авторизации и без изменений сервера:
+Последующие merges !10–!14 **не разворачивались** в рамках этой работы. Нельзя считать текущий `main` автоматически развернутым на VPS. Production credentials, локальный Caddy override и состояние контейнеров не запрашивались и не изменялись.
 
-- `GET https://mariandr.ru/` — PASS, отображается React «Вход в рабочее пространство»;
-- `GET https://mariandr.ru/healthz` — PASS, `{"status":"ok"}`;
-- `GET https://mariandr.ru/readyz` — PASS, `{"status":"ready","checks":{"application":"ok","database":"ok"}}`.
+## 7. Оставшиеся задачи и блокеры
 
-По предоставленному владельцем контексту ранее также подтверждены вход, Dashboard, PostgreSQL/migrations на VPS; в этом аудите они не повторялись, поскольку production credentials не запрашивались. Используются `/opt/copilot-staging/app`, `/etc/copilot-staging/.env.production`, memory override и локальный VPS override `GODEBUG=http2client=0` для Caddy. Последний override не находится в Git и здесь не проверялся.
-
-## 6. Кодовые пробелы и риски для ближайших задач
-
-1. Frontend не вызывает `/integrations`, `/analysis/run` и Yandex endpoints — только auth/dashboard/source.
-2. `YandexMailService.sync` всегда создает `SourceDetail(source_url=None)`; MVP «открыть исходное письмо» ограничен внутренней страницей.
-3. Автоматической периодической синхронизации и durable retry queue нет.
-4. Connect сохраняет credentials и возвращает `NOT_CONFIGURED`; фактическая IMAP auth происходит только при sync.
-5. В `POST /integrations/yandex/sync` `GigaChatError`/`AnalysisWorkflowError` не входят в локальные catches; кроме AI budget, такие provider failures попадают в общий `500`, а не в согласованный `503` analysis workflow. Это видно по коду и требует regression test при исправлении.
-6. Sync обрабатывает batch последовательно и фиксирует cursor только в конце; retry/partial failure semantics нужно укрепить до автоматического запуска.
-7. Backend lockfile используется как constraints, но `pyproject.toml` допускает диапазоны; для воспроизводимости обязателен `-c backend/requirements.lock`.
-8. Node 24 локально проверен, но поддерживаемый CI/Docker baseline остается Node 22.
-
-## 7. Что остается неподтвержденным
-
-- Реальные OAuth/completion GigaChat, поддержка выбранных model/scope/JSON Schema на конкретном аккаунте.
-- Реальная Yandex app-password auth, mailbox formats, UID behavior и внешняя ссылка на письмо.
-- Live UI vertical slice и автоматическое появление новых результатов.
-- Текущий production backup/restore и live smoke — не запускались в этом аудите.
-- Полное содержимое production env, локальный VPS override и состояние контейнеров — секреты/VPS не запрашивались и не изменялись.
+- GitLab #1: повторный Yandex connect оставляет устаревшие `detail`/`last_sync_at`.
+- GitLab #2: различимость состояния подключения и фиксация sync errors в статусе.
+- GitLab #3: проверка mailbox credentials без включенного LIVE AI.
+- GitLab #4: API proposal для типа/заголовка источника без N+1; это отдельное согласование контракта, не реализованное изменение.
+- Документированного mapping IMAP UID → Yandex web message ID не найдено; `source_url` остается `null`, фиктивные ссылки запрещены.
+- Scheduler/automatic sync не начинать как часть !12; нужен отдельный design/MR с overlap, retry, restart и VPS resource checks.
+- Live GigaChat и read-only technical mailbox acceptance требуют отдельного разрешения владельца и отсутствия секретов в Git/chat.

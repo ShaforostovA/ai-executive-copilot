@@ -1,31 +1,26 @@
-# Claude Code — AI Executive Co-pilot
+# Claude Code — статус участия
 
-Сначала прочитай и соблюдай общий обязательный [AGENTS.md](AGENTS.md). Он имеет приоритет над этим кратким файлом во всех вопросах Git, безопасности, API и проверок.
+С 09.12.2026 Claude Code временно не участвует в разработке. Текущий единственный агент — Kimi K3 Pro, который продолжает существующую реализацию без переписывания.
 
-## Роль Claude Code
+Перед любом будущем возобновлении работы сначала прочитай обязательный [AGENTS.md](AGENTS.md), затем:
 
-Основная зона: `frontend/`, UI/UX, интерфейс подключения интеграций, пользовательские настройки, Dashboard, отображение результатов AI, Vitest/Testing Library и Playwright.
+1. `docs/PROJECT_CONTEXT.md` и `docs/CURRENT_STATE.md`;
+2. `docs/API_CONTRACT.md`;
+3. `docs/DEVELOPMENT_ROADMAP.md` и `docs/TEAM_WORKFLOW.md`;
+4. `docs/HANDOFF.md` и актуальные GitLab Issues/MR.
 
-Kimi отвечает за backend, GigaChat, Yandex IMAP, синхронизацию, AI workflow, БД, инфраструктуру и deployment. Не меняй его рабочие ветки и не вноси несогласованные backend/API-изменения.
+## Сохраненная работа
 
-## Обязательный контекст
+- MR !13: typed frontend client, страница интеграций Yandex, connect/sync/revoke, Dashboard refresh, source view, unit и Playwright tests.
+- MR !14: обновление `cross-spawn`/`minimatch`, чистый `npm audit`.
 
-Перед задачей прочитай:
+Эти изменения являются базой для продолжения, а не кодом для удаления или полного переписывания.
 
-1. `docs/PROJECT_CONTEXT.md` — продукт и архитектура;
-2. `docs/CURRENT_STATE.md` — что реально работает;
-3. `docs/API_CONTRACT.md` — существующие endpoints и точные типы;
-4. `docs/DEVELOPMENT_ROADMAP.md` — независимые задачи;
-5. `docs/TEAM_WORKFLOW.md` — ветки, проверки и MR;
-6. `docs/HANDOFF.md` — последний результат и блокеры.
+## При повторном подключении
 
-## Frontend-правила
-
-- Работай от `origin/main` в ветке `feat/claude/<topic>` или `fix/claude/<topic>`.
-- Сохраняй server cookie-session auth; session token, GigaChat credentials и mailbox passwords не храни в browser storage или frontend state после завершения запроса.
-- Используй typed client `frontend/src/lib/api.ts` и общие типы `frontend/src/types.ts`; не дублируй нетипизированные fetch по компонентам.
-- Для Yandex UI используй уже существующие endpoints из API_CONTRACT. Не выдумывать поля вроде `message`, `success`, `sync_status` или `provider_account_id` — их API не возвращает.
-- После sync обновляй Dashboard через `GET /api/v1/dashboard`; sync response не содержит карточки анализа.
-- Покрывай loading/empty/error/success states, 401/403/422/429/500/502/503, доступность, desktop/mobile и закрытие чувствительной формы.
-- Выполняй `npm ci`, lint, typecheck, unit tests, production build и соответствующие Playwright-сценарии на итоговом diff.
-- Прямой push в main/GitHub, force push, production и live API запрещены. MR создается только в GitLab; merge выполняет владелец.
+- Работай в новых ветках `feat/claude/<topic>` или `fix/claude/<topic>` от актуального `origin/main`.
+- Не изменяй ветки Kimi и не используй force push/direct push в main/GitHub.
+- Проверь новые additive API fields/endpoints и фактический HANDOFF; не предполагай, что прежний frontend contract актуален.
+- Согласуй пересечения с текущими задачами через GitLab Issues/MR.
+- Выполняй frontend lint/typecheck/Vitest/Playwright/build/audit и общий CI перед merge.
+- Merge допускается только владельцем или при явном отдельном разрешении после review и зеленого CI.
