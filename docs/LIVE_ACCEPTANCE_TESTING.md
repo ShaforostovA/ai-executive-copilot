@@ -1,305 +1,192 @@
 # Live Acceptance Testing — GigaChat и Yandex Mail
 
-Статус: **функциональные live-шаги выполнены локально 09.12.2026; процессный лимит completions нарушен**. Production VPS не изменялся. Новые реальные запросы запрещены без отдельного разрешения владельца.
+Статус: **функциональные live-шаги выполнены локально 09.12.2026; исторический процессный FAIL сохранен**. Независимый persistent completion limit добавлен после испытаний и проверен только mock HTTP/PostgreSQL tests. Новые реальные запросы не выполнялись и требуют отдельного разрешения владельца.
 
-Документ содержит фактический результат и исходный controlled acceptance protocol. Не запускать повторные шаги без нового явного разрешения на GigaChat completions и read-only доступ к technical mailbox.
+## 1. Фактический результат 09.12.2026
 
-## 0. Фактический результат 09.12.2026
-
-Протестированная база: `a970aa0eb69a51582256cb36d5b73e0e039cbf40` плюс последующие regression fixes из `fix/kimi/live-acceptance-regressions`. Использовались изолированная локальная PostgreSQL, отдельный technical user/mailbox, только synthetic письма и выключенный scheduler.
+База испытаний: `a970aa0eb69a51582256cb36d5b73e0e039cbf40`. Regression fixes объединены MR !22–!23. Использовались изолированная локальная PostgreSQL, technical user/mailbox, только synthetic письма и выключенный scheduler. Production VPS не изменялся.
 
 ### LIVE PASS
 
 | Проверка | Фактический результат |
 |---|---|
-| GigaChat OAuth/TLS | PASS: access token получен по HTTPS. На Windows certifi не доверял цепочке; использованы экспортированные публичные корневые CA Windows через `SSL_CERT_FILE`. Certificate/hostname validation не отключались, CA bundle удален |
-| Structured output | PASS: synthetic completion вернул валидный Pydantic `AttentionItem` с priority, summary, importance reason и suggested action. Русский вывод первоначально вызвал `UnicodeEncodeError` после получения результата; исправлен UTF-8 stdout |
-| Read-only IMAP | PASS: `Read-only IMAP smoke passed`, `UIDVALIDITY=1796819613`, `message_count=1`; содержимое и credentials в протокол не выводились |
-| Independent verify | PASS после одного transient `WinError 10060`: `CONNECTED`, `credentials_configured=true`; перед sync `AIRequest=0`. Verification не читает письма и не вызывает GigaChat |
-| Два synthetic письма | PASS: 2 sources, 2 analyses, 2 AIRequest в штатном сценарии; получены structured results с разными приоритетами |
-| PostgreSQL/Dashboard | PASS: результаты сохранены и отображены; summary, suggested actions, source detail, search, source/importance filters и `last_sync_at` проверены |
-| Повторная sync | PASS: нет дубликатов, новых AIRequest или повторного completion; cursor сохраняется |
-| AI budget на третьем письме | PASS для штатного механизма: `429 Analysis request limit exceeded.` до provider; финально 3 sources, 2 analyses, 2 AIRequest, третий analysis отсутствует |
-| Revoke/cleanup | PASS: 204, `NOT_CONFIGURED`, `credentials_configured=false`, `integration_credentials=0`; secrets в проверенных backend logs не найдены |
+| GigaChat OAuth/TLS | PASS: token получен по HTTPS. На Windows использованы экспортированные публичные корневые CA через `SSL_CERT_FILE`; certificate/hostname validation не отключались |
+| Structured output | PASS: валидный Pydantic `AttentionItem` с priority, summary, importance reason и suggested action |
+| Read-only IMAP | PASS: TLS/read-only smoke, без публикации содержимого и credentials |
+| Independent verify | PASS после одного transient timeout: `CONNECTED`, `credentials_configured=true`; перед sync `AIRequest=0` |
+| Два synthetic письма | PASS: 2 sources, 2 analyses, 2 AIRequest в штатном сценарии; разные приоритеты |
+| PostgreSQL/Dashboard | PASS: summary, suggested actions, source detail, search, filters и `last_sync_at` |
+| Повторная sync | PASS: нет дубликатов, новых AIRequest или повторного completion |
+| AI budget на третьем письме | PASS для штатного механизма: `429 Analysis request limit exceeded.` до provider |
+| Revoke/cleanup | PASS: 204, `NOT_CONFIGURED`, credentials удалены; secrets в проверенных logs не найдены |
 
-### MOCK PASS
+### Исторический процессный FAIL
 
-- **63 backend unit + 27 PostgreSQL integration = 90 passed**.
-- **78 frontend unit passed**; **18 Playwright passed, 4 live skipped** без локального credentials file.
-- Ruff, format, compileall, pip check, ESLint, TypeScript, production build и `npm audit 0` — PASS.
-- Backend/frontend Docker builds, migrations, dev и production+VPS Compose validation — PASS.
+Во время отладки выполнялись повторные sync-запуски, а записи `AIRequest` очищались. Фактическое число реальных GigaChat completions **больше разрешенных трех; точное число восстановить невозможно**. Штатный budget test не отменяет нарушение. Финальные DB counts не являются доказательством общего числа запросов.
 
-### FAIL — нарушен общий лимит реальных completions
+Этот FAIL остается частью истории acceptance и не заменяется PASS после добавления ограничителя.
 
-Во время отладки выполнялись повторные sync-запуски, а записи `AIRequest` очищались. Поэтому фактическое число реальных GigaChat completions **больше разрешенных трех; точное число восстановить невозможно**. Успешный штатный budget test на третьем новом письме не отменяет это нарушение. Финальные DB counts нельзя использовать как доказательство общего числа запросов.
+### NOT TESTED после добавления ограничителя
 
-Это процессный FAIL acceptance. Не повторять real calls для уточнения числа. Любой новый controlled run требует отдельного разрешения и нового лимита; baseline/usage ledger сохранять, повторные completions вслепую запрещены.
+- Реальные GigaChat/IMAP повторно не вызывались; новый ограничитель проверен только mock HTTP transport и PostgreSQL tests.
+- Production VPS/deployment, production scheduler и automatic sync с реальными providers.
+- Yandex web deep link: documented mapping не найден, `source_url=null`.
 
-### NOT TESTED
+## 2. Независимый persistent completion limit
 
-- Production VPS, production deployment и production scheduler.
-- Автоматическая sync с реальными providers.
-- Корректная внешняя Yandex web deep link: documented mapping не найден, `source_url=null`, фиктивная ссылка не создавалась.
-- Production secrets и production data не запрашивались и не проверялись.
+### 2.1. Назначение и границы
 
-Итоговый MR !22 объединен в `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны. GitHub mirror автоматически синхронизирован с этим SHA.
+Ограничитель предназначен только для controlled local live acceptance. Он дополняет, а не заменяет production per-owner `AIRequest` budget.
 
-### Найденные дефекты и исправления
+| Настройка | Безопасное значение по умолчанию | Назначение |
+|---|---|---|
+| `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` | Пусто/`None` — limiter выключен; standalone smoke требует явное значение | Общий лимит для smoke и приложения, например `3` |
+| `COPILOT_LIVE_ACCEPTANCE_COMPLETION_COUNTER_PATH` | `~/.copilot-live-acceptance/completion-counter.json`; `.env.example` задает `.live-acceptance/completion-counter.json` | Общий persistent JSON-счетчик всех live processes |
 
-1. `backend/scripts/gigachat_smoke.py` теперь использует UTF-8 stdout; Cyrillic regression test добавлен в `backend/tests/test_gigachat_smoke.py`.
-2. Single `BaseExceptionGroup` с `YandexIMAPError` теперь получает безопасные 502/503 verify/sync вместо internal 500; handler не раскрывает credentials. Regression test добавлен в `backend/tests/test_yandex_router.py`.
-3. Добавлен opt-in `frontend/e2e/live-acceptance.spec.ts`: локальный ignored `.env.live-acceptance`, screenshots/traces off, mobile skip для ограничения запросов. Обычный mock suite его пропускает.
-4. Первый объединенный desktop/mobile mock прогон получил ожидаемый login 429 на шестом входе. Для development-only mock-server задан test-only `COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS=100`; production default 5 не изменен.
+`environment=production` с заданным completion limit отклоняется настройками. Production Compose не передает эти переменные, поэтому обычные пользователи не получают глобальный лимит на три запроса.
 
-Публичные endpoints, request/response shapes и документированные HTTP semantics не изменены.
+### 2.2. Гарантии реализации
 
-### Безопасное завершение и решение о rc3
+- Списание выполняется непосредственно перед каждым HTTP completion POST. OAuth не считается completion.
+- Повтор после HTTP 401 — новое списание. HTTP 4xx/5xx, timeout и network failure также расходуют попытку.
+- Standalone smoke и backend используют один `GigaChatProvider` и один configured counter path.
+- JSON содержит только `version` и `count`; tokens, passwords, email content и AI responses не сохраняются.
+- Counter не зависит от PostgreSQL и не сбрасывается при `TRUNCATE`, restart backend или повторном запуске smoke.
+- OS-level exclusive file lock сериализует processes; atomic replace не дает читать частично записанный JSON.
+- Ожидание lock выполняется через `asyncio.to_thread`, не блокируя event loop backend.
+- Повреждение, неподдерживаемая версия, отрицательный/неверный count или недоступность файла блокируют completion: fail closed.
+- Исчерпание лимита вызывает `LiveCompletionLimitError`, совместимую с существующим 429 handling. Ошибка счетчика вызывает безопасную `LiveCompletionCounterError` без внутренних details.
 
-Локальные `.env.live-acceptance`, CA bundle и Playwright artifacts удалены; test integration revoked, одноразовая PostgreSQL остановлена и удалена, backend/frontend остановлены. Реальные AI calls отключены, automatic sync выключена. **Владельцу необходимо отозвать test app password в Yandex ID.**
+Нельзя удалять, редактировать или заменять counter для получения дополнительных completions. Для нового разрешенного владельцем испытания выбирается **новый run ID и новый путь**, а не сброс старого результата.
 
-`v0.1.0-rc3` не объявляется безусловно готовым: технические live-шаги пройдены, но общий лимит нарушен. Владелец должен принять отдельное решение о допустимости повторного controlled acceptance и последующего release. Release tag и deployment не выполняются.
+### 2.3. Mock regression evidence
 
----
+- **75 backend unit + 28 PostgreSQL integration = 103 passed**.
+- Шесть parallel processes при limit 3: ровно 3 consumed и 3 blocked.
+- Provider restart после HTTP 503: второй completion POST не отправляется.
+- Limit 1 и ответ 401: первый completion отправлен, automatic retry остановлен до HTTP.
+- Corrupt counter: completion POST не отправляется.
+- PostgreSQL test: после `TRUNCATE ai_requests` новый limiter instance по-прежнему блокирует запрос.
+- Production settings с live acceptance limit отклоняются.
 
-## 1. Жесткие ограничения
+Все HTTP checks используют `httpx.MockTransport`; реальных GigaChat requests не было.
 
-- Только technical GigaChat account и отдельный technical Yandex mailbox с искусственными письмами. Не использовать личные/рабочие письма.
-- Максимум paid activity: **1 standalone synthetic completion + 2 Yandex analysis completions**. Третья sync-анализ попытка должна быть остановлена budget, а не выполнена.
-- Не увеличивать `COPILOT_GIGACHAT_REQUESTS_PER_MINUTE` или `AI_DAILY_LIMIT` для получения дополнительных результатов.
-- TLS certificate validation всегда включена. Не использовать `verify=False`, self-signed bypass или отключение hostname checks.
-- Secrets задаются только через защищенный env/secret manager. Не вставлять их в Git, Issue, MR, shell history, screenshots или чат.
-- Не сохранять содержимое писем, access tokens, cookies или приватные AI responses в протокол.
-- Production auto sync по умолчанию выключен. Не включать scheduler во время acceptance.
-- Не создавать release tag и не выполнять destructive DB restore.
+## 3. Актуальный controlled local protocol
 
-## 2. Ожидаемый сценарий
+Не использовать production VPS, production PostgreSQL или `environment=production`. Старые staging-команды из предыдущих revisions заменены этим протоколом, чтобы live limiter нельзя было случайно обойти.
 
-1. OAuth GigaChat и один structured synthetic response.
-2. Вход пользователя.
-3. Connect Yandex и независимая IMAP verification без GigaChat/budget.
-4. Синхронизация двух искусственных писем и два AI-анализа.
-5. Сохранение в PostgreSQL и отображение Dashboard/source.
-6. Повторная sync без дублей и без новых AI calls.
-7. Третье письмо останавливается budget без третьего paid completion.
-8. Revoke удаляет credentials и запрещает последующую sync.
+### 3.1. Разрешения и synthetic данные
 
-Если любой шаг отличается, остановиться и перейти к диагностике; не повторять paid requests вслепую.
+Перед запуском владелец отдельно разрешает:
 
-## 3. Подготовка
+- один standalone synthetic GigaChat completion;
+- максимум два completions при синхронизации двух писем;
+- read-only OAuth/IMAP verification и получение двух, затем третьего synthetic письма.
 
-### 3.1. Разрешения и данные
+Нужны technical GigaChat account, отдельный technical Yandex mailbox и три искусственных письма без личных/коммерческих данных. Scheduler должен оставаться выключенным.
 
-Подготовить через защищенный канал:
+### 3.2. Защищенный локальный ввод
 
-- `COPILOT_GIGACHAT_CREDENTIALS`, подходящие `COPILOT_GIGACHAT_SCOPE` и `COPILOT_GIGACHAT_MODEL`;
-- `YANDEX_EMAIL` и отдельный `YANDEX_APP_PASSWORD`;
-- новую тестовую организацию/пользователя с уникальным паролем минимум 12 символов;
-- три искусственных письма в INBOX с marker `<ACCEPTANCE_RUN_ID>`, без персональных/коммерческих данных;
-- backup PostgreSQL и off-VPS copy перед изменением staging configuration.
-
-Не включать marker реальных секретов в runbook output.
-
-### 3.2. Окружение
-
-Команды ниже выполняются владельцем на staging только после backup и разрешения:
+Создать `.env.live-acceptance` локально в защищенном редакторе. Не передавать значения через чат и не вставлять их в командную строку:
 
 ```bash
-cd /opt/copilot-staging/app
-export COMPOSE_FILE=infra/compose.prod.yml:infra/compose.vps-4gb.yml
-docker compose --env-file /etc/copilot-staging/.env.production config --quiet
-docker compose --env-file /etc/copilot-staging/.env.production ps
-curl --fail https://mariandr.ru/healthz
-curl --fail https://mariandr.ru/readyz
+cd <LOCAL_REPOSITORY>
+umask 077
+touch .env.live-acceptance
+chmod 600 .env.live-acceptance
+git check-ignore -v .env.live-acceptance
 ```
 
-Ожидается `status=ok` и `database=ok`. Затем загрузить secrets в текущую защищенную shell-сессию, не печатая их:
+Шаблон без реальных значений:
+
+```dotenv
+COPILOT_ENVIRONMENT=development
+COPILOT_DATABASE_URL=postgresql+asyncpg://copilot_test:<local-test-password>@127.0.0.1:55432/copilot_test
+COPILOT_SESSION_COOKIE_SECURE=false
+COPILOT_CREDENTIAL_ENCRYPTION_KEY=<local-test-fernet-key>
+COPILOT_GIGACHAT_ENABLED=true
+COPILOT_GIGACHAT_CREDENTIALS=<owner-supplied-technical-key>
+COPILOT_GIGACHAT_SCOPE=GIGACHAT_API_PERS
+COPILOT_GIGACHAT_MODEL=GigaChat-2
+COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT=2
+COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT=3
+COPILOT_LIVE_ACCEPTANCE_COMPLETION_COUNTER_PATH=<absolute-path>/.live-acceptance/<new-run-id>/completion-counter.json
+COPILOT_YANDEX_AUTO_SYNC_ENABLED=false
+YANDEX_EMAIL=<technical-mailbox>
+YANDEX_APP_PASSWORD=<technical-app-password>
+```
+
+Все процессы одного run должны получать **одинаковый absolute counter path**. Если файл уже существует, не удалять его: проверить count и остановиться. Для нового разрешенного run выбрать новый `<new-run-id>`.
+
+Загрузить значения в текущую Git Bash-сессию без вывода:
 
 ```bash
 set -a
-source /etc/copilot-staging/.env.production
+source .env.live-acceptance
 set +a
-# YANDEX_EMAIL/YANDEX_APP_PASSWORD задаются отдельно в этой же защищенной сессии.
 ```
 
-Если technical user еще не создан, создать его через защищенную env-сессию (не вставлять password в командную строку):
+Создать отдельную одноразовую PostgreSQL 17 и применить migrations по `docs/TEAM_WORKFLOW.md`. Не направлять `COPILOT_DATABASE_URL` в production.
+
+### 3.3. Standalone OAuth/TLS/structured output
 
 ```bash
-docker compose --env-file /etc/copilot-staging/.env.production run --rm \
-  -e COPILOT_ADMIN_ORGANIZATION_SLUG \
-  -e COPILOT_ADMIN_ORGANIZATION_NAME \
-  -e COPILOT_ADMIN_EMAIL \
-  -e COPILOT_ADMIN_PASSWORD \
-  api python backend/scripts/create_initial_user.py
+backend/.venv/Scripts/python.exe backend/scripts/gigachat_smoke.py --confirm-live
 ```
 
-## 4. GigaChat OAuth, TLS и structured output
+На Linux использовать `backend/.venv/bin/python`. Smoke без `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` завершается до provider initialization.
 
-Установить `COPILOT_GIGACHAT_ENABLED=true`, `COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT=1` только в защищенной сессии и выполнить один smoke:
+Ожидается один completion и валидированный Pydantic `AttentionItem`; counter становится `count=1`. TLS validation не отключать. При certificate error использовать только проверенный доверенный system CA source; не переносить непроверенный Windows bundle в Linux/production.
+
+### 3.4. Read-only IMAP и independent verify
 
 ```bash
-docker compose --env-file /etc/copilot-staging/.env.production run --rm \
-  -e COPILOT_GIGACHAT_ENABLED=true \
-  -e COPILOT_GIGACHAT_CREDENTIALS \
-  -e COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT=1 \
-  api python backend/scripts/gigachat_smoke.py --confirm-live
+backend/.venv/Scripts/python.exe backend/scripts/yandex_imap_smoke.py --confirm-read-only --limit 1
 ```
 
-Ожидаемый результат:
+Запустить backend с той же loaded env и frontend по `docs/TEAM_WORKFLOW.md`, войти technical user и подключить mailbox. «Проверить подключение» должно вернуть `CONNECTED` без UID SEARCH/FETCH содержимого, GigaChat и AIRequest.
 
-- OAuth access token получен по HTTPS с system certificate validation;
-- один completion возвращает валидированный Pydantic `AttentionItem`;
-- `data_origin=LIVE`, `score=0..100`, заполнены `summary`, `importance_reason`, `next_step`;
-- отсутствуют 401/429/5xx/timeout/malformed JSON/schema errors;
-- stdout не содержит access token или Authorization headers. Не прикладывать фактический AI response в общий протокол.
+Counter остается `count=1`. IMAP verification не расходует completion limit.
 
-Standalone smoke не создает `AIRequest` в PostgreSQL. Для sync budget используется отдельный technical owner.
+### 3.5. Два письма, repeat и третье письмо
 
-## 5. Yandex read-only IMAP smoke
+1. Оставить в INBOX два synthetic письма и нажать «Синхронизировать сейчас».
+2. Проверить 2 sources/2 analyses, Dashboard, разные приоритеты, summary/actions/source/search/filters и `last_sync_at`.
+3. Persistent counter должен быть `count=3`: один standalone + два sync completions. `AIRequest=2`, поскольку standalone не пишет application ledger.
+4. Повторить sync без новых писем: нет дубликатов, AIRequest и counter не изменяются.
+5. Добавить третье synthetic письмо. При application daily limit 2 ожидается `429 Analysis request limit exceeded.` до provider; counter остается `count=3`.
 
-Выполнить только после разрешения владельца technical mailbox:
+Не очищать `AIRequest` и не повторять sync для проверки внешнего лимита на реальном API. Его fail-closed/retry behavior проверен mock tests. Очистка БД в отдельном regression test не сбрасывает counter.
 
-```bash
-docker compose --env-file /etc/copilot-staging/.env.production run --rm \
-  -e YANDEX_EMAIL \
-  -e YANDEX_APP_PASSWORD \
-  api python backend/scripts/yandex_imap_smoke.py --confirm-read-only --limit 1
-```
+### 3.6. Revoke и завершение
 
-Ожидается `Read-only IMAP smoke passed` с UIDVALIDITY и `message_count=1`. Subject/content/credentials не выводятся. TLS и `SELECT readonly=True` обязательны.
+Нажать «Отключить» и подтвердить. Ожидается `NOT_CONFIGURED`, `credentials_configured=false`, удаление ciphertext. Проверить приватно logs на отсутствие secrets, затем:
 
-## 6. Вход, connect и независимая verification
+- остановить backend/frontend и одноразовую PostgreSQL;
+- установить `COPILOT_GIGACHAT_ENABLED=false` для любого дальнейшего локального запуска;
+- удалить `.env.live-acceptance` и временный CA bundle, если он создавался;
+- сохранить counter только как локальный audit record, не добавлять в Git;
+- отозвать test app password в Yandex ID;
+- оставить automatic sync выключенной.
 
-В браузере staging:
+## 4. Диагностика безопасных ошибок
 
-1. Открыть `https://mariandr.ru/login` и войти technical user.
-2. Открыть «Интеграции».
-3. Указать `YANDEX_EMAIL`, app password и `INBOX`, нажать «Подключить».
-4. Проверить `credentials_configured=true` в `GET /api/v1/integrations` при необходимости через browser devtools без записи секретов.
-5. Нажать «Проверить подключение».
-
-Ожидается `200` с `status=CONNECTED`, `credentials_configured=true`. При этом:
-
-- GigaChat может быть выключен на этом шаге;
-- IMAP verification выполняет login + read-only SELECT, но не UID SEARCH/FETCH и не читает письма;
-- AIRequest/budget не создается;
-- `last_sync_at` остается пустым;
-- `sync_cursor` не изменяется.
-
-Затем временно установить в защищенном `.env.production`:
-
-```dotenv
-GIGACHAT_ENABLED=true
-AI_DAILY_LIMIT=2
-```
-
-Применить только API/frontend configuration без удаления volumes:
-
-```bash
-docker compose --env-file /etc/copilot-staging/.env.production up -d api frontend
-curl --fail https://mariandr.ru/readyz
-```
-
-## 7. Синхронизация и AI-анализ двух писем
-
-Убедиться, что в INBOX присутствуют два новых искусственных письма с текущим marker. Нажать «Синхронизировать сейчас».
-
-Ожидается:
-
-- `imported_messages=2`, `analyzed_messages=2`, возрастающий `last_uid`;
-- две новые карточки на Dashboard с summary, importance reason и next step;
-- source detail содержит искусственный текст; `source_url=null` допустим и не должен заменяться фиктивной ссылкой;
-- `last_sync_at` соответствует только завершенной успешной sync;
-- `status=CONNECTED`, `credentials_configured=true`.
-
-Проверить только counts в PostgreSQL, без чтения содержимого:
-
-```bash
-docker compose --env-file /etc/copilot-staging/.env.production exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  "SELECT count(*) AS yandex_sources FROM source_messages WHERE source_type='yandex_email';"
-docker compose --env-file /etc/copilot-staging/.env.production exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  "SELECT count(*) AS analyses FROM analysis_results WHERE data_origin='LIVE';"
-docker compose --env-file /etc/copilot-staging/.env.production exec -T postgres \
-  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  "SELECT count(*) AS ai_requests FROM ai_requests;"
-```
-
-Для нового technical owner ожидаются 2 sources, 2 analyses и 2 AIRequest. Если есть предыдущие данные, сравнивать delta с baseline, а не удалять записи.
-
-## 8. Повторная синхронизация без дублей
-
-Повторно нажать «Синхронизировать сейчас» при неизменном INBOX.
-
-Ожидается:
-
-- `imported_messages=0`, `analyzed_messages=0`, тот же `last_uid`;
-- Dashboard не содержит новых дубликатов;
-- counts sources/analyses/AIRequest не увеличиваются;
-- `last_sync_at` обновляется как время новой успешной пустой sync.
-
-## 9. Проверка AI budget на третьем письме
-
-Добавить третье искусственное письмо с текущим marker и снова нажать sync.
-
-Ожидается `429 Analysis request limit exceeded.`:
-
-- третий provider completion не выполняется и не оплачивается;
-- третий source может быть сохранен для retry, но третий analysis отсутствует;
-- cursor остается на UID второго успешно обработанного письма;
-- `last_sync_at` не подменяется временем failed attempt;
-- Dashboard не получает DEMO fallback.
-
-Не увеличивать budget. На этом paid activity заканчивается.
-
-## 10. Revoke и финальная проверка
-
-Нажать «Отключить» и подтвердить.
-
-Ожидается:
-
-- `credentials_configured=false`, `status=NOT_CONFIGURED`, `last_sync_at=null`;
-- ciphertext/provider account удалены из `integration_credentials`/`connections`;
-- уже импортированные source/analysis остаются;
-- последующая sync возвращает `503 Mailbox synchronization failed.` без IMAP/AI calls;
-- UI предлагает подключение заново, а не ложный `CONNECTED`.
-
-Проверить logs приватно, не копируя их в общий протокол:
-
-```bash
-docker compose --env-file /etc/copilot-staging/.env.production logs --tail=200 api
-```
-
-Убедиться в отсутствии app password, mailbox password, GigaChat credentials, access tokens, Fernet key и session cookies. Затем:
-
-- удалить app password в Yandex ID;
-- вернуть `GIGACHAT_ENABLED=false` в защищенном env и применить `up -d api frontend`;
-- оставить automatic sync выключенной;
-- создать финальный backup и сохранить off-VPS copy.
-
-## 11. Диагностика безопасных ошибок
-
-| Код/симптом | Вероятная причина | Безопасное действие |
+| Код/симптом | Причина | Безопасное действие |
 |---|---|---|
-| 401 | Истекла app session или неверный technical login | Повторить вход; не менять auth bypass |
-| 403 `csrf_rejected` | Неверный allowed Origin | Проверить `COPILOT_ALLOWED_ORIGINS=https://mariandr.ru` |
-| 429 login | Слишком много попыток login | Подождать rate-limit window; не увеличивать limit |
-| 429 analysis | Достигнут per-minute/daily AI budget | Остановить paid calls; budget проверен |
-| 500 | Необработанная DB/internal error | Проверить logs/request ID, не повторять paid call вслепую |
-| 502 IMAP | Неверные app credentials или IMAP запрещен | Проверить app password и IMAP permission, затем replace credentials |
-| 503 `LIVE AI is disabled.` | GigaChat выключен | Verification доступна отдельно; для sync включить только после разрешения |
-| 503 provider | OAuth/completion/structured output failure | Проверить scope/model/JSON Schema и тип ошибки; не использовать DEMO fallback |
-| 503 mailbox | Revoked/not configured/network/cipher | Проверить connection и временную доступность IMAP; статус должен быть DEGRADED |
-| 503 verification | Revoked/network/cipher | Проверить credentials_configured и IMAP availability; GigaChat не требуется |
+| 401 | Session/login или provider token | Проверить technical credentials; не повторять completion вслепую |
+| 403 `csrf_rejected` | Неразрешенный Origin | Проверить local `COPILOT_ALLOWED_ORIGINS` |
+| 429 analysis | Production per-owner budget или `LiveCompletionLimitError` | Остановить completions; не очищать ledger/counter |
+| `LiveCompletionCounterError` | Counter недоступен/поврежден | Не запускать completion; проверить path, permissions и JSON вручную без сброса |
+| 502 IMAP | Неверные app credentials/IMAP permission | Replace credentials только после диагностики |
+| 503 mailbox/verification | Network, revoked или credential-storage error | Проверить connection и временную доступность IMAP |
+| 503 provider | OAuth/completion/schema/counter failure | Проверить тип ошибки и counter; не использовать DEMO fallback |
+| TLS certificate error | Нет доверенной цепочки | Проверить системные CA; никогда не отключать validation |
 
-## 12. Критерий готовности к следующему релизу
+## 5. Критерии готовности к релизу
 
-Release candidate считается готовым только если:
-
-- все шаги 4–10 прошли без unexpected errors;
-- structured output совместим с выбранными model/scope;
-- PostgreSQL/Dashboard подтверждают 2 analyses и 2 AIRequest, без третьего;
-- repeat не создает дубликаты, revoke безопасен;
-- mock и live acceptance задокументированы без секретов;
-- текущий CI, migrations, Docker/Compose и backup/restore plan проверены;
-- release tag и offline deployment получены отдельным решением владельца.
+- Исторические LIVE PASS и процессный FAIL явно разделены; новый limiter не объявляется live-tested.
+- Mock regression подтверждает общий persistent limit, retries, failures, parallel processes и DB clear.
+- Production default не включает live limiter или automatic sync.
+- CI, migrations, Docker/Compose, secret scan и offline artifacts проверены.
+- Новый controlled live run выполняется только после отдельного разрешения владельца с новым counter path.
+- Release tag и offline deployment требуют отдельного решения владельца.

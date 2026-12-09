@@ -16,6 +16,7 @@ from copilot_api.infrastructure.gigachat.errors import (
     GigaChatServiceUnavailableError,
     GigaChatTimeoutError,
 )
+from copilot_api.infrastructure.gigachat.live_acceptance import LiveCompletionLimiter
 from copilot_api.infrastructure.gigachat.schemas import (
     CompletionResponse,
     GigaChatAnalysis,
@@ -53,6 +54,7 @@ class GigaChatProvider(AnalysisProvider):
         self._access_token: str | None = None
         self._token_expires_at = 0.0
         self._token_lock = asyncio.Lock()
+        self._completion_limiter = LiveCompletionLimiter.from_settings(settings)
 
     async def __aenter__(self) -> "GigaChatProvider":
         return self
@@ -147,6 +149,8 @@ class GigaChatProvider(AnalysisProvider):
                 "strict": True,
             },
         }
+        if self._completion_limiter is not None:
+            await asyncio.to_thread(self._completion_limiter.consume)
         return await self._post(
             str(self.settings.gigachat_chat_url),
             headers={

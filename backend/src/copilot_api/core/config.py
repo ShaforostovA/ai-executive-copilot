@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
     gigachat_max_tokens: int = Field(default=1024, ge=1)
     gigachat_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     gigachat_token_refresh_skew_seconds: int = Field(default=30, ge=0)
+    live_acceptance_completion_limit: int | None = Field(default=None, ge=1)
+    live_acceptance_completion_counter_path: Path = (
+        Path.home() / ".copilot-live-acceptance" / "completion-counter.json"
+    )
 
     @property
     def allowed_origin_set(self) -> set[str]:
@@ -84,6 +89,8 @@ class Settings(BaseSettings):
             raise ValueError("DEMO repository cannot be enabled in production.")
         if self.environment == "production" and not self.session_cookie_secure:
             raise ValueError("Secure session cookies are required in production.")
+        if self.environment == "production" and self.live_acceptance_completion_limit is not None:
+            raise ValueError("Live acceptance completion limit is development/test only.")
         return self
 
 

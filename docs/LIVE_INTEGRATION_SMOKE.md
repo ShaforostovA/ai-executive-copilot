@@ -11,7 +11,7 @@
 1. Владелец явно разрешил один платный completion и подтвердил условия провайдера/тарифа.
 2. Credentials заданы только в защищенном `.env`/secret manager, не в командной строке или Git.
 3. `COPILOT_GIGACHAT_ENABLED=true`, подходящие scope/model и TLS verification включены.
-4. Установить `COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT=1` на время smoke.
+4. Установить общий `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` и persistent `COPILOT_LIVE_ACCEPTANCE_COMPLETION_COUNTER_PATH` по актуальному `docs/LIVE_ACCEPTANCE_TESTING.md`. Smoke без limit завершается до provider. `COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT=1` является дополнительным ограничением и не заменяет persistent counter.
 
 ```bash
 python backend/scripts/gigachat_smoke.py --confirm-live

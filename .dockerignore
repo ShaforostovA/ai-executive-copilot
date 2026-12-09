@@ -19,3 +19,4 @@ frontend/playwright-report
 *.sqlite3
 backups
 .release-smoke
+.live-acceptance

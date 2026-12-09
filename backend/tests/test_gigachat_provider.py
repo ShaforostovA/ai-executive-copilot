@@ -1,6 +1,7 @@
 import json
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -16,6 +17,8 @@ from copilot_api.infrastructure.gigachat.errors import (
     GigaChatResponseError,
     GigaChatServiceUnavailableError,
     GigaChatTimeoutError,
+    LiveCompletionCounterError,
+    LiveCompletionLimitError,
 )
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
 from copilot_api.schemas.common import DataOrigin
@@ -324,3 +327,95 @@ async def test_invalid_oauth_response_is_rejected(
         provider = GigaChatProvider(provider_settings, client=client)
         with pytest.raises(GigaChatResponseError):
             await provider.analyze(synthetic_source)
+
+
+@pytest.mark.asyncio
+async def test_live_limit_counts_401_retry_before_second_http_attempt(
+    provider_settings: Settings,
+    synthetic_source: SourceDetail,
+    tmp_path: Path,
+) -> None:
+    settings = provider_settings.model_copy(
+        update={
+            "live_acceptance_completion_limit": 1,
+            "live_acceptance_completion_counter_path": tmp_path / "counter.json",
+        }
+    )
+    completion_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal completion_calls
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response()
+        completion_calls += 1
+        return httpx.Response(401)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GigaChatProvider(settings, client=client)
+        with pytest.raises(LiveCompletionLimitError):
+            await provider.analyze(synthetic_source)
+
+    assert completion_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_live_limit_counts_failed_attempt_across_provider_restart(
+    provider_settings: Settings,
+    synthetic_source: SourceDetail,
+    tmp_path: Path,
+) -> None:
+    settings = provider_settings.model_copy(
+        update={
+            "live_acceptance_completion_limit": 1,
+            "live_acceptance_completion_counter_path": tmp_path / "counter.json",
+        }
+    )
+    completion_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal completion_calls
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response()
+        completion_calls += 1
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        first_provider = GigaChatProvider(settings, client=client)
+        with pytest.raises(GigaChatServiceUnavailableError):
+            await first_provider.analyze(synthetic_source)
+        restarted_provider = GigaChatProvider(settings, client=client)
+        with pytest.raises(LiveCompletionLimitError):
+            await restarted_provider.analyze(synthetic_source)
+
+    assert completion_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_corrupt_live_counter_blocks_completion_http_request(
+    provider_settings: Settings,
+    synthetic_source: SourceDetail,
+    tmp_path: Path,
+) -> None:
+    counter_path = tmp_path / "counter.json"
+    counter_path.write_text("corrupted", encoding="utf-8")
+    settings = provider_settings.model_copy(
+        update={
+            "live_acceptance_completion_limit": 1,
+            "live_acceptance_completion_counter_path": counter_path,
+        }
+    )
+    completion_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal completion_calls
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response()
+        completion_calls += 1
+        return completion_response()
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GigaChatProvider(settings, client=client)
+        with pytest.raises(LiveCompletionCounterError):
+            await provider.analyze(synthetic_source)
+
+    assert completion_calls == 0

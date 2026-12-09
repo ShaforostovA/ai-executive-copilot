@@ -48,7 +48,7 @@ async def test_smoke_prints_unicode_result(monkeypatch: pytest.MonkeyPatch, caps
     monkeypatch.setattr(
         gigachat_smoke,
         "Settings",
-        lambda: Settings(gigachat_enabled=True),
+        lambda: Settings(gigachat_enabled=True, live_acceptance_completion_limit=1),
     )
 
     await gigachat_smoke.run_smoke(confirm_live=True)
@@ -57,3 +57,20 @@ async def test_smoke_prints_unicode_result(monkeypatch: pytest.MonkeyPatch, caps
     assert "Срочно утвердить бюджет" in output
     assert "Дедлайн сегодня" in output
     assert "Утвердить документ до 18:00" in output
+
+
+@pytest.mark.asyncio
+async def test_smoke_requires_persistent_live_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        gigachat_smoke,
+        "Settings",
+        lambda: Settings(gigachat_enabled=True),
+    )
+    monkeypatch.setattr(
+        gigachat_smoke,
+        "GigaChatProvider",
+        lambda settings: pytest.fail("Provider must not start without a live limit"),
+    )
+
+    with pytest.raises(SystemExit, match="COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT"):
+        await gigachat_smoke.run_smoke(confirm_live=True)
