@@ -419,3 +419,29 @@ async def test_corrupt_live_counter_blocks_completion_http_request(
             await provider.analyze(synthetic_source)
 
     assert completion_calls == 0
+
+
+def test_custom_ca_bundle_preserves_certificate_verification(
+    provider_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    ca_bundle = tmp_path / "gigachat-ca.pem"
+    settings = provider_settings.model_copy(update={"gigachat_ca_bundle": ca_bundle})
+    client_arguments: dict[str, object] = {}
+
+    def client_factory(**kwargs: object) -> object:
+        client_arguments.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(httpx, "AsyncClient", client_factory)
+    GigaChatProvider(settings)
+
+    assert client_arguments["verify"] == str(ca_bundle)
+    assert client_arguments["verify"] is not False
+
+
+def test_empty_ca_bundle_uses_system_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COPILOT_GIGACHAT_CA_BUNDLE", "")
+
+    assert Settings(_env_file=None).gigachat_ca_bundle is None

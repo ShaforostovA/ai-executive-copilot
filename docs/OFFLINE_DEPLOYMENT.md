@@ -1,5 +1,7 @@
 # Offline Staging Deployment — mariandr.ru
 
+> Исторический RC2 workflow. Актуальный кандидат: `docs/RC3_RELEASE_PREPARATION.md`; обновление RC2→RC3: `docs/RC3_VPS_UPGRADE.md`.
+
 ## Зафиксированный релиз
 
 - Git tag: `v0.1.0-rc2`.
@@ -131,8 +133,8 @@ docker info --format 'ServerVersion={{.ServerVersion}}'
 cd /opt/copilot-staging/app
 export COMPOSE_FILE=infra/compose.prod.yml:infra/compose.vps-4gb.yml
 
-docker compose --env-file /etc/copilot-staging/.env.production --pull never --no-build up -d postgres
-docker compose --env-file /etc/copilot-staging/.env.production --pull never --no-build up -d migrate
+docker compose --env-file /etc/copilot-staging/.env.production up -d --pull never --no-build postgres
+docker compose --env-file /etc/copilot-staging/.env.production up -d --pull never --no-build migrate
 docker compose --env-file /etc/copilot-staging/.env.production ps
 ```
 
@@ -150,7 +152,7 @@ docker compose --env-file /etc/copilot-staging/.env.production run --rm \
 Пароль не записывать в command line, Git или logs. Затем:
 
 ```bash
-docker compose --env-file /etc/copilot-staging/.env.production --pull never --no-build up -d
+docker compose --env-file /etc/copilot-staging/.env.production up -d --pull never --no-build
 ```
 
 Эти команды не требуют `docker pull` и не собирают images на VPS.
@@ -192,7 +194,7 @@ docker inspect $(docker compose --env-file /etc/copilot-staging/.env.production 
 
 ```bash
 docker compose --env-file /etc/copilot-staging/.env.production down
-docker compose --env-file /etc/copilot-staging/.env.production --pull never --no-build up -d
+docker compose --env-file /etc/copilot-staging/.env.production up -d --pull never --no-build
 ```
 
 Не использовать `down -v`. Повторно проверить login и Dashboard; данные должны сохраниться.

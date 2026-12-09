@@ -46,7 +46,7 @@ class GigaChatProvider(AnalysisProvider):
         self.settings = settings
         self._credentials = credentials
         self._client = client or httpx.AsyncClient(
-            verify=True,
+            verify=(str(settings.gigachat_ca_bundle) if settings.gigachat_ca_bundle else True),
             timeout=httpx.Timeout(settings.gigachat_timeout_seconds),
         )
         self._owns_client = client is None
