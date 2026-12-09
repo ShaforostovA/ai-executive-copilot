@@ -58,6 +58,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.login_rate_limit_attempts,
         60.0,
     )
+    app.state.yandex_verify_rate_limiter = SlidingWindowRateLimiter(
+        settings.yandex_verify_rate_limit_attempts,
+        60.0,
+    )
     origins = sorted(settings.allowed_origin_set)
     app.add_middleware(OriginCSRFMiddleware, allowed_origins=set(origins))
     app.add_middleware(

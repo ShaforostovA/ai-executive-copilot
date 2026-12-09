@@ -1,6 +1,6 @@
 # Фактический API contract backend/frontend
 
-Версия аудита: 07.12.2026, база `main@59ea315`.
+Версия аудита: 08.12.2026, база `main@a1e70f6` и ветка `feat/kimi/integration-lifecycle`.
 
 Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
 
@@ -119,12 +119,25 @@ IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR"
   "provider": "yandex_email",
   "status": "NOT_CONFIGURED",
   "last_sync_at": null,
-  "detail": "Yandex Mail configured; first sync has not completed.",
-  "data_origin": "LIVE"
+  "detail": "Yandex Mail credentials saved; IMAP verification has not completed.",
+  "data_origin": "LIVE",
+  "credentials_configured": true
 }
 ```
 
-`detail` non-empty; `last_sync_at` nullable. Ответ **не содержит** email аккаунта, folder, cursor, password, progress или next scheduled sync.
+`detail` non-empty и содержит только безопасный текст без email/credentials. `last_sync_at` nullable и содержит время только последней **успешной** синхронизации; ошибки его не изменяют. Ответ **не содержит** email аккаунта, folder, cursor, password, progress или next scheduled sync.
+
+`credentials_configured` — additive boolean, вычисляемый по наличию Fernet ciphertext владельца без дополнительного N+1 query. Для providers без credentials — `false`. Старый frontend может игнорировать поле.
+
+Семантика Yandex:
+
+- `NOT_CONFIGURED + credentials_configured=false`: revoked или credentials отсутствуют;
+- `NOT_CONFIGURED + credentials_configured=true`: credentials сохранены, но IMAP verification еще не прошла;
+- `CONNECTED`: IMAP credentials подтверждены; это не утверждает, что хотя бы одна sync завершилась успешно;
+- `ERROR`: IMAP authentication failure, требуется новый app password/reconnect;
+- `DEGRADED`: временная IMAP/network/credential-storage ошибка, можно повторить позже.
+
+AI/provider/budget failures не переводят mailbox в `ERROR` или `DEGRADED`. `last_sync_at` не меняется при connect verification или failed sync и сбрасывается при replace/revoke вместе с cursor.
 
 ### SourceDetail
 
@@ -297,9 +310,26 @@ Request:
 {"integration":{"<IntegrationStatus>":"..."}}
 ```
 
-Успешный connect сохраняет Fernet ciphertext, сбрасывает cursor и обычно возвращает `status=NOT_CONFIGURED`, `last_sync_at=null`. **IMAP login при connect не выполняется**; реальная проверка credentials происходит при sync. Повторный connect заменяет credentials и cursor.
+Успешный connect сохраняет Fernet ciphertext, сбрасывает cursor и возвращает `status=NOT_CONFIGURED`, `credentials_configured=true`, `last_sync_at=null` и `detail="Yandex Mail credentials saved; IMAP verification has not completed."`. **IMAP login при connect не выполняется**, поэтому latency/семантика существующего frontend сохраняется. Для независимой проверки используется `POST .../verify` или sync.
+
+Повторный connect/replace обновляет account/ciphertext, сбрасывает cursor и `last_sync_at`, удаляет устаревший detail предыдущего sync/revoke и снова требует verification. Revoke очищает account/ciphertext; повторный connect создает новый ciphertext.
 
 400 `Yandex Mail configuration is invalid.` для disallowed folder, cipher/configuration errors; 401; 403; 422; возможен 500 при необработанной DB/internal error.
+
+### `POST /api/v1/integrations/yandex/verify`
+
+Additive endpoint независимой проверки credentials. Request body отсутствует. Endpoint **не зависит от GigaChat**, не создает AIRequest и не расходует AI budget.
+
+Выполняются только IMAP login и `SELECT allowed_folder readonly=True`; `UID SEARCH/FETCH`, subject/content и другие данные писем не запрашиваются. Cursor и `last_sync_at` не изменяются.
+
+200 — `YandexConnectResponse` с `IntegrationStatus`: при успехе `status=CONNECTED`, `credentials_configured=true`; прежнее `last_sync_at` сохраняется. Если успешной sync еще не было, detail указывает это отдельно от результата проверки credentials.
+
+Errors:
+
+- 401; 403 CSRF;
+- 429 `Too many credential verification attempts.` — per-owner in-memory sliding window, default 5 attempts/60 seconds (`COPILOT_YANDEX_VERIFY_RATE_LIMIT_ATTEMPTS`);
+- 502 `Mailbox authentication failed.`; connection получает `status=ERROR`, безопасный detail, прежний `last_sync_at` сохраняется;
+- 503 `Mailbox verification failed.` для not connected/revoked, IMAP/network и credential-storage errors; временные ошибки получают `status=DEGRADED`.
 
 ### `POST /api/v1/integrations/yandex/sync`
 
@@ -331,20 +361,19 @@ Statuses:
 - 503 `Analysis provider could not produce a validated result.` для `GigaChatError` и `AnalysisWorkflowError`;
 - 500 `Internal server error.` только для необработанных internal/DB failures с общим error envelope.
 
-Успешный sync обновляет `last_sync_at`, `status=CONNECTED`, cursor UIDVALIDITY:last_uid. Cursor продвигается только после успешной обработки каждого сообщения; при provider/budget/save failure он остается на последнем успешном UID. Concurrent sync одного organization/owner сериализуется PostgreSQL advisory lock. Повтор без новых сообщений возвращает нулевые счетчики и не вызывает AI для существующих анализов.
+Успешный IMAP fetch отмечает credentials как `CONNECTED` до AI-обработки, но не меняет `last_sync_at`. Только полностью успешный sync обновляет `last_sync_at`, detail и cursor UIDVALIDITY:last_uid. IMAP auth failure сохраняет `ERROR`, временная IMAP/network ошибка — `DEGRADED`; оба сохраняют прежний `last_sync_at` и cursor. AI/provider/budget/save failures не меняют mailbox `ERROR`/`DEGRADED` и не подменяют время последнего успешного sync.
+
+Cursor продвигается только после успешной обработки каждого сообщения; при provider/budget/save failure он остается на последнем успешном UID. Connect/verify/sync/revoke одного organization/owner сериализуются PostgreSQL advisory lock, поэтому revoke не может завершиться перед параллельной verification и оставить ложный `CONNECTED`. Повтор без новых сообщений возвращает нулевые счетчики и не вызывает AI для существующих анализов.
 
 ### `DELETE /api/v1/integrations/yandex`
 
-Body отсутствует. 204; идемпотентно удаляет ciphertext, сбрасывает cursor/last_sync и переводит connection в `NOT_CONFIGURED`. Импортированные SourceMessage/AnalysisResult не удаляются. 401; 403; 503 `Credential storage is unavailable.`
+Body отсутствует. 204; идемпотентно удаляет ciphertext и provider account, сбрасывает cursor/last_sync и возвращает `NOT_CONFIGURED + credentials_configured=false`. Импортированные SourceMessage/AnalysisResult не удаляются. 401; 403; 503 `Credential storage is unavailable.`
 
 ## 10. Текущее покрытие frontend
 
-На базовом commit `frontend/src/lib/api.ts` реализует только:
+После MR !13 typed client реализует auth/dashboard/source, `integrations`, Yandex `connect`, `sync` и `revoke`. Он игнорирует additive `credentials_configured` и продолжает работать.
 
-- `me`, `login`, `logout`;
-- `dashboard`, `source`.
-
-`/integrations`, `/analysis/run`, Yandex connect/sync/delete в typed client еще отсутствуют. Их можно добавлять без изменения backend по этому документу.
+`POST /verify` добавлен после !13; отдельная frontend-кнопка может быть реализована следующим MR по этому контракту. `/analysis/run` остается backend-only synthetic workflow.
 
 ## 11. Порядок изменения контракта
 

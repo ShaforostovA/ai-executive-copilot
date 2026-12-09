@@ -1,86 +1,62 @@
-# Handoff — параллельная функциональная разработка
+# Handoff — единый агент разработки
 
-Дата актуализации: 08.12.2026.
+Дата: 09.12.2026.
 
-База: `origin/main@a1e70f6f124861bd70919e1145729d361f32953e`.
+База: `origin/main@67bfb336afa529207c0abbc4b477c67dbc44f580` плюс `feat/kimi/integration-lifecycle`.
 
-Документационная ветка: `feat/kimi/yandex-reliability-handoff`.
+## 1. Организация разработки
 
-Первоначальный team bootstrap handoff сохранен в истории MR !11. Этот документ фиксирует состояние после merge !10–!14.
+Kimi K3 Pro временно является единственным AI-агентом и отвечает за backend, frontend, UI/UX, архитектуру, БД, интеграции, безопасность, tests, CI/CD, документацию и подготовку deployment.
 
-## 1. Статусы MR
+Claude Code временно не участвует. Его реализация frontend !13 и dependency fix !14 сохраняется и продолжается без переписывания. Повторное подключение Claude в будущем допускается через отдельные feature-ветки и согласование API.
 
-- **!10 merged** — offline staging deployment, merge commit `6890385019ec886e4da3154e42e794de8ed52043`, pipeline success.
-- **!11 merged** — общая командная документация; ветка синхронизирована с !10 обычным merge, конфликты README/runbook разрешены с сохранением обоих изменений. Merge commit `16e6d23bdd50535f351437ca76c1077b01369b46`, pipeline success.
-- **!12 merged** — Yandex sync reliability после дополнительного review. Merge commit `9a949d2cd6d9cdc0f493647e4b9866a011238a40`, pipeline success.
-- **!13 merged** — frontend Yandex integration UI от Claude Code. Merge commit `4e17efbde0a5f027d848a4e12e32928c520d9858`, pipeline success.
-- **!14 merged** — frontend dependency remediation. Merge commit `a1e70f6f124861bd70919e1145729d361f32953e`, pipeline success.
+## 2. История MR
 
-Force push, direct push в `main`/GitHub и merge вне разрешенных !10–!12 от Kimi не выполнялись. Новый релиз не создавался.
+- **!10 merged** — offline staging deployment, merge `6890385019ec886e4da3154e42e794de8ed52043`.
+- **!11 merged** — общая командная документация, merge `16e6d23bdd50535f351437ca76c1077b01369b46`.
+- **!12 merged** — Yandex sync reliability, merge `9a949d2cd6d9cdc0f493647e4b9866a011238a40`.
+- **!13 merged** — frontend Yandex integration UI от Claude, merge `4e17efbde0a5f027d848a4e12e32928c520d9858`.
+- **!14 merged** — frontend dependency remediation, merge `a1e70f6f124861bd70919e1145729d361f32953e`.
+- **!15 merged** — актуальное состояние vertical slice, merge `67bfb336afa529207c0abbc4b477c67dbc44f580`.
+- **!16** — integration lifecycle, конфликт HANDOFF с !15 разрешен с сохранением истории и результатов lifecycle.
 
-## 2. Что реализовано и проверено
+Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
-### Backend reliability
+## 3. Реализованный lifecycle !16
 
-- Согласованные HTTP-коды GigaChat/IMAP/AI budget; `docs/API_CONTRACT.md` обновлен без изменения API shapes.
-- Per-message contiguous cursor и безопасный partial retry.
-- Идемпотентность source/analysis и отсутствие повторного AI call для сохраненного результата.
-- PostgreSQL advisory lock на organization/owner/provider; concurrent sync не расходует budget повторно.
-- `pg_try_advisory_xact_lock` polling освобождает DB connection между попытками; exception/cancellation безопасны.
-- Tests подтверждают работу при `pool_size=2`, cancellation, provider outage и сбое записи после ответа provider.
-- AI calls — at-least-once; retry после потери сохранения ответа снова вызывает provider и корректно списывает новую фактическую попытку.
+- `IntegrationStatus.credentials_configured` различает revoked (`NOT_CONFIGURED + false`) и сохраненные, но не проверенные credentials (`NOT_CONFIGURED + true`).
+- `POST /api/v1/integrations/yandex/verify` выполняет только IMAP login + read-only `SELECT`, без UID SEARCH/FETCH, GigaChat и AI budget; per-owner rate limit.
+- Replace обновляет ciphertext и сбрасывает cursor/`last_sync_at`/stale detail; revoke удаляет ciphertext/provider account.
+- IMAP auth failure → `ERROR`, временные IMAP/network failures → `DEGRADED`; AI/provider/budget failures не меняют mailbox status.
+- `last_sync_at` обновляется только после полностью успешной sync.
+- Connect/verify/sync/revoke используют общий per-owner advisory lock; exception/cancellation освобождает transaction/connection, waiting requests не удерживают pool connection между попытками.
+- API_CONTRACT обновлен без нарушения существующих shapes; additive поле может игнорироваться прежним frontend.
 
-### Frontend и dependencies
+Проверки !16: **57 unit + 22 PostgreSQL integration = 79 backend tests**, включая connect→sync→replace, connect→revoke→connect, verify↔revoke race, encryption, AI budget и tenant/owner isolation. Email/app password отсутствуют в ciphertext, responses, safe details и логах verify.
 
-- Страница интеграций: connect/update password/sync/revoke, counters и Dashboard refresh.
-- Обработка session/CSRF/validation/IMAP/AI errors и отсутствие password в browser storage.
-- HTTPS-only external links; для Yandex `source_url=null` отображается понятное empty state.
-- `cross-spawn` и `minimatch` обновлены; audit чистый.
+Контракт был заранее зафиксирован в Issues #1–#3; комментарии с реализацией и tests добавлены.
 
-### Финальные проверки merged `main`
+## 4. Предыдущая надежность sync
 
-| Область | Результат |
-|---|---|
-| Backend unit | 49 passed |
-| PostgreSQL 17 integration | 17 passed |
-| **Backend всего** | **66 passed** |
-| Frontend Vitest | 63 passed / 9 files |
-| Playwright desktop/mobile | 10 passed |
-| Ruff/format/compileall/ESLint/TypeScript | PASS |
-| Backend/frontend Vite и Docker builds | PASS |
-| `pip check` | PASS |
-| `npm audit` | 0 vulnerabilities |
-| Pipelines !10–!14 | success |
+- Per-message contiguous cursor, idempotent replay и безопасный partial retry.
+- AI calls — at-least-once; каждая фактическая provider attempt списывает budget, сохраненный анализ повторно не списывается.
+- Concurrent sync не создает duplicate paid analysis; `pool_size=2`, cancellation и post-provider save failure покрыты tests.
+- `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 3. Что не выполнялось
+## 5. Текущие следующие этапы
 
-- Реальные GigaChat OAuth/completion и платные запросы.
-- Подключение к реальному Yandex mailbox и чтение писем.
-- Scheduler/automatic synchronization.
-- Deployment текущего `main`, SSH/VPS, production migrations, backup/restore или DNS/firewall changes.
-- Новый release/tag, direct GitHub push и force push.
+1. Frontend verification: использовать `credentials_configured`, добавить `POST .../verify`, состояния и Playwright.
+2. Dashboard: приоритеты, фильтры, поиск, source details и #4 без N+1 после согласования additive contract.
+3. `docs/LIVE_ACCEPTANCE_TESTING.md`: точный безопасный live protocol без вызовов до разрешения владельца.
+4. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
+5. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
 
-## 4. Оставшиеся задачи
+Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
 
-1. **#1:** очистить устаревшие `detail`/`last_sync_at` при повторном Yandex connect.
-2. **#2:** сделать состояние подключения различимым и фиксировать sync failures в статусе.
-3. **#3:** определить безопасную проверку mailbox credentials без включенного LIVE AI.
-4. **#4:** отдельно согласовать API proposal для source type/title без N+1; не менять контракт вне согласования.
-5. **K3:** Yandex deep link только после документированного identifier mapping или проверки на техническом mailbox; пока `source_url=null`.
-6. **Scheduler:** отдельный MR после manual acceptance, с overlap protection, retry/restart tests и проверкой resource budget VPS.
-7. **Live acceptance:** только после отдельного разрешения владельца, на технических аккаунтах и с минимальным budget.
+## 6. Как продолжить
 
-Подробности — `docs/CURRENT_STATE.md`, `docs/API_CONTRACT.md`, `docs/DEVELOPMENT_ROADMAP.md`.
-
-## 5. Как продолжить новому агенту
-
-1. Прочитать `AGENTS.md` и обязательные документы из его первого раздела.
-2. Выполнить fetch и проверить актуальный `origin/main`; не считать SHA выше новее Git.
-3. Выбрать задачу своей зоны и создать собственную feature-ветку от актуального `main`.
-4. Сохранить API compatibility; для #4 и других публичных изменений сначала согласовать контракт.
-5. Не выдавать mock-tested ручной vertical slice за live MVP и не запускать scheduler в рамках manual-sync MR.
-6. После задачи обновить CURRENT_STATE/HANDOFF с фактическими tests, commit/MR и блокерами.
-
-## 6. Документационный MR
-
-Эта актуализация подготовлена отдельной веткой `feat/kimi/yandex-reliability-handoff`, чтобы не смешивать handoff с уже объединенным функциональным !12. Merge этой документационной ветки отдельно не выполнялся в рамках разрешения !10–!12.
+1. Прочитать `AGENTS.md` и актуальные обязательные документы.
+2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.
+3. Продолжать существующий код Claude/Kimi без переписывания; создавать отдельные небольшие feature-ветки.
+4. Не выдавать mock-tested vertical slice за live MVP, не логировать credentials и не генерировать фиктивные ссылки.
+5. Merge только в пределах явного разрешения владельца, после self-review, отсутствия конфликтов и зеленого CI.

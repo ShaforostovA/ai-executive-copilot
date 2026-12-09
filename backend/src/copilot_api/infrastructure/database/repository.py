@@ -9,6 +9,7 @@ from copilot_api.infrastructure.database.models import (
     AIRequest,
     AnalysisResult,
     Connection,
+    IntegrationCredential,
     SourceMessage,
 )
 from copilot_api.schemas.common import DataOrigin, IntegrationState
@@ -80,14 +81,18 @@ class PostgresDashboardRepository:
         owner_id: UUID,
     ) -> list[IntegrationStatus]:
         query = (
-            select(Connection)
+            select(Connection, IntegrationCredential.id.is_not(None))
+            .outerjoin(
+                IntegrationCredential,
+                IntegrationCredential.connection_id == Connection.id,
+            )
             .where(
                 Connection.organization_id == organization_id,
                 Connection.owner_id == owner_id,
             )
             .order_by(Connection.provider)
         )
-        connections = (await self.session.execute(query)).scalars().all()
+        rows = (await self.session.execute(query)).all()
         return [
             IntegrationStatus(
                 integration_id=connection.id,
@@ -96,8 +101,9 @@ class PostgresDashboardRepository:
                 last_sync_at=connection.last_sync_at,
                 detail=connection.detail,
                 data_origin=DataOrigin(connection.data_origin),
+                credentials_configured=credentials_configured,
             )
-            for connection in connections
+            for connection, credentials_configured in rows
         ]
 
     async def get_source_by_id(

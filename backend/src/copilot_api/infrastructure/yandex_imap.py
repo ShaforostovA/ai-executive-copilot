@@ -34,6 +34,14 @@ class MailboxBatch(BaseModel):
 
 
 class IMAPClient(Protocol):
+    async def verify_credentials(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+    ) -> None:
+        pass
+
     async def fetch_new(
         self,
         username: str,
@@ -50,6 +58,35 @@ class YandexIMAPClient:
     def __init__(self, host: str, port: int) -> None:
         self.host = host
         self.port = port
+
+    async def verify_credentials(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+    ) -> None:
+        await asyncio.to_thread(self._verify_sync, username, password, folder)
+
+    def _verify_sync(self, username: str, password: str, folder: str) -> None:
+        client = imaplib.IMAP4_SSL(
+            self.host,
+            self.port,
+            ssl_context=ssl.create_default_context(),
+        )
+        try:
+            client.login(username, password)
+            status, _ = client.select(folder, readonly=True)
+            if status != "OK":
+                raise YandexIMAPError("Mailbox folder cannot be opened read-only.")
+        except imaplib.IMAP4.error as exc:
+            raise YandexIMAPAuthenticationError("Mailbox authentication failed.") from exc
+        except (imaplib.IMAP4.abort, OSError) as exc:
+            raise YandexIMAPError("Mailbox connection failed.") from exc
+        finally:
+            try:
+                client.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
 
     async def fetch_new(
         self,

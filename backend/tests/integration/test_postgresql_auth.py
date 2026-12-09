@@ -34,7 +34,12 @@ from copilot_api.infrastructure.database.repository import (
     PostgresDashboardRepository,
 )
 from copilot_api.infrastructure.gigachat.errors import GigaChatResponseError
-from copilot_api.infrastructure.yandex_imap import MailboxBatch, MailboxMessage
+from copilot_api.infrastructure.yandex_imap import (
+    MailboxBatch,
+    MailboxMessage,
+    YandexIMAPAuthenticationError,
+    YandexIMAPError,
+)
 from copilot_api.main import create_app
 from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.common import DataOrigin, IntegrationState
@@ -814,7 +819,7 @@ async def test_yandex_partial_failure_preserves_contiguous_cursor_and_retries_wi
     connection = await service._connection(principal)
     assert connection is not None
     assert connection.sync_cursor == "42:1"
-    assert connection.status == IntegrationState.NOT_CONFIGURED.value
+    assert connection.status == IntegrationState.CONNECTED.value
     assert (
         await db_session.execute(select(func.count()).select_from(SourceMessage))
     ).scalar_one() == 2
@@ -1081,3 +1086,317 @@ async def test_yandex_post_provider_save_failure_retries_safely_and_charges_actu
         await db_session.execute(select(func.count()).select_from(AnalysisResult))
     ).scalar_one() == 1
     assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+
+
+class LifecycleIMAPClient(StaticMailboxClient):
+    def __init__(self, uids: list[int]) -> None:
+        super().__init__(uids)
+        self.verify_calls = 0
+        self.verify_error = None
+        self.fetch_error = None
+
+    async def verify_credentials(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+    ) -> None:
+        self.verify_calls += 1
+        if self.verify_error is not None:
+            raise self.verify_error
+
+    async def fetch_new(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+        uid_validity: str | None,
+        last_uid: int,
+        limit: int,
+    ) -> MailboxBatch:
+        if self.fetch_error is not None:
+            raise self.fetch_error
+        return await super().fetch_new(
+            username,
+            password,
+            folder,
+            uid_validity,
+            last_uid,
+            limit,
+        )
+
+
+async def lifecycle_service(
+    db_session: AsyncSession,
+    slug: str,
+    client: LifecycleIMAPClient,
+    provider: MockAnalysisProvider,
+) -> tuple[YandexMailService, Principal]:
+    organization, owner = await create_user(
+        db_session,
+        slug,
+        f"{slug}@example.test",
+    )
+    principal = Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    service = reliability_service(db_session, client, provider, cipher)
+    await service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
+    return service, principal
+
+
+@pytest.mark.asyncio
+async def test_yandex_verify_is_independent_from_ai_and_preserves_last_success(
+    db_session: AsyncSession,
+) -> None:
+    client = LifecycleIMAPClient([1])
+    provider = MockAnalysisProvider()
+    service, principal = await lifecycle_service(db_session, "yandex-verify", client, provider)
+    connection = await service._connection(principal)
+    assert connection is not None
+    connected = await service.verify(principal)
+    assert connected.status is IntegrationState.CONNECTED
+    assert connected.credentials_configured is True
+    assert connected.last_sync_at is None
+    assert connected.detail == "Yandex Mail credentials verified; no successful sync yet."
+    assert client.verify_calls == 1
+    assert client.calls == 0
+    assert provider.calls == 0
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 0
+
+    credential = (
+        await db_session.execute(
+            select(IntegrationCredential).where(
+                IntegrationCredential.connection_id == connection.id
+            )
+        )
+    ).scalar_one()
+    assert "synthetic-app-password" not in credential.ciphertext
+    assert principal.email not in credential.ciphertext
+
+    workflow = reliability_workflow(db_session, provider)
+    await service.sync(principal, workflow)
+    last_sync_at = connection.last_sync_at
+    cursor = connection.sync_cursor
+    assert last_sync_at is not None
+    verified_again = await service.verify(principal)
+    assert verified_again.last_sync_at == last_sync_at
+    assert connection.sync_cursor == cursor
+    assert (
+        verified_again.detail == "Yandex Mail credentials verified; last successful sync preserved."
+    )
+    assert provider.calls == 1
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 1
+
+
+@pytest.mark.asyncio
+async def test_yandex_reconnect_revoke_and_replace_reset_lifecycle_and_credentials(
+    db_session: AsyncSession,
+) -> None:
+    client = LifecycleIMAPClient([1])
+    provider = MockAnalysisProvider()
+    service, principal = await lifecycle_service(db_session, "yandex-reconnect", client, provider)
+    connection = await service._connection(principal)
+    assert connection is not None
+    await service.sync(principal, reliability_workflow(db_session, provider))
+    old_ciphertext = (
+        (
+            await db_session.execute(
+                select(IntegrationCredential).where(
+                    IntegrationCredential.connection_id == connection.id
+                )
+            )
+        )
+        .scalar_one()
+        .ciphertext
+    )
+
+    replaced = await service.connect(
+        principal,
+        "replacement@example.test",
+        "replacement-app-password",
+        "INBOX",
+    )
+    assert replaced.status is IntegrationState.NOT_CONFIGURED
+    assert replaced.credentials_configured is True
+    assert replaced.last_sync_at is None
+    assert replaced.detail == "Yandex Mail credentials saved; IMAP verification has not completed."
+    assert connection.sync_cursor is None
+    new_ciphertext = (
+        (
+            await db_session.execute(
+                select(IntegrationCredential).where(
+                    IntegrationCredential.connection_id == connection.id
+                )
+            )
+        )
+        .scalar_one()
+        .ciphertext
+    )
+    assert new_ciphertext != old_ciphertext
+    assert "replacement-app-password" not in new_ciphertext
+    assert "replacement@example.test" not in new_ciphertext
+
+    await service.revoke(principal)
+    assert connection.provider_account_id is None
+    integrations = await service.repository.list_integrations(
+        principal.organization_id,
+        principal.user_id,
+    )
+    assert integrations[0].status is IntegrationState.NOT_CONFIGURED
+    assert integrations[0].credentials_configured is False
+    assert integrations[0].last_sync_at is None
+    assert integrations[0].detail == "Yandex Mail access revoked; credentials deleted."
+    assert (
+        await db_session.execute(select(func.count()).select_from(IntegrationCredential))
+    ).scalar_one() == 0
+
+    reconnected = await service.connect(
+        principal,
+        "reconnected@example.test",
+        "reconnected-app-password",
+        "INBOX",
+    )
+    assert reconnected.status is IntegrationState.NOT_CONFIGURED
+    assert reconnected.credentials_configured is True
+    assert reconnected.last_sync_at is None
+    assert (
+        reconnected.detail == "Yandex Mail credentials saved; IMAP verification has not completed."
+    )
+    assert reconnected.detail != integrations[0].detail
+
+
+@pytest.mark.asyncio
+async def test_yandex_auth_failure_sets_error_and_preserves_last_success(
+    db_session: AsyncSession,
+) -> None:
+    client = LifecycleIMAPClient([1])
+    provider = MockAnalysisProvider()
+    service, principal = await lifecycle_service(db_session, "yandex-auth-state", client, provider)
+    connection = await service._connection(principal)
+    assert connection is not None
+    await service.sync(principal, reliability_workflow(db_session, provider))
+    last_sync_at = connection.last_sync_at
+    cursor = connection.sync_cursor
+    client.verify_error = YandexIMAPAuthenticationError("Synthetic auth failure")
+
+    with pytest.raises(YandexIMAPAuthenticationError):
+        await service.verify(principal)
+
+    assert connection.status == IntegrationState.ERROR.value
+    assert connection.last_sync_at == last_sync_at
+    assert connection.sync_cursor == cursor
+    assert connection.detail == "Mailbox authentication failed; reconnect with a new app password."
+    assert "synthetic-app-password" not in connection.detail
+    assert principal.email not in connection.detail
+    integrations = await service.repository.list_integrations(
+        principal.organization_id,
+        principal.user_id,
+    )
+    assert integrations[0].status is IntegrationState.ERROR
+    assert integrations[0].credentials_configured is True
+    assert integrations[0].last_sync_at == last_sync_at
+
+
+@pytest.mark.asyncio
+async def test_yandex_network_failure_sets_degraded_but_ai_failure_keeps_mailbox_connected(
+    db_session: AsyncSession,
+) -> None:
+    client = LifecycleIMAPClient([1])
+    provider = MockAnalysisProvider()
+    service, principal = await lifecycle_service(db_session, "yandex-error-state", client, provider)
+    connection = await service._connection(principal)
+    assert connection is not None
+    workflow = reliability_workflow(db_session, provider)
+    await service.sync(principal, workflow)
+    last_sync_at = connection.last_sync_at
+    cursor = connection.sync_cursor
+    client.fetch_error = YandexIMAPError("Synthetic network failure")
+
+    with pytest.raises(YandexIMAPError):
+        await service.sync(principal, workflow)
+
+    assert connection.status == IntegrationState.DEGRADED.value
+    assert connection.last_sync_at == last_sync_at
+    assert connection.sync_cursor == cursor
+    assert connection.detail == "Mailbox temporarily unavailable; retry synchronization later."
+
+    client.fetch_error = None
+    client.messages.append(client._message(2))
+    provider.fail = True
+    with pytest.raises(GigaChatResponseError):
+        await service.sync(principal, workflow)
+
+    assert connection.status == IntegrationState.CONNECTED.value
+    assert connection.last_sync_at == last_sync_at
+    assert connection.sync_cursor == cursor
+    assert connection.detail == "Yandex Mail credentials verified; last successful sync preserved."
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+
+
+class BlockingVerificationIMAPClient(LifecycleIMAPClient):
+    def __init__(self) -> None:
+        super().__init__([])
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def verify_credentials(
+        self,
+        username: str,
+        password: str,
+        folder: str,
+    ) -> None:
+        self.verify_calls += 1
+        self.started.set()
+        await self.release.wait()
+
+
+@pytest.mark.asyncio
+async def test_yandex_verify_and_revoke_are_serialized(
+    db_session: AsyncSession,
+) -> None:
+    client = BlockingVerificationIMAPClient()
+    provider = MockAnalysisProvider()
+    service, principal = await lifecycle_service(db_session, "yandex-verify-race", client, provider)
+    engine = create_async_engine(
+        os.environ["COPILOT_TEST_DATABASE_URL"],
+        pool_size=2,
+        max_overflow=0,
+        connect_args={"timeout": 2},
+    )
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    cipher = service.cipher
+
+    try:
+        async with session_factory() as verify_session, session_factory() as revoke_session:
+            verify_service = reliability_service(verify_session, client, provider, cipher)
+            revoke_service = reliability_service(revoke_session, client, provider, cipher)
+            verify_task = asyncio.create_task(verify_service.verify(principal))
+            await asyncio.wait_for(client.started.wait(), timeout=2)
+            revoke_task = asyncio.create_task(revoke_service.revoke(principal))
+            try:
+                await asyncio.sleep(0.1)
+                revoke_finished_before_release = revoke_task.done()
+            finally:
+                client.release.set()
+            await asyncio.wait_for(asyncio.gather(verify_task, revoke_task), timeout=5)
+    finally:
+        await engine.dispose()
+
+    assert revoke_finished_before_release is False
+    connection = await service._connection(principal)
+    assert connection is not None
+    assert connection.status == IntegrationState.NOT_CONFIGURED.value
+    assert connection.provider_account_id is None
+    assert (
+        await db_session.execute(select(func.count()).select_from(IntegrationCredential))
+    ).scalar_one() == 0
+    integrations = await service.repository.list_integrations(
+        principal.organization_id,
+        principal.user_id,
+    )
+    assert integrations[0].credentials_configured is False
