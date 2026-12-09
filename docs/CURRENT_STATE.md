@@ -2,7 +2,7 @@
 
 Дата актуализации: 09.12.2026.
 
-База: `origin/main@1cc4d75c781de424cc9b4bdb73ef4c36c6d71001` плюс `feat/kimi/dashboard-attention-view`.
+База: `origin/main@72a7139295bd78703bab527d508997ed56851aec` плюс `feat/kimi/live-acceptance-runbook`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!14.
 
@@ -16,7 +16,7 @@
 
 ## 2. Git и Merge Requests
 
-MR !1–!17 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!18 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -28,6 +28,7 @@ MR !1–!17 объединены. Новый релиз/tag после `v0.1.0-r
 | !15 — vertical slice handoff | merged | `67bfb336afa529207c0abbc4b477c67dbc44f580` | [#3167920739](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3167920739) — success |
 | !16 — integration lifecycle | merged после разрешения HANDOFF conflict и review | `72504b3c373f401e821a066a2f65bd9fb6453fdc` | [#3173222581](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173222581) — success |
 | !17 — independent verification UI | merged | `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001` | [#3173617447](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173617447) — success |
+| !18 — Dashboard attention filters | merged | `72a7139295bd78703bab527d508997ed56851aec` | [#3173704763](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173704763) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. VPS и реальные GigaChat/IMAP API не вызывались.
 
@@ -93,4 +94,4 @@ Read-only проверка 07.12.2026 подтвердила React login, `/heal
 - GitLab #4: реализовано в текущей ветке — additive `source_type`/`source_title` через существующий join, без N+1.
 - Документированного mapping IMAP UID → Yandex web message ID не найдено; `source_url` остается `null`, фиктивные ссылки запрещены.
 - Scheduler/automatic sync не начинать как часть !12; нужен отдельный design/MR с overlap, retry, restart и VPS resource checks.
-- Live GigaChat и read-only technical mailbox acceptance требуют отдельного разрешения владельца и отсутствия секретов в Git/chat.
+- Live acceptance protocol подготовлен в `docs/LIVE_ACCEPTANCE_TESTING.md`: один standalone completion + максимум 2 sync completions, third budget block, TLS/structured output/IMAP/Dashboard/revoke. Сам live запуск требует отдельного разрешения владельца и technical accounts.

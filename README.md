@@ -80,6 +80,7 @@ docs/                       контекст, API, состояние, roadmap, 
 - [Фактический анализ VPS и memory profile](docs/VPS_ANALYSIS.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
 - [Production deploy, backup и rollback](docs/PRODUCTION_RUNBOOK.md)
+- [Live acceptance testing](docs/LIVE_ACCEPTANCE_TESTING.md)
 - [Live integration smoke после разрешения](docs/LIVE_INTEGRATION_SMOKE.md)
 - [Порядок разработки](docs/CONTRIBUTING.md)
 - [Зеркалирование](docs/MIRRORING.md)
