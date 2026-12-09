@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@72504b3c373f401e821a066a2f65bd9fb6453fdc` плюс `feat/kimi/yandex-verify-ui`.
+База: `origin/main@1cc4d75c781de424cc9b4bdb73ef4c36c6d71001` плюс `feat/kimi/dashboard-attention-view`.
 
 ## 1. Организация разработки
 
@@ -19,7 +19,8 @@ Claude Code временно не участвует. Его реализаци�
 - **!14 merged** — frontend dependency remediation, merge `a1e70f6f124861bd70919e1145729d361f32953e`.
 - **!15 merged** — актуальное состояние vertical slice, merge `67bfb336afa529207c0abbc4b477c67dbc44f580`.
 - **!16 merged** — integration lifecycle, merge `72504b3c373f401e821a066a2f65bd9fb6453fdc`; конфликт HANDOFF с !15 разрешен с сохранением истории и результатов lifecycle.
-- **Текущая ветка** — `feat/kimi/yandex-verify-ui`: frontend verification и полный mock-provider vertical E2E.
+- **!17 merged** — independent verification UI, merge `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001`.
+- **Текущая ветка** — `feat/kimi/dashboard-attention-view`: Dashboard filters и additive source fields.
 
 Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
@@ -44,18 +45,17 @@ Claude Code временно не участвует. Его реализаци�
 - Concurrent sync не создает duplicate paid analysis; `pool_size=2`, cancellation и post-provider save failure покрыты tests.
 - `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 5. Frontend verification и следующие этапы
+## 5. Dashboard и следующие этапы
 
-Текущая ветка добавляет typed `credentials_configured`, `POST .../verify`, кнопку «Проверить подключение», server-driven revoked/unverified/connected/error/degraded states и обработку 429/502/503. Сохранен legacy fallback для старых responses, passwords не записываются в browser storage/logs.
+После !17 typed client и UI используют `credentials_configured` и independent `POST .../verify`. Текущая ветка добавляет additive `AttentionItem.source_type`/`source_title` через существующий PostgreSQL join, приоритетные группы, фильтры важности/источника, поиск по title/summary/reason/action и reset. Дополнительных source requests нет; Issue #4 зафиксирован заранее.
 
-Проверки: **70 frontend unit + 16 Playwright**, включая реальные FastAPI/PostgreSQL с mock IMAP/GigaChat: login → connect → verify → sync → PostgreSQL → Dashboard → source → repeat без дублей → revoke. Backend — **79 tests**. `backend/scripts/mock_vertical_slice_server.py` используется только в development/E2E и отклоняет production.
+Проверки: **76 frontend unit + 18 Playwright**, включая реальные FastAPI/PostgreSQL с mock IMAP/GigaChat: login → connect → verify → sync → PostgreSQL → Dashboard → source → repeat без дублей → revoke. Backend — **79 tests**. `backend/scripts/mock_vertical_slice_server.py` используется только в development/E2E и отклоняет production.
 
 Следующие этапы:
 
-1. Dashboard: приоритеты, фильтры, поиск, source details и #4 без N+1 после согласования additive contract.
-3. `docs/LIVE_ACCEPTANCE_TESTING.md`: точный безопасный live protocol без вызовов до разрешения владельца.
-4. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
-5. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
+1. `docs/LIVE_ACCEPTANCE_TESTING.md`: точный безопасный live protocol без вызовов до разрешения владельца.
+2. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
+3. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
 
 Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
 

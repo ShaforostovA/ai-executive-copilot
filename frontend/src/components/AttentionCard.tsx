@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { AttentionItem } from "../types";
+import { priorityForScore, priorityLabels, sourceTypeLabel } from "../lib/attention";
 import { OriginBadge } from "./OriginBadge";
 
 const timestamp = new Intl.DateTimeFormat("ru-RU", {
@@ -15,8 +16,15 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
           {item.score}
           <small>/100</small>
         </span>
-        <OriginBadge origin={item.data_origin} />
+        <div className="card-badges">
+          <span className={`priority-badge priority-${priorityForScore(item.score)}`}>
+            {priorityLabels[priorityForScore(item.score)]}
+          </span>
+          <OriginBadge origin={item.data_origin} />
+        </div>
       </div>
+      {item.source_type ? <p className="source-type">{sourceTypeLabel(item.source_type)}</p> : null}
+      {item.source_title ? <p className="source-title">{item.source_title}</p> : null}
       <h3>{item.summary}</h3>
       <p>{item.importance_reason}</p>
       <div className="action-item">

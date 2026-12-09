@@ -98,6 +98,8 @@ IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR"
   "tenant_id": "<organization-uuid>",
   "owner_id": "<user-uuid>",
   "source_id": "<source-uuid>",
+  "source_type": "yandex_email",
+  "source_title": "Тема исходного сообщения",
   "score": 82,
   "summary": "Краткое описание",
   "importance_reason": "Почему важно",
@@ -110,6 +112,9 @@ IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR"
 - `score`: integer 0–100;
 - `summary`, `importance_reason`, `next_step`: non-empty strings;
 - `item_id` — ID AnalysisResult, не SourceMessage.
+- `source_type` — additive поле, совпадает с `SourceDetail.source_type`;
+- `source_title` — additive поле, совпадает с `SourceDetail.title` без передачи `content`;
+- оба вычисляются существующим AnalysisResult↔SourceMessage join без N+1. TypeScript fallback допускает их отсутствие в старых responses.
 
 ### IntegrationStatus
 

@@ -14,6 +14,8 @@ class AttentionItem(DashboardModel):
     tenant_id: UUID
     owner_id: UUID
     source_id: UUID
+    source_type: str = "unknown"
+    source_title: str = ""
     score: int = Field(ge=0, le=100)
     summary: str = Field(min_length=1)
     importance_reason: str = Field(min_length=1)

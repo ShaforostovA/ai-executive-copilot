@@ -26,7 +26,7 @@
 
 Критерий: local backend + PostgreSQL + mock IMAP/GigaChat воспроизводят login → connect → verify → sync → Dashboard.
 
-## 3. Этап B — Dashboard
+## 3. Этап B — Dashboard (реализовано в `feat/kimi/dashboard-attention-view`)
 
 Отдельный full-stack MR при необходимости:
 
