@@ -7,6 +7,16 @@ describe("integration labels", () => {
     expect(integrationStatusLabel({ provider: "yandex_email", status: "NOT_CONFIGURED" })).toBe("Не подтверждено");
     expect(integrationStatusLabel({ provider: "yandex_email", status: "CONNECTED" })).toBe("Подключено");
     expect(integrationStatusLabel({ provider: "email", status: "NOT_CONFIGURED" })).toBe("Не подключено");
+    expect(integrationStatusLabel({
+      provider: "yandex_email",
+      status: "NOT_CONFIGURED",
+      credentials_configured: false,
+    })).toBe("Не подключено");
+    expect(integrationStatusLabel({
+      provider: "yandex_email",
+      status: "NOT_CONFIGURED",
+      credentials_configured: true,
+    })).toBe("Ожидает проверки");
   });
 
   it("maps provider names and keeps unknown ones", () => {

@@ -14,7 +14,7 @@
 
 Повторно реализовывать эти задачи не требуется. Mock-tested ручной сценарий не считается live acceptance.
 
-## 2. Этап A — frontend verification
+## 2. Этап A — frontend verification (реализовано в `feat/kimi/yandex-verify-ui`)
 
 Отдельный frontend MR:
 

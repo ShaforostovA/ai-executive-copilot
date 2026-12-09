@@ -27,6 +27,8 @@ interface MockState {
   sources: Map<string, SourceDetail>;
   connectRequests: Array<{ body: unknown; origin: string | undefined; contentType: string | undefined }>;
   syncCalls: number;
+  verifyCalls: number;
+  verifyErrorStatus: 429 | 502 | 503 | null;
   expireOnSync: boolean;
 }
 
@@ -48,6 +50,8 @@ async function mockApi(page: Page): Promise<MockState> {
     sources: new Map(),
     connectRequests: [],
     syncCalls: 0,
+    verifyCalls: 0,
+    verifyErrorStatus: null,
     expireOnSync: false,
   };
 
@@ -87,8 +91,28 @@ async function mockApi(page: Page): Promise<MockState> {
         provider: "yandex_email",
         status: "NOT_CONFIGURED",
         last_sync_at: null,
-        detail: "Yandex Mail configured; first sync has not completed.",
+        detail: "Yandex Mail credentials saved; IMAP verification has not completed.",
         data_origin: "LIVE",
+        credentials_configured: true,
+      };
+      return json(route, 200, { integration: state.yandex });
+    }
+    if (path === "/api/v1/integrations/yandex/verify" && method === "POST") {
+      state.verifyCalls += 1;
+      if (state.verifyErrorStatus === 429) {
+        return json(route, 429, errorBody("rate_limit_exceeded", "Too many credential verification attempts."));
+      }
+      if (state.verifyErrorStatus === 502) {
+        return json(route, 502, errorBody("http_error", "Mailbox authentication failed."));
+      }
+      if (state.verifyErrorStatus === 503 || !state.yandex || state.password === null) {
+        return json(route, 503, errorBody("service_unavailable", "Mailbox verification failed."));
+      }
+      state.yandex = {
+        ...state.yandex,
+        status: "CONNECTED",
+        detail: "Yandex Mail credentials verified; no successful sync yet.",
+        credentials_configured: true,
       };
       return json(route, 200, { integration: state.yandex });
     }
@@ -152,6 +176,7 @@ async function mockApi(page: Page): Promise<MockState> {
           status: "NOT_CONFIGURED",
           last_sync_at: null,
           detail: "Yandex Mail access revoked; credentials deleted.",
+          credentials_configured: false,
         };
       }
       return json(route, 204);
@@ -204,6 +229,11 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
   expect(state.connectRequests[0].origin).toBe(new URL(page.url()).origin);
   expect(state.connectRequests[0].contentType).toContain("application/json");
   await expectNoSecretInBrowserStorage(page, APP_PASSWORD);
+
+  await page.getByRole("button", { name: "Проверить подключение" }).click();
+  await expect(page.getByText("Подключение к Яндекс Почте подтверждено без AI-анализа.")).toBeVisible();
+  expect(state.verifyCalls).toBe(1);
+  await expect(page.getByTestId("yandex-status")).toHaveText("Подключено");
 
   await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
   await expect(page.getByText("Синхронизация завершена")).toBeVisible();
@@ -264,5 +294,37 @@ test("expired session during sync returns to login", async ({ page }) => {
   state.expireOnSync = true;
   await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
   await expect(page.getByRole("heading", { name: "Вход в рабочее пространство" })).toBeVisible();
+  await expectNoSecretInBrowserStorage(page, APP_PASSWORD);
+});
+
+
+test("verification rate limit does not start sync or AI analysis", async ({ page }) => {
+  const state = await mockApi(page);
+  await page.goto("/integrations");
+  await connect(page, APP_PASSWORD);
+  state.verifyErrorStatus = 429;
+
+  await page.getByRole("button", { name: "Проверить подключение" }).click();
+
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Не удалось проверить подключение");
+  await expect(alert).toContainText("Слишком много запросов");
+  expect(state.verifyCalls).toBe(1);
+  expect(state.syncCalls).toBe(0);
+  expect(state.items).toHaveLength(0);
+});
+
+test("verification authentication failure keeps credentials unverified", async ({ page }) => {
+  const state = await mockApi(page);
+  await page.goto("/integrations");
+  await connect(page, APP_PASSWORD);
+  state.verifyErrorStatus = 502;
+
+  await page.getByRole("button", { name: "Проверить подключение" }).click();
+
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Яндекс отклонил вход по IMAP");
+  await expect(page.getByTestId("yandex-status")).toHaveText("Ожидает проверки");
+  expect(state.syncCalls).toBe(0);
   await expectNoSecretInBrowserStorage(page, APP_PASSWORD);
 });

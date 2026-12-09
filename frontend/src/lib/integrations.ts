@@ -21,12 +21,15 @@ const statusLabels: Record<IntegrationState, string> = {
 /**
  * Human label for an integration status.
  *
- * For Yandex Mail `NOT_CONFIGURED` is returned both right after connect (credentials saved,
- * IMAP login not yet verified) and after revoke. The API does not tell these apart, so the
- * label stays neutral instead of claiming a successful connection.
+ * Newer backends distinguish revoked and unverified states with credentials_configured.
+ * If the field is absent, the label keeps the legacy neutral fallback.
  */
-export function integrationStatusLabel(integration: Pick<IntegrationStatus, "provider" | "status">): string {
+export function integrationStatusLabel(
+  integration: Pick<IntegrationStatus, "provider" | "status" | "credentials_configured">,
+): string {
   if (integration.provider === YANDEX_PROVIDER && integration.status === "NOT_CONFIGURED") {
+    if (integration.credentials_configured === false) return "Не подключено";
+    if (integration.credentials_configured === true) return "Ожидает проверки";
     return "Не подтверждено";
   }
   return statusLabels[integration.status] ?? integration.status;
@@ -56,7 +59,7 @@ export function formatDateTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : dateTime.format(date);
 }
 
-export type IntegrationOperation = "load" | "connect" | "sync" | "revoke";
+export type IntegrationOperation = "load" | "connect" | "verify" | "sync" | "revoke";
 
 export interface FieldError {
   field: "email" | "password" | "folder" | "other";
@@ -75,6 +78,7 @@ export interface OperationErrorView {
 const operationTitles: Record<IntegrationOperation, string> = {
   load: "Не удалось загрузить интеграции",
   connect: "Не удалось подключить Яндекс Почту",
+  verify: "Не удалось проверить подключение",
   sync: "Синхронизация не выполнена",
   revoke: "Не удалось отключить Яндекс Почту",
 };
@@ -85,6 +89,8 @@ const serviceUnavailableMessages: Record<string, string> = {
     "AI-анализ на сервере выключен, поэтому письма не обработаны. Обратитесь к администратору.",
   "Mailbox synchronization failed.":
     "Не удалось синхронизировать ящик: интеграция не подключена или была отключена, либо сервер IMAP недоступен. Подключите почту заново или повторите позже.",
+  "Mailbox verification failed.":
+    "Не удалось проверить ящик: интеграция не подключена или была отключена, либо сервер IMAP недоступен. Подключите почту заново или повторите позже.",
   "Analysis provider could not produce a validated result.":
     "AI-провайдер не вернул проверенный результат. Повторите синхронизацию позже.",
   "Analysis workflow requires PostgreSQL.":
@@ -128,7 +134,7 @@ function messageFor(operation: IntegrationOperation, error: ApiError): string {
         ? "Внутренняя ошибка сервера во время синхронизации. Повторите позже; если ошибка повторится, сообщите код запроса."
         : "Внутренняя ошибка сервера. Повторите позже.";
     case 502:
-      return operation === "sync"
+      return operation === "sync" || operation === "verify"
         ? "Яндекс отклонил вход по IMAP. Проверьте адрес и пароль приложения, затем подключите почту заново. Доступ по IMAP должен быть разрешен в настройках Яндекс Почты."
         : "Внешний сервис отклонил запрос.";
     case 503:

@@ -20,7 +20,7 @@ import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectFor
 import type { IntegrationStatus } from "../types";
 import { YANDEX_PROVIDER } from "../types";
 
-/** What this browser tab knows beyond the server status (the API cannot distinguish these for NOT_CONFIGURED). */
+/** Legacy fallback for responses without credentials_configured; server state takes precedence. */
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
 
 export function IntegrationsPage() {
@@ -33,6 +33,9 @@ export function IntegrationsPage() {
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<OperationErrorView | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<OperationErrorView | null>(null);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [dashboardNote, setDashboardNote] = useState<string | undefined>();
   const confirmRef = useRef<HTMLDivElement>(null);
 
@@ -76,6 +79,7 @@ export function IntegrationsPage() {
   const afterSync = useCallback(async () => {
     setKnowledge("verified");
     setDashboardNote(undefined);
+    setVerifyNotice(null);
     // Sync returns counters only: re-read integrations and the Dashboard digest.
     const [integrationsResult, digestResult] = await Promise.allSettled([api.integrations(), api.dashboard()]);
     if (integrationsResult.status === "fulfilled") setIntegrations(integrationsResult.value);
@@ -100,8 +104,37 @@ export function IntegrationsPage() {
     setFormOpen(false);
     setConfirmRevoke(false);
     setRevokeError(null);
+    setVerifyError(null);
+    setVerifyNotice(null);
     setDashboardNote(undefined);
     sync.reset();
+  }
+
+  async function verify() {
+    if (verifying) return;
+    setVerifying(true);
+    setVerifyError(null);
+    setVerifyNotice(null);
+    try {
+      const response = await api.verifyYandex();
+      const integration = response.integration;
+      setIntegrations((current) => [
+        ...(current ?? []).filter((item) => item.provider !== YANDEX_PROVIDER),
+        integration,
+      ].sort((a, b) => a.provider.localeCompare(b.provider)));
+      setKnowledge("verified");
+      setVerifyNotice("Подключение к Яндекс Почте подтверждено без AI-анализа.");
+      await reload();
+    } catch (reason) {
+      const view = describeOperationError("verify", reason);
+      if (view.sessionExpired) {
+        expireSession();
+        return;
+      }
+      setVerifyError(view);
+    } finally {
+      setVerifying(false);
+    }
   }
 
   async function revoke() {
@@ -114,6 +147,8 @@ export function IntegrationsPage() {
       setConfirmRevoke(false);
       setFormOpen(false);
       setDashboardNote(undefined);
+      setVerifyError(null);
+      setVerifyNotice(null);
       sync.reset();
       await reload();
     } catch (reason) {
@@ -143,15 +178,20 @@ export function IntegrationsPage() {
   const list = integrations ?? [];
   const yandex = findYandexIntegration(list);
   const others = list.filter((item) => item.provider !== YANDEX_PROVIDER);
-  const revoked = knowledge === "revoked";
-  const canOperate = yandex !== null && !revoked;
-  const busy = sync.running || revoking;
+  const hasCredentials = yandex !== null &&
+    (yandex.credentials_configured ?? knowledge !== "revoked");
+  const revoked = knowledge === "revoked" || (yandex?.credentials_configured === false);
+  const canOperate = hasCredentials && !revoked;
+  const busy = sync.running || revoking || verifying;
 
   let label = "Не подключено";
   let tone: ReturnType<typeof statusTone> = "neutral";
   if (yandex && revoked) {
     label = "Отключено";
-  } else if (yandex && knowledge === "connected" && yandex.status === "NOT_CONFIGURED") {
+  } else if (yandex && yandex.status === "NOT_CONFIGURED" && (
+    yandex.credentials_configured === true ||
+    (yandex.credentials_configured === undefined && knowledge === "connected")
+  )) {
     label = "Ожидает проверки";
     tone = "warning";
   } else if (yandex) {
@@ -204,20 +244,12 @@ export function IntegrationsPage() {
           </dl>
         ) : null}
 
-        {knowledge === "connected" ? (
+        {yandex && !revoked && hasCredentials && yandex.status === "NOT_CONFIGURED" ? (
           <div className="notice notice-warning" role="status">
             <strong>Учетные данные сохранены, вход еще не проверен</strong>
             <p>
-              Сервер хранит пароль приложения в зашифрованном виде, но подключение к почте проверяется только
-              при синхронизации. Запустите синхронизацию, чтобы убедиться, что адрес и пароль верны.
-            </p>
-          </div>
-        ) : null}
-        {yandex && knowledge === null && yandex.status === "NOT_CONFIGURED" ? (
-          <div className="notice notice-warning">
-            <p>
-              Подключение не подтверждено: пароль приложения проверяется только при синхронизации. Если
-              интеграция была отключена, подключите почту заново.
+              Сервер хранит пароль приложения в зашифрованном виде. Нажмите «Проверить подключение» —
+              проверка IMAP выполняется без чтения писем и AI-анализа.
             </p>
           </div>
         ) : null}
@@ -230,6 +262,9 @@ export function IntegrationsPage() {
 
         {canOperate ? (
           <div className="integration-actions">
+            <button className="button button-secondary" type="button" onClick={() => void verify()} disabled={busy}>
+              {verifying ? "Проверка…" : "Проверить подключение"}
+            </button>
             <button className="button button-primary" type="button" onClick={() => void sync.run()} disabled={busy}>
               {sync.running ? "Синхронизация…" : "Синхронизировать сейчас"}
             </button>
@@ -256,6 +291,8 @@ export function IntegrationsPage() {
           </div>
         ) : null}
 
+        {verifyError ? <OperationError error={verifyError} /> : null}
+        {verifyNotice ? <div className="notice notice-success" role="status">{verifyNotice}</div> : null}
         <SyncStatusMessage state={sync.state} dashboardNote={dashboardNote} />
         {sync.state.phase === "success" ? (
           <p className="small"><Link to="/">Перейти к приоритетам</Link></p>

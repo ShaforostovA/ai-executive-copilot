@@ -84,6 +84,9 @@ export const api = {
   integrations: () => request<IntegrationStatus[]>("/api/v1/integrations"),
   connectYandex: (payload: YandexConnectRequest) =>
     postJson<YandexConnectResponse>("/api/v1/integrations/yandex/connect", payload),
+  /** Verifies IMAP credentials without reading messages or invoking the AI provider. */
+  verifyYandex: () =>
+    request<YandexConnectResponse>("/api/v1/integrations/yandex/verify", { method: "POST" }),
   /** Runs one manual sync batch. The response has counters only; reload the Dashboard afterwards. */
   syncYandex: () =>
     request<YandexSyncResponse>("/api/v1/integrations/yandex/sync", { method: "POST" }),
