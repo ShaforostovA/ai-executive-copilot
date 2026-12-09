@@ -64,7 +64,7 @@
 
 Production auto sync остается выключенной до успешного live acceptance.
 
-## 6. Этап E — release candidate
+## 6. Этап E — release candidate (mock MVP candidate готов, live acceptance владельца ожидается)
 
 После merged mock vertical slice и scheduler:
 

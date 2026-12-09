@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@f17afd3e1ff0f990b7e82703b2efc0b988a5f691` плюс `feat/kimi/yandex-auto-sync`.
+База: `origin/main@b2a7358365f2b006e5fd5c8428081b4e0db26a1b` плюс `feat/kimi/mvp-candidate-handoff`.
 
 ## 1. Организация разработки
 
@@ -22,7 +22,8 @@ Claude Code временно не участвует. Его реализаци�
 - **!17 merged** — independent verification UI, merge `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001`.
 - **!18 merged** — Dashboard attention filters, merge `72a7139295bd78703bab527d508997ed56851aec`.
 - **!19 merged** — live acceptance protocol, merge `f17afd3e1ff0f990b7e82703b2efc0b988a5f691`.
-- **Текущая ветка** — `feat/kimi/yandex-auto-sync`: bounded automatic sync и scheduler status.
+- **!20 merged** — bounded automatic sync, merge `b2a7358365f2b006e5fd5c8428081b4e0db26a1b`.
+- **Текущая ветка** — `feat/kimi/mvp-candidate-handoff`: финальный протокол MVP candidate.
 
 Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
@@ -53,10 +54,11 @@ Claude Code временно не участвует. Его реализаци�
 
 Проверки: **61 backend unit + 27 PostgreSQL integration = 88**, **78 frontend unit**, **18 Playwright**, включая idempotency, backoff, bounded concurrency, два scheduler instances, cancellation и AI budget.
 
-Следующие этапы:
+Финальная проверка merged main завершена: **61 backend unit + 27 PostgreSQL integration = 88**, **78 frontend unit**, **18 Playwright**, Ruff/ESLint/TypeScript/compileall/pip check, оба Docker builds, dev/prod Compose и `npm audit 0`. Issues #1–#5 закрыты. GitHub mirror совпадает с main после !20.
 
-1. Полная финальная проверка merged main, GitHub mirror и live acceptance владельцем по runbook.
-2. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
+MVP candidate готов к live acceptance владельца. Следующие действия только владельца: technical accounts/secrets через защищенный env, выполнение `docs/LIVE_ACCEPTANCE_TESTING.md`, затем отдельное решение о release tag и offline deployment. Автоматическая sync production остается выключенной до live acceptance.
+
+После каждого следующего этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и полный merged suite.
 
 Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
 
