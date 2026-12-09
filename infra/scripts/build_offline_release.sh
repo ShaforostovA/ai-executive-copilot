@@ -112,7 +112,7 @@ forbidden = {".git", ".venv", "node_modules", "test-results", ".release-smoke", 
 with tarfile.open(archive, "r:gz") as release:
     for member in release.getmembers():
         path = Path(member.name)
-        if path.name.startswith(".env") or forbidden.intersection(path.parts):
+        if (path.name.startswith(".env") and path.name != ".env.example") or forbidden.intersection(path.parts):
             raise SystemExit(f"Forbidden release archive entry: {member.name}")
 loaded = json.loads(Path(manifest).read_text(encoding="utf-8"))
 assert loaded["commit"] == commit
