@@ -2,7 +2,7 @@
 
 Дата актуализации: 09.12.2026.
 
-База: `origin/main@f17afd3e1ff0f990b7e82703b2efc0b988a5f691` плюс `feat/kimi/yandex-auto-sync`.
+База: `origin/main@b2a7358365f2b006e5fd5c8428081b4e0db26a1b` плюс `feat/kimi/mvp-candidate-handoff`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!14.
 
@@ -12,11 +12,13 @@
 
 **Mock-tested ручной vertical slice собран:** login → Yandex connect → independent IMAP verify → sync → AI workflow → PostgreSQL → Dashboard → source/revoke. Надежность backend подтверждена PostgreSQL tests, UI — unit tests и Playwright route mocks, полный local mock-provider E2E — реальными FastAPI/PostgreSQL.
 
-**До полного MVP еще остается:** реальные GigaChat/Yandex acceptance, ссылка на исходное письмо и автоматическая синхронизация. Наличие ручного UI и mock-tested workflow не является подтверждением live-интеграций или появления новых писем без ручного запуска.
+**MVP candidate готов к реальным приемочным испытаниям:** login → connect → independent verify → sync → mock AI workflow → PostgreSQL → Dashboard → source → repeat без дублей → revoke воспроизводится локально. Automatic sync также покрыта mock tests и выключена по умолчанию.
+
+**До production release остается:** live acceptance владельца по `docs/LIVE_ACCEPTANCE_TESTING.md`, отдельное решение о deep link и production rollout. Mock providers не подтверждают реальные GigaChat/Yandex.
 
 ## 2. Git и Merge Requests
 
-MR !1–!19 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!20 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -30,6 +32,7 @@ MR !1–!19 объединены. Новый релиз/tag после `v0.1.0-r
 | !17 — independent verification UI | merged | `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001` | [#3173617447](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173617447) — success |
 | !18 — Dashboard attention filters | merged | `72a7139295bd78703bab527d508997ed56851aec` | [#3173704763](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173704763) — success |
 | !19 — live acceptance protocol | merged | `f17afd3e1ff0f990b7e82703b2efc0b988a5f691` | [#3173800142](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173800142) — success |
+| !20 — bounded automatic sync | merged | `b2a7358365f2b006e5fd5c8428081b4e0db26a1b` | [#3174548178](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174548178) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. VPS и реальные GigaChat/IMAP API не вызывались.
 
