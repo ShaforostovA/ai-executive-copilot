@@ -72,8 +72,8 @@ Production auto sync остается выключенной до успешно
 
 До решения о release candidate:
 
-- merge regression fixes и документации после self-review и зеленого CI;
-- GitHub mirror check;
+- MR !22 с regression fixes и документацией объединен: `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны;
+- GitHub mirror автоматически синхронизирован с `42565c1c67c56ebb1be84215bd94d634dcdaa433`;
 - отдельное решение владельца о новом controlled acceptance с новым лимитом либо принятии результата;
 - только после отдельного разрешения — release tag и offline VPS deployment;
 - production scheduler остается выключенным.
