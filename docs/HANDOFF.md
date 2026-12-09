@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@b2a7358365f2b006e5fd5c8428081b4e0db26a1b` плюс `feat/kimi/mvp-candidate-handoff`.
+База: `origin/main@a970aa0eb69a51582256cb36d5b73e0e039cbf40` плюс `fix/kimi/live-acceptance-regressions`.
 
 ## 1. Организация разработки
 
@@ -23,9 +23,10 @@ Claude Code временно не участвует. Его реализаци�
 - **!18 merged** — Dashboard attention filters, merge `72a7139295bd78703bab527d508997ed56851aec`.
 - **!19 merged** — live acceptance protocol, merge `f17afd3e1ff0f990b7e82703b2efc0b988a5f691`.
 - **!20 merged** — bounded automatic sync, merge `b2a7358365f2b006e5fd5c8428081b4e0db26a1b`.
-- **Текущая ветка** — `feat/kimi/mvp-candidate-handoff`: финальный протокол MVP candidate.
+- **!21 merged** — MVP candidate handoff, merge `a970aa0eb69a51582256cb36d5b73e0e039cbf40`.
+- **Текущая ветка** — `fix/kimi/live-acceptance-regressions`: результаты live acceptance, два regression fix и локальный live E2E без сохраненных secrets.
 
-Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
+Перечисленные pipelines !10–!21 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
 ## 3. Реализованный lifecycle !16
 
@@ -48,24 +49,62 @@ Claude Code временно не участвует. Его реализаци�
 - Concurrent sync не создает duplicate paid analysis; `pool_size=2`, cancellation и post-provider save failure покрыты tests.
 - `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 5. Automatic sync и следующие этапы
+## 5. Automatic sync
 
-После !17–!19 frontend verification, Dashboard filters и live protocol завершены. Scheduler реализован по `docs/architecture/YANDEX_AUTO_SYNC.md` и Issue #5: bounded asyncio в FastAPI lifespan без Redis/Celery, interval 300s, batch 50, max 2 concurrent, bounded retry/backoff, revoked skip, cancellation/restart safety. Общий per-owner advisory lock покрывает manual/auto и несколько backend instances. `GET /integrations/yandex/scheduler` и frontend показывают enabled/active/interval. Production Compose явно сохраняет auto sync disabled.
+Scheduler реализован по `docs/architecture/YANDEX_AUTO_SYNC.md` и Issue #5: bounded asyncio в FastAPI lifespan без Redis/Celery, interval 300s, batch 50, max 2 concurrent, bounded retry/backoff, revoked skip, cancellation/restart safety. Общий per-owner advisory lock покрывает manual/auto и несколько backend instances. `GET /integrations/yandex/scheduler` и frontend показывают enabled/active/interval. Production Compose явно сохраняет auto sync disabled.
 
-Проверки: **61 backend unit + 27 PostgreSQL integration = 88**, **78 frontend unit**, **18 Playwright**, включая idempotency, backoff, bounded concurrency, два scheduler instances, cancellation и AI budget.
+Automatic sync покрыта mock tests, но live/production не проверялась и должна оставаться выключенной.
 
-Финальная проверка merged main завершена: **61 backend unit + 27 PostgreSQL integration = 88**, **78 frontend unit**, **18 Playwright**, Ruff/ESLint/TypeScript/compileall/pip check, оба Docker builds, dev/prod Compose и `npm audit 0`. Issues #1–#5 закрыты. GitHub mirror совпадает с main после !20.
+## 6. Live acceptance 09.12.2026
 
-MVP candidate готов к live acceptance владельца. Следующие действия только владельца: technical accounts/secrets через защищенный env, выполнение `docs/LIVE_ACCEPTANCE_TESTING.md`, затем отдельное решение о release tag и offline deployment. Автоматическая sync production остается выключенной до live acceptance.
+Испытания выполнялись локально на базе `a970aa0eb69a51582256cb36d5b73e0e039cbf40` с отдельной PostgreSQL, technical user/mailbox и выключенным scheduler. Production VPS не изменялся.
 
-После каждого следующего этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и полный merged suite.
+### LIVE PASS
 
-Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
+- GigaChat OAuth, получение token, HTTPS/TLS и structured output: валидный Pydantic `AttentionItem`, priority/summary/reason/action. Certifi на Windows не доверял цепочке; использовались экспортированные публичные корневые CA Windows через `SSL_CERT_FILE`, validation не отключалась, bundle удален.
+- Read-only IMAP smoke и independent verify: `CONNECTED`, `credentials_configured=true`, перед sync `AIRequest=0`. Один transient `WinError 10060` при verify выявил wrapped exception defect; последующий verify успешен.
+- Два synthetic письма: 2 sources, 2 analyses, 2 AIRequest в финальном штатном сценарии; разные приоритеты, summary/actions, PostgreSQL, Dashboard, source, search и filters.
+- Повторная sync: нет новых sources/analyses/AIRequest и нет повторного completion.
+- Третье synthetic письмо при sync budget 2: штатный `429 Analysis request limit exceeded.`, дополнительный provider completion не выполнен; финально 3 sources, 2 analyses, 2 AIRequest.
+- Revoke: 204, `NOT_CONFIGURED`, `credentials_configured=false`, `integration_credentials=0`. Скан backend logs не нашел secrets.
 
-## 6. Как продолжить
+### Процессный FAIL
+
+Во время отладки были повторные sync-запуски и очистка записей `AIRequest`. Поэтому фактическое число реальных completions **больше трех, точное значение неизвестно**. Финальные DB counts описывают только последний штатный сценарий и не являются доказательством соблюдения общего лимита. Это нарушение нельзя скрывать за успешным budget test.
+
+Новые реальные completions запрещены. Повторный live run возможен только после отдельного разрешения владельца с новым лимитом; записи usage ledger не очищать.
+
+### Исправления и regression
+
+- `gigachat_smoke.py`: UTF-8 stdout для русского structured output; unit regression с Cyrillic summary/reason/action.
+- FastAPI/Starlette: single `BaseExceptionGroup` с `YandexIMAPError` преобразуется в безопасные 502/503 verify/sync вместо internal 500; unit regression для IMAP timeout.
+- `frontend/e2e/live-acceptance.spec.ts`: opt-in по локальному ignored `.env.live-acceptance`, без screenshots/traces; в обычном suite пропускается.
+- Публичные API shapes/endpoints не изменены; `docs/API_CONTRACT.md` уже описывает фактические ошибки.
+
+### MOCK PASS
+
+- **63 backend unit + 27 PostgreSQL integration = 90**.
+- **78 frontend unit**, **18 Playwright passed + 4 live skipped**.
+- Ruff, format, compileall, pip check, ESLint, TypeScript, production build, `npm audit 0`.
+- Backend/frontend Docker builds, migrations и dev/prod+VPS Compose validation.
+
+Полный desktop/mobile suite требует больше пяти login за минуту. На development-only mock-server для regression использован `COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS=100`; production default 5 сохранен.
+
+### NOT TESTED
+
+Production VPS/deployment, production scheduler, Yandex web deep link (`source_url=null`) и финальный CI текущей ветки до его запуска. Mock tests не заменяют эти проверки.
+
+## 7. Безопасное завершение и следующий шаг
+
+`.env.live-acceptance`, CA bundle, Playwright artifacts и одноразовая PostgreSQL удалены; backend/frontend остановлены. Реальные AI calls отключены, scheduler выключен. Владельцу остается отозвать test app password в Yandex ID.
+
+`v0.1.0-rc3` нельзя объявлять безусловно готовым: функциональные live-шаги пройдены, но процессный лимит нарушен. Следующий шаг агента — self-review, push текущей ветки, зеленый CI и разрешенный merge regression/documentation MR. Затем владелец принимает отдельное решение о повторном acceptance и release; release tag/deployment запрещены без нового разрешения.
+
+## 8. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.
 3. Продолжать существующий код Claude/Kimi без переписывания; создавать отдельные небольшие feature-ветки.
-4. Не выдавать mock-tested vertical slice за live MVP, не логировать credentials и не генерировать фиктивные ссылки.
-5. Merge только в пределах явного разрешения владельца, после self-review, отсутствия конфликтов и зеленого CI.
+4. Не выдавать mock-tested vertical slice за полностью пройденный live acceptance, не логировать credentials и не генерировать фиктивные ссылки.
+5. Не выполнять реальные GigaChat/IMAP calls до нового явного разрешения владельца.
+6. Merge только в пределах явного разрешения владельца, после self-review, отсутствия конфликтов и зеленого CI.

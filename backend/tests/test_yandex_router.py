@@ -215,3 +215,23 @@ def test_yandex_scheduler_status_reports_active_only_with_ai(
     assert response.status_code == 200
     assert response.json()["enabled"] is True
     assert response.json()["active"] is True
+
+
+def test_yandex_verify_unwraps_single_typed_error_group(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = ExceptionGroup(
+        "Synthetic middleware group",
+        [YandexIMAPError("Synthetic IMAP timeout")],
+    )
+    monkeypatch.setattr(
+        yandex,
+        "_service",
+        lambda request, session: FailingYandexService(error),
+    )
+
+    response = client.post("/api/v1/integrations/yandex/verify")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["message"] == "Mailbox verification failed."

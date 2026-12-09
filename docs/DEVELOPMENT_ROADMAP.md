@@ -64,15 +64,19 @@
 
 Production auto sync остается выключенной до успешного live acceptance.
 
-## 6. Этап E — release candidate (mock MVP candidate готов, live acceptance владельца ожидается)
+## 6. Этап E — release candidate (live functional PASS, процессный FAIL)
 
-После merged mock vertical slice и scheduler:
+09.12.2026 локально подтверждены GigaChat OAuth/TLS/structured output, real IMAP verify, два synthetic письма, PostgreSQL/Dashboard, repeat без дублей, budget 429 и revoke. Однако повторные sync при отладке и очистка `AIRequest` привели к фактическому превышению общего лимита трех completions; точное число неизвестно. Это отдельный процессный FAIL, а не успешный acceptance.
 
-- полный backend/frontend/Playwright/Docker/Compose/audit/CI suite;
-- актуальные CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP;
+Текущая regression/documentation ветка исправляет Unicode smoke output и wrapped IMAP error handling. Получены **90 backend + 78 frontend unit**, **18 Playwright passed + 4 live skipped**, Docker/Compose/audit PASS. Подробности и границы проверки — `docs/LIVE_ACCEPTANCE_TESTING.md`.
+
+До решения о release candidate:
+
+- merge regression fixes и документации после self-review и зеленого CI;
 - GitHub mirror check;
-- live acceptance владельцем по runbook;
-- только после отдельного разрешения — release tag и offline VPS deployment.
+- отдельное решение владельца о новом controlled acceptance с новым лимитом либо принятии результата;
+- только после отдельного разрешения — release tag и offline VPS deployment;
+- production scheduler остается выключенным.
 
 ## 7. После Yandex MVP
 
