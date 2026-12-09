@@ -232,6 +232,8 @@ async def test_repository_enforces_owner_and_tenant_isolation(
     digest_a2 = await repository.get_current_digest(organization_a.id, owner_a2.id)
     digest_b = await repository.get_current_digest(organization_b.id, owner_b.id)
     assert [item.source_id for item in digest_a1.attention_items] == [sources[0].source_id]
+    assert digest_a1.attention_items[0].source_type == "synthetic"
+    assert digest_a1.attention_items[0].source_title == "Synthetic a1-event"
     assert [item.source_id for item in digest_a2.attention_items] == [sources[1].source_id]
     assert [item.source_id for item in digest_b.attention_items] == [sources[2].source_id]
     assert (

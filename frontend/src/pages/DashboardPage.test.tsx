@@ -30,6 +30,8 @@ const digest: Digest = {
     tenant_id: "tenant-1",
     owner_id: "owner-1",
     source_id: "source-1",
+    source_type: "yandex_email",
+    source_title: "Synthetic source title",
     score: 82,
     summary: "Synthetic dashboard item",
     importance_reason: "Synthetic reason",
@@ -112,5 +114,55 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("Synthetic dashboard item")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Синхронизировать" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Управлять интеграциями" })).toHaveAttribute("href", "/integrations");
+  });
+});
+
+
+describe("DashboardPage attention filters", () => {
+  const richDigest: Digest = {
+    ...digest,
+    attention_items: [
+      digest.attention_items[0],
+      {
+        ...digest.attention_items[0],
+        item_id: "item-2",
+        source_id: "source-2",
+        source_type: "calendar",
+        source_title: "Weekly planning",
+        score: 50,
+        summary: "Prepare the planning session",
+        data_origin: "LIVE",
+      },
+    ],
+  };
+
+  it("groups events and searches by source title", async () => {
+    const user = userEvent.setup();
+    dashboardMock.mockResolvedValue(richDigest);
+    renderDashboard();
+
+    expect(await screen.findByRole("heading", { name: "Высокий · 1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Средний · 1" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Поиск по событиям"), "Weekly");
+
+    expect(screen.getByText("Weekly planning")).toBeInTheDocument();
+    expect(screen.queryByText("Synthetic source title")).not.toBeInTheDocument();
+    expect(screen.getByText("Показано 1 из 2")).toBeInTheDocument();
+  });
+
+  it("filters by source and priority and resets empty results", async () => {
+    const user = userEvent.setup();
+    dashboardMock.mockResolvedValue(richDigest);
+    renderDashboard();
+
+    await user.selectOptions(await screen.findByLabelText("Источник"), "calendar");
+    expect(screen.getByText("Weekly planning")).toBeInTheDocument();
+    expect(screen.queryByText("Synthetic source title")).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Приоритет"), "critical");
+    expect(await screen.findByText("Нет событий по выбранным фильтрам")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Сбросить фильтры" })[0]);
+    expect(await screen.findByText("Synthetic source title")).toBeInTheDocument();
+    expect(screen.getByText("Weekly planning")).toBeInTheDocument();
   });
 });

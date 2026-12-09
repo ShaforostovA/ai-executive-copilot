@@ -147,6 +147,8 @@ async function mockApi(page: Page): Promise<MockState> {
         tenant_id: principal.organization_id,
         owner_id: principal.user_id,
         source_id: sourceId,
+        source_type: "yandex_email",
+        source_title: `Synthetic invoice approval ${index}`,
         score: 88,
         summary: `Synthetic invoice approval ${index}`,
         importance_reason: "Synthetic deadline today",
@@ -327,4 +329,30 @@ test("verification authentication failure keeps credentials unverified", async (
   await expect(page.getByTestId("yandex-status")).toHaveText("Ожидает проверки");
   expect(state.syncCalls).toBe(0);
   await expectNoSecretInBrowserStorage(page, APP_PASSWORD);
+});
+
+
+test("dashboard groups, searches and filters attention items", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/integrations");
+  await connect(page, APP_PASSWORD);
+  await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+  await expect(page.getByText("Синхронизация завершена")).toBeVisible();
+  await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
+  await expect(page.getByText("Синхронизация завершена")).toBeVisible();
+
+  await page.getByRole("link", { name: "Перейти к приоритетам" }).click();
+  await expect(page.getByRole("heading", { name: "Критический · 2" })).toBeVisible();
+  await page.getByLabel("Поиск по событиям").fill("approval 2");
+  await expect(page.getByRole("heading", { name: "Synthetic invoice approval 2" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Synthetic invoice approval 1" })).not.toBeVisible();
+  await expect(page.getByText("Показано 1 из 2")).toBeVisible();
+
+  await page.getByLabel("Поиск по событиям").clear();
+  await page.getByLabel("Приоритет").selectOption("low");
+  await expect(page.getByText("Нет событий по выбранным фильтрам")).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить фильтры" }).first().click();
+  await expect(page.getByRole("heading", { name: "Synthetic invoice approval 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Synthetic invoice approval 2" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });

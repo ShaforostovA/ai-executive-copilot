@@ -57,6 +57,20 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 .card-meta, .card-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .score { color: #b54708; font-size: 1.75rem; font-weight: 800; }
 .score small { font-size: .8rem; font-weight: 600; }
+.card-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; }
+.priority-badge { display: inline-flex; border-radius: 999px; padding: .3rem .55rem; font-size: .7rem; font-weight: 800; }
+.priority-critical { color: #b42318; background: #fee4e2; }
+.priority-high { color: #93370d; background: #fef0c7; }
+.priority-medium { color: #175cd3; background: #e0f2fe; }
+.priority-low { color: #527064; background: #edf3ef; }
+.source-type { margin-bottom: .35rem; color: #527064; font-size: .75rem; font-weight: 800; text-transform: uppercase; }
+.source-title { margin-bottom: .65rem; color: #40584d; font-size: .92rem; overflow-wrap: anywhere; }
+.priority-group { display: grid; gap: .75rem; margin-bottom: 1rem; }
+.priority-group > h2 { margin: 0; }
+.attention-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; align-items: end; margin-bottom: 1rem; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; }
+.attention-filters label { display: grid; gap: .3rem; color: #40584d; font-size: .82rem; font-weight: 700; }
+.attention-filters input, .attention-filters select { width: 100%; min-height: 2.75rem; border: 1px solid #afc1b7; border-radius: 9px; padding: .55rem .65rem; background: #fff; }
+.attention-filters input:focus-visible, .attention-filters select:focus-visible { outline: 3px solid #e9b949; outline-offset: 2px; }
 .action-item { display: grid; gap: .3rem; margin: 1rem 0; padding: .9rem; border-left: 4px solid #2d7a5d; border-radius: 6px; background: #edf7f1; }
 .action-item span { color: #527064; font-size: .75rem; text-transform: uppercase; }
 .card-footer { align-items: flex-end; font-size: .8rem; }

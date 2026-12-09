@@ -19,6 +19,8 @@ export interface AttentionItem {
   tenant_id: string;
   owner_id: string;
   source_id: string;
+  source_type?: string;
+  source_title?: string;
   score: number;
   summary: string;
   importance_reason: string;
