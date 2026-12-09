@@ -9,6 +9,8 @@ from copilot_api.infrastructure.gigachat import GigaChatError, GigaChatProvider
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import SourceDetail
 
+sys.stdout.reconfigure(encoding="utf-8")
+
 
 async def run_smoke(confirm_live: bool) -> None:
     if not confirm_live:

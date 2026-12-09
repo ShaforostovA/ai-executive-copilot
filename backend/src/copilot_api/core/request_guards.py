@@ -8,6 +8,9 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
+from copilot_api.core.errors import yandex_imap_exception_handler
+from copilot_api.infrastructure.yandex_imap import YandexIMAPError
+
 _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -36,7 +39,15 @@ class OriginCSRFMiddleware(BaseHTTPMiddleware):
                     },
                     headers={"X-Request-ID": request_id},
                 )
-        return await call_next(request)
+        try:
+            return await call_next(request)
+        except BaseExceptionGroup as error:
+            if len(error.exceptions) == 1:
+                inner = error.exceptions[0]
+                if isinstance(inner, YandexIMAPError):
+                    return await yandex_imap_exception_handler(request, inner)
+                raise inner
+            raise
 
 
 class SlidingWindowRateLimiter:

@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from copilot_api.core.middleware import REQUEST_ID_HEADER
+from copilot_api.infrastructure.yandex_imap import YandexIMAPAuthenticationError, YandexIMAPError
 from copilot_api.schemas.errors import ErrorBody, ErrorResponse, ValidationIssue
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,25 @@ async def validation_exception_handler(
     )
 
 
+async def yandex_imap_exception_handler(request: Request, exc: YandexIMAPError) -> JSONResponse:
+    status_code = 502 if isinstance(exc, YandexIMAPAuthenticationError) else 503
+    message = (
+        "Mailbox authentication failed."
+        if status_code == 502
+        else (
+            "Mailbox verification failed."
+            if request.url.path.endswith("/verify")
+            else "Mailbox synchronization failed."
+        )
+    )
+    return _error_response(
+        request,
+        status_code,
+        _STATUS_CODES.get(status_code, "http_error"),
+        message,
+    )
+
+
 async def internal_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = request.state.request_id
     logger.error(
@@ -96,5 +116,6 @@ async def internal_exception_handler(request: Request, exc: Exception) -> JSONRe
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(YandexIMAPError, yandex_imap_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, internal_exception_handler)

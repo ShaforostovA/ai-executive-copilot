@@ -1,8 +1,63 @@
 # Live Acceptance Testing — GigaChat и Yandex Mail
 
-Статус: **подготовлено, но не выполнялось**. Реальные API, платные запросы и VPS changes в рамках разработки не производились.
+Статус: **функциональные live-шаги выполнены локально 09.12.2026; процессный лимит completions нарушен**. Production VPS не изменялся. Новые реальные запросы запрещены без отдельного разрешения владельца.
 
-Документ предназначен владельцу проекта для отдельного controlled acceptance на staging. Не запускать шаги без явного разрешения на каждое из следующих действий: один standalone GigaChat completion, до двух completions при Yandex sync и read-only доступ к technical mailbox.
+Документ содержит фактический результат и исходный controlled acceptance protocol. Не запускать повторные шаги без нового явного разрешения на GigaChat completions и read-only доступ к technical mailbox.
+
+## 0. Фактический результат 09.12.2026
+
+Протестированная база: `a970aa0eb69a51582256cb36d5b73e0e039cbf40` плюс последующие regression fixes из `fix/kimi/live-acceptance-regressions`. Использовались изолированная локальная PostgreSQL, отдельный technical user/mailbox, только synthetic письма и выключенный scheduler.
+
+### LIVE PASS
+
+| Проверка | Фактический результат |
+|---|---|
+| GigaChat OAuth/TLS | PASS: access token получен по HTTPS. На Windows certifi не доверял цепочке; использованы экспортированные публичные корневые CA Windows через `SSL_CERT_FILE`. Certificate/hostname validation не отключались, CA bundle удален |
+| Structured output | PASS: synthetic completion вернул валидный Pydantic `AttentionItem` с priority, summary, importance reason и suggested action. Русский вывод первоначально вызвал `UnicodeEncodeError` после получения результата; исправлен UTF-8 stdout |
+| Read-only IMAP | PASS: `Read-only IMAP smoke passed`, `UIDVALIDITY=1796819613`, `message_count=1`; содержимое и credentials в протокол не выводились |
+| Independent verify | PASS после одного transient `WinError 10060`: `CONNECTED`, `credentials_configured=true`; перед sync `AIRequest=0`. Verification не читает письма и не вызывает GigaChat |
+| Два synthetic письма | PASS: 2 sources, 2 analyses, 2 AIRequest в штатном сценарии; получены structured results с разными приоритетами |
+| PostgreSQL/Dashboard | PASS: результаты сохранены и отображены; summary, suggested actions, source detail, search, source/importance filters и `last_sync_at` проверены |
+| Повторная sync | PASS: нет дубликатов, новых AIRequest или повторного completion; cursor сохраняется |
+| AI budget на третьем письме | PASS для штатного механизма: `429 Analysis request limit exceeded.` до provider; финально 3 sources, 2 analyses, 2 AIRequest, третий analysis отсутствует |
+| Revoke/cleanup | PASS: 204, `NOT_CONFIGURED`, `credentials_configured=false`, `integration_credentials=0`; secrets в проверенных backend logs не найдены |
+
+### MOCK PASS
+
+- **63 backend unit + 27 PostgreSQL integration = 90 passed**.
+- **78 frontend unit passed**; **18 Playwright passed, 4 live skipped** без локального credentials file.
+- Ruff, format, compileall, pip check, ESLint, TypeScript, production build и `npm audit 0` — PASS.
+- Backend/frontend Docker builds, migrations, dev и production+VPS Compose validation — PASS.
+
+### FAIL — нарушен общий лимит реальных completions
+
+Во время отладки выполнялись повторные sync-запуски, а записи `AIRequest` очищались. Поэтому фактическое число реальных GigaChat completions **больше разрешенных трех; точное число восстановить невозможно**. Успешный штатный budget test на третьем новом письме не отменяет это нарушение. Финальные DB counts нельзя использовать как доказательство общего числа запросов.
+
+Это процессный FAIL acceptance. Не повторять real calls для уточнения числа. Любой новый controlled run требует отдельного разрешения и нового лимита; baseline/usage ledger сохранять, повторные completions вслепую запрещены.
+
+### NOT TESTED
+
+- Production VPS, production deployment и production scheduler.
+- Автоматическая sync с реальными providers.
+- Корректная внешняя Yandex web deep link: documented mapping не найден, `source_url=null`, фиктивная ссылка не создавалась.
+- GitLab CI итоговой regression ветки на момент редактирования.
+
+### Найденные дефекты и исправления
+
+1. `backend/scripts/gigachat_smoke.py` теперь использует UTF-8 stdout; Cyrillic regression test добавлен в `backend/tests/test_gigachat_smoke.py`.
+2. Single `BaseExceptionGroup` с `YandexIMAPError` теперь получает безопасные 502/503 verify/sync вместо internal 500; handler не раскрывает credentials. Regression test добавлен в `backend/tests/test_yandex_router.py`.
+3. Добавлен opt-in `frontend/e2e/live-acceptance.spec.ts`: локальный ignored `.env.live-acceptance`, screenshots/traces off, mobile skip для ограничения запросов. Обычный mock suite его пропускает.
+4. Первый объединенный desktop/mobile mock прогон получил ожидаемый login 429 на шестом входе. Для development-only mock-server задан test-only `COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS=100`; production default 5 не изменен.
+
+Публичные endpoints, request/response shapes и документированные HTTP semantics не изменены.
+
+### Безопасное завершение и решение о rc3
+
+Локальные `.env.live-acceptance`, CA bundle и Playwright artifacts удалены; test integration revoked, одноразовая PostgreSQL остановлена и удалена, backend/frontend остановлены. Реальные AI calls отключены, automatic sync выключена. **Владельцу необходимо отозвать test app password в Yandex ID.**
+
+`v0.1.0-rc3` не объявляется безусловно готовым: технические live-шаги пройдены, но общий лимит нарушен. Владелец должен принять отдельное решение о допустимости повторного controlled acceptance и последующего release. Release tag и deployment не выполняются.
+
+---
 
 ## 1. Жесткие ограничения
 
