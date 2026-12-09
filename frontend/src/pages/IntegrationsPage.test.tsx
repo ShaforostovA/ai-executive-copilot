@@ -14,6 +14,7 @@ vi.mock("../lib/api", async (importOriginal) => {
       ...actual.api,
       integrations: vi.fn(),
       connectYandex: vi.fn(),
+      verifyYandex: vi.fn(),
       syncYandex: vi.fn(),
       revokeYandex: vi.fn(),
       dashboard: vi.fn(),
@@ -208,5 +209,69 @@ describe("IntegrationsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось загрузить интеграции");
     await user.click(screen.getByRole("button", { name: "Повторить" }));
     expect(await screen.findByRole("button", { name: "Синхронизировать сейчас" })).toBeInTheDocument();
+  });
+});
+
+
+describe("IntegrationsPage lifecycle verification", () => {
+  it("verifies IMAP independently of sync and shows the connected server state", async () => {
+    const user = userEvent.setup();
+    mocked.integrations
+      .mockResolvedValueOnce([{ ...unverified, credentials_configured: true }])
+      .mockResolvedValue([{ ...connected, credentials_configured: true }]);
+    mocked.verifyYandex.mockResolvedValue({
+      integration: { ...connected, credentials_configured: true },
+    });
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+
+    expect(await screen.findByText("Подключение к Яндекс Почте подтверждено без AI-анализа."))
+      .toBeInTheDocument();
+    expect(mocked.verifyYandex).toHaveBeenCalledTimes(1);
+    expect(mocked.syncYandex).not.toHaveBeenCalled();
+    expect(mocked.dashboard).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("yandex-status")).toHaveTextContent("Подключено"));
+  });
+
+  it("uses credentials_configured=false to show revoked state without local knowledge", async () => {
+    mocked.integrations.mockResolvedValue([{ ...revoked, credentials_configured: false }]);
+    renderPage();
+
+    expect(await screen.findByText("Яндекс Почта отключена")).toBeInTheDocument();
+    expect(screen.getByTestId("yandex-status")).toHaveTextContent("Отключено");
+    expect(screen.queryByRole("button", { name: "Синхронизировать сейчас" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Проверить подключение" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Подключить" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [429, "Too many credential verification attempts.", "Слишком много запросов"],
+    [502, "Mailbox authentication failed.", "Яндекс отклонил вход по IMAP"],
+    [503, "Mailbox verification failed.", "Не удалось проверить ящик"],
+  ])("shows verification error %s", async (status, message, expected) => {
+    const user = userEvent.setup();
+    mocked.integrations.mockResolvedValue([{ ...unverified, credentials_configured: true }]);
+    mocked.verifyYandex.mockRejectedValue(new ApiError(message, status, "x", "req-verify"));
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Не удалось проверить подключение");
+    expect(alert).toHaveTextContent(expected);
+    expect(alert).toHaveTextContent("req-verify");
+    expect(mocked.syncYandex).not.toHaveBeenCalled();
+  });
+
+  it("expires the session when verification returns 401", async () => {
+    const user = userEvent.setup();
+    mocked.integrations.mockResolvedValue([{ ...unverified, credentials_configured: true }]);
+    mocked.verifyYandex.mockRejectedValue(new ApiError("Authentication required.", 401, "unauthorized"));
+    const auth = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+
+    await waitFor(() => expect(auth.expireSession).toHaveBeenCalled());
   });
 });

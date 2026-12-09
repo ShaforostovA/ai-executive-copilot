@@ -107,6 +107,7 @@ frontend:e2e:
     COPILOT_USE_DEMO_REPOSITORY: "false"
     COPILOT_SESSION_COOKIE_SECURE: "false"
     COPILOT_DEMO_SEED_PASSWORD: ci_frontend_only
+    COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS: 100
     COPILOT_ALLOWED_ORIGINS: http://127.0.0.1:5173
     COPILOT_GIGACHAT_ENABLED: "false"
   before_script:
@@ -134,7 +135,7 @@ frontend:e2e:
   script:
     - cd backend && alembic upgrade head && cd ..
     - python backend/scripts/seed_demo_data.py
-    - uvicorn copilot_api.main:app --host 127.0.0.1 --port 8000 &
+    - python backend/scripts/mock_vertical_slice_server.py &
     - sleep 3
     - E2E_DEMO_PASSWORD=ci_frontend_only npm run test:e2e --prefix frontend
   artifacts:

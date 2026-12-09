@@ -34,6 +34,8 @@ export interface IntegrationStatus {
   last_sync_at: string | null;
   detail: string;
   data_origin: DataOrigin;
+  /** Optional for compatibility with pre-lifecycle backends and route-mocked fixtures. */
+  credentials_configured?: boolean;
 }
 
 export interface SourceDetail {

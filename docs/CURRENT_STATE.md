@@ -1,8 +1,8 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 08.12.2026.
+Дата актуализации: 09.12.2026.
 
-База: `origin/main@a1e70f6f124861bd70919e1145729d361f32953e`. Эта документационная ветка — `feat/kimi/yandex-reliability-handoff`.
+База: `origin/main@72504b3c373f401e821a066a2f65bd9fb6453fdc` плюс `feat/kimi/yandex-verify-ui`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!14.
 
@@ -10,13 +10,13 @@
 
 В `main` объединены offline deployment, командная документация, надежная ручная Yandex sync, frontend подключения интеграций и исправление frontend dependencies.
 
-**Mock-tested ручной vertical slice собран:** login → Yandex connect → sync → AI workflow → Dashboard → source/revoke. Надежность backend подтверждена PostgreSQL tests, UI — unit tests и Playwright route mocks.
+**Mock-tested ручной vertical slice собран:** login → Yandex connect → independent IMAP verify → sync → AI workflow → PostgreSQL → Dashboard → source/revoke. Надежность backend подтверждена PostgreSQL tests, UI — unit tests и Playwright route mocks, полный local mock-provider E2E — реальными FastAPI/PostgreSQL.
 
 **До полного MVP еще остается:** реальные GigaChat/Yandex acceptance, ссылка на исходное письмо и автоматическая синхронизация. Наличие ручного UI и mock-tested workflow не является подтверждением live-интеграций или появления новых писем без ручного запуска.
 
 ## 2. Git и Merge Requests
 
-MR !1–!14 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!16 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -25,6 +25,8 @@ MR !1–!14 объединены. Новый релиз/tag после `v0.1.0-r
 | !12 — Yandex sync reliability | merged после дополнительного review | `9a949d2cd6d9cdc0f493647e4b9866a011238a40` | [#3164483133](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164483133) — success |
 | !13 — Yandex integration UI | merged параллельным frontend-разработчиком | `4e17efbde0a5f027d848a4e12e32928c520d9858` | [#3164469339](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164469339) — success |
 | !14 — frontend audit dependencies | merged | `a1e70f6f124861bd70919e1145729d361f32953e` | [#3164467757](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3164467757) — success |
+| !15 — vertical slice handoff | merged | `67bfb336afa529207c0abbc4b477c67dbc44f580` | [#3167920739](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3167920739) — success |
+| !16 — integration lifecycle | merged после разрешения HANDOFF conflict и review | `72504b3c373f401e821a066a2f65bd9fb6453fdc` | [#3173222581](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173222581) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. VPS и реальные GigaChat/IMAP API не вызывались.
 
@@ -33,10 +35,10 @@ Force push и прямой push в `main`/GitHub не использовалис
 | Функция | Фактическое состояние | Доказательство / ограничение |
 |---|---|---|
 | FastAPI / security / typed errors | Реализовано | Request IDs, CORS/CSRF, rate limits, `/healthz`, `/readyz` |
-| PostgreSQL 17 / SQLAlchemy / Alembic | Реализовано | 17 integration tests; downgrade base + upgrade head |
+| PostgreSQL 17 / SQLAlchemy / Alembic | Реализовано | 22 integration tests; downgrade base + upgrade head |
 | Server auth и tenant/owner isolation | Реализовано | Integration + browser tests; server session hash и owner filters |
-| React / TypeScript / Vite / PWA | Реализовано | 63 unit tests, production build, responsive UI |
-| Yandex integration UI | Реализовано и mock-tested | Connect/update password/sync/revoke, counters, Dashboard refresh, error states |
+| React / TypeScript / Vite / PWA | Реализовано | 70 unit tests, production build, responsive UI |
+| Yandex integration UI | Реализовано и mock-tested | Connect/verify/update password/sync/revoke, `credentials_configured`, lifecycle/error states, Dashboard refresh |
 | Ручная Yandex sync API | Реализовано и укреплено | Per-message cursor, retry, concurrency lock, typed GigaChat/IMAP errors |
 | GigaChat OAuth/provider | Mock-tested, live не подтвержден | Structured output, token lifecycle, budget; реальных вызовов не было |
 | Yandex IMAP adapter | Mock-tested, live не подтвержден | TLS/read-only/UID cursor; реальный mailbox не вызывался |
@@ -63,13 +65,13 @@ Force push и прямой push в `main`/GitHub не использовалис
 
 | Проверка | Результат |
 |---|---|
-| Backend compileall, Ruff check/format, `pip check` | PASS; 63 файла formatted |
-| Backend unit | **49 passed** |
-| PostgreSQL 17 integration | **17 passed** |
-| **Backend всего** | **66 passed** |
+| Backend compileall, Ruff check/format, `pip check` | PASS; 65 файлов formatted |
+| Backend unit | **57 passed** |
+| PostgreSQL 17 integration | **22 passed** |
+| **Backend всего** | **79 passed** |
 | Frontend ESLint / TypeScript | PASS |
-| Frontend Vitest | **63 passed** в 9 files |
-| Playwright desktop/mobile | **10 passed**: 4 против реального FastAPI/PostgreSQL + 6 Yandex route-mock scenarios |
+| Frontend Vitest | **70 passed** в 9 files |
+| Playwright desktop/mobile | **16 passed**: 4 real-backend auth + 10 Yandex route-mock + 2 полных local mock-provider vertical slice |
 | Vite/PWA production build | PASS, 6 precache entries |
 | Backend и frontend Docker builds | PASS |
 | `npm audit` | **0 vulnerabilities** |
@@ -85,9 +87,7 @@ Read-only проверка 07.12.2026 подтвердила React login, `/heal
 
 ## 7. Оставшиеся задачи и блокеры
 
-- GitLab #1: повторный Yandex connect оставляет устаревшие `detail`/`last_sync_at`.
-- GitLab #2: различимость состояния подключения и фиксация sync errors в статусе.
-- GitLab #3: проверка mailbox credentials без включенного LIVE AI.
+- GitLab #1–#3: закрыты реализацией !16 и frontend verification из текущей ветки.
 - GitLab #4: API proposal для типа/заголовка источника без N+1; это отдельное согласование контракта, не реализованное изменение.
 - Документированного mapping IMAP UID → Yandex web message ID не найдено; `source_url` остается `null`, фиктивные ссылки запрещены.
 - Scheduler/automatic sync не начинать как часть !12; нужен отдельный design/MR с overlap, retry, restart и VPS resource checks.

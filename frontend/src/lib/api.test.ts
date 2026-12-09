@@ -79,6 +79,14 @@ describe("API client", () => {
     });
   });
 
+  it("verifies IMAP credentials with an empty POST", async () => {
+    const fetchMock = stubFetch(jsonResponse({ integration }));
+    await expect(api.verifyYandex()).resolves.toEqual({ integration });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/integrations/yandex/verify");
+    expect(lastInit(fetchMock).method).toBe("POST");
+    expect(lastInit(fetchMock).body).toBeUndefined();
+  });
+
   it("starts sync with an empty POST and returns counters", async () => {
     const result: YandexSyncResponse = {
       connection_id: "connection-1",

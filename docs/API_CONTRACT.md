@@ -371,9 +371,9 @@ Body отсутствует. 204; идемпотентно удаляет cipher
 
 ## 10. Текущее покрытие frontend
 
-После MR !13 typed client реализует auth/dashboard/source, `integrations`, Yandex `connect`, `sync` и `revoke`. Он игнорирует additive `credentials_configured` и продолжает работать.
+Typed client реализует auth/dashboard/source, `integrations`, Yandex `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`.
 
-`POST /verify` добавлен после !13; отдельная frontend-кнопка может быть реализована следующим MR по этому контракту. `/analysis/run` остается backend-only synthetic workflow.
+`POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 
 ## 11. Порядок изменения контракта
 
