@@ -40,7 +40,9 @@
 - Production VPS, production deployment и production scheduler.
 - Автоматическая sync с реальными providers.
 - Корректная внешняя Yandex web deep link: documented mapping не найден, `source_url=null`, фиктивная ссылка не создавалась.
-- GitLab CI итоговой regression ветки на момент редактирования.
+- Production secrets и production data не запрашивались и не проверялись.
+
+Итоговый MR !22 объединен в `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны. GitHub mirror автоматически синхронизирован с этим SHA.
 
 ### Найденные дефекты и исправления
 

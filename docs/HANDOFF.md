@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@a970aa0eb69a51582256cb36d5b73e0e039cbf40` плюс `fix/kimi/live-acceptance-regressions`.
+Функциональная база: `origin/main@42565c1c67c56ebb1be84215bd94d634dcdaa433` (MR !22).
 
 ## 1. Организация разработки
 
@@ -24,9 +24,9 @@ Claude Code временно не участвует. Его реализаци�
 - **!19 merged** — live acceptance protocol, merge `f17afd3e1ff0f990b7e82703b2efc0b988a5f691`.
 - **!20 merged** — bounded automatic sync, merge `b2a7358365f2b006e5fd5c8428081b4e0db26a1b`.
 - **!21 merged** — MVP candidate handoff, merge `a970aa0eb69a51582256cb36d5b73e0e039cbf40`.
-- **Текущая ветка** — `fix/kimi/live-acceptance-regressions`: результаты live acceptance, два regression fix и локальный live E2E без сохраненных secrets.
+- **!22 merged** — live acceptance regressions и фактический отчет, merge `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны, GitHub mirror синхронизирован.
 
-Перечисленные pipelines !10–!21 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
+Перечисленные pipelines !10–!22 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
 ## 3. Реализованный lifecycle !16
 
@@ -92,13 +92,13 @@ Automatic sync покрыта mock tests, но live/production не провер
 
 ### NOT TESTED
 
-Production VPS/deployment, production scheduler, Yandex web deep link (`source_url=null`) и финальный CI текущей ветки до его запуска. Mock tests не заменяют эти проверки.
+Production VPS/deployment, production scheduler и Yandex web deep link (`source_url=null`). Mock tests не заменяют эти проверки. Итоговые MR !22 pipeline `3175214219` и main pipeline `3175233921` успешны; GitHub mirror автоматически синхронизирован с `42565c1c67c56ebb1be84215bd94d634dcdaa433`.
 
 ## 7. Безопасное завершение и следующий шаг
 
 `.env.live-acceptance`, CA bundle, Playwright artifacts и одноразовая PostgreSQL удалены; backend/frontend остановлены. Реальные AI calls отключены, scheduler выключен. Владельцу остается отозвать test app password в Yandex ID.
 
-`v0.1.0-rc3` нельзя объявлять безусловно готовым: функциональные live-шаги пройдены, но процессный лимит нарушен. Следующий шаг агента — self-review, push текущей ветки, зеленый CI и разрешенный merge regression/documentation MR. Затем владелец принимает отдельное решение о повторном acceptance и release; release tag/deployment запрещены без нового разрешения.
+`v0.1.0-rc3` нельзя объявлять безусловно готовым: функциональные live-шаги пройдены, но процессный лимит нарушен. MR !22 объединен после self-review и зеленого CI, main и GitHub mirror обновлены. Владелец принимает отдельное решение о повторном acceptance и release; release tag/deployment запрещены без нового разрешения.
 
 ## 8. Как продолжить
 

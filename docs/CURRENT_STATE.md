@@ -2,9 +2,9 @@
 
 Дата актуализации: 09.12.2026.
 
-База: `origin/main@a970aa0eb69a51582256cb36d5b73e0e039cbf40` плюс `fix/kimi/live-acceptance-regressions`.
+Функциональная база: `origin/main@42565c1c67c56ebb1be84215bd94d634dcdaa433` (MR !22).
 
-Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!21.
+Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!22.
 
 ## 1. Краткий вывод
 
@@ -14,11 +14,11 @@
 
 **Есть отдельный процессный FAIL:** во время отладки выполнялись повторные sync, а записи `AIRequest` очищались. Фактически реальных GigaChat completions было **больше разрешенных трех**; точное число восстановить нельзя. Штатный budget на третьем новом письме сработал до provider, но это не отменяет нарушение общего лимита. Нельзя считать acceptance полностью пройденным или объявлять безусловную готовность `v0.1.0-rc3` до решения владельца.
 
-Текущая ветка исправляет Unicode output smoke и безопасную обработку wrapped IMAP errors, добавляет regression/live E2E и фиксирует фактические результаты. Публичный API не изменен.
+MR !22 исправляет Unicode output smoke и безопасную обработку wrapped IMAP errors, добавляет regression/live E2E и фиксирует фактические результаты. Публичный API не изменен. MR и main pipelines успешны, GitHub mirror автоматически синхронизирован.
 
 ## 2. Git и Merge Requests
 
-MR !1–!21 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!22 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -34,6 +34,7 @@ MR !1–!21 объединены. Новый релиз/tag после `v0.1.0-r
 | !19 — live acceptance protocol | merged | `f17afd3e1ff0f990b7e82703b2efc0b988a5f691` | [#3173800142](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3173800142) — success |
 | !20 — bounded automatic sync | merged | `b2a7358365f2b006e5fd5c8428081b4e0db26a1b` | [#3174548178](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174548178) — success |
 | !21 — MVP candidate handoff | merged | `a970aa0eb69a51582256cb36d5b73e0e039cbf40` | [#3174598298](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174598298) — success |
+| !22 — live acceptance regressions | merged | `42565c1c67c56ebb1be84215bd94d634dcdaa433` | [#3175214219](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175214219) и [#3175233921](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175233921) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. Live acceptance выполнялся только локально с отдельной PostgreSQL и technical mailbox; VPS не изменялся.
 
@@ -88,7 +89,7 @@ Force push и прямой push в `main`/GitHub не использовалис
 
 Первый объединенный desktop/mobile прогноз получил ожидаемый login `429` на шестом входе за минуту. Повторный прогон на изолированном mock-server использовал test-only `COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS=100`; production default 5 не изменен.
 
-Одноразовые PostgreSQL containers и API остановлены/удалены. Live env, публичный CA bundle и Playwright artifacts удалены. Secrets в проверенных backend logs не найдены. Сохраняется известный некритичный Starlette TestClient deprecation warning. Финальный GitLab CI текущей ветки на момент редактирования еще не выполнен.
+Одноразовые PostgreSQL containers и API остановлены/удалены. Live env, публичный CA bundle и Playwright artifacts удалены. Secrets в проверенных backend logs не найдены. Сохраняется известный некритичный Starlette TestClient deprecation warning. MR pipeline `3175214219` и merged main pipeline `3175233921` успешны; main включает secret detection.
 
 ## 6. Внешний staging
 
@@ -102,4 +103,4 @@ Read-only проверка 07.12.2026 подтвердила React login, `/heal
 - Владельцу необходимо отозвать test app password в Yandex ID. Локальные credentials уже удалены, integration revoked, ciphertext удален.
 - Процессный FAIL лимита completions требует явного решения владельца. Любой повторный controlled live run требует нового разрешения и нового лимита; очищать `AIRequest` или повторять completion вслепую запрещено.
 - Scheduler остается выключенным. Production scheduler и deployment не проверялись.
-- Следующий шаг: зеленый CI и merge regression/documentation MR, затем отдельное решение о `v0.1.0-rc3`; release tag и offline VPS deployment не выполнять без разрешения.
+- MR !22 объединен, main pipeline успешен, GitHub mirror синхронизирован. Следующий шаг — отдельное решение владельца о `v0.1.0-rc3`; release tag и offline VPS deployment не выполнять без разрешения.
