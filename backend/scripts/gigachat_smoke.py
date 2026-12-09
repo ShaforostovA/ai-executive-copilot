@@ -18,6 +18,8 @@ async def run_smoke(confirm_live: bool) -> None:
     settings = Settings()
     if not settings.gigachat_enabled:
         raise SystemExit("COPILOT_GIGACHAT_ENABLED=true is required for live smoke.")
+    if settings.live_acceptance_completion_limit is None:
+        raise SystemExit("COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT is required for live smoke.")
     source = SourceDetail(
         source_id=uuid4(),
         tenant_id=uuid4(),

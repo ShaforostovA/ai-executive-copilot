@@ -2,9 +2,9 @@
 
 Дата актуализации: 09.12.2026.
 
-Функциональная база: `origin/main@42565c1c67c56ebb1be84215bd94d634dcdaa433` (MR !22).
+База: `origin/main@b0c14ebd3043aed82ede6cc6abd786fe183ed875` плюс `feat/kimi/live-completion-limit`.
 
-Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!22.
+Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!23.
 
 ## 1. Краткий вывод
 
@@ -12,13 +12,15 @@
 
 **Vertical slice подтвержден и mock-тестами, и локальными live-шагами:** login → Yandex connect → independent IMAP verify → sync двух synthetic писем → GigaChat structured analysis → PostgreSQL → Dashboard/source/search/filters → repeat без дублей → budget 429 на третьем письме → revoke. Production VPS не изменялся, automatic sync оставалась выключенной.
 
-**Есть отдельный процессный FAIL:** во время отладки выполнялись повторные sync, а записи `AIRequest` очищались. Фактически реальных GigaChat completions было **больше разрешенных трех**; точное число восстановить нельзя. Штатный budget на третьем новом письме сработал до provider, но это не отменяет нарушение общего лимита. Нельзя считать acceptance полностью пройденным или объявлять безусловную готовность `v0.1.0-rc3` до решения владельца.
+**Исторический процессный FAIL сохраняется:** во время отладки выполнялись повторные sync, а записи `AIRequest` очищались. Фактически реальных GigaChat completions было **больше разрешенных трех**; точное число восстановить нельзя. Владелец принял функциональную работоспособность почтового MVP для подготовки RC3, но не принял нарушение лимита как PASS.
+
+Текущая ветка добавляет независимый opt-in live acceptance completion limit на уровне HTTP: persistent JSON counter, cross-process file lock, atomic writes и fail-closed errors. Standalone smoke и backend используют общий счетчик; production настройки запрещают этот режим. Реальные API повторно не вызывались.
 
 MR !22 исправляет Unicode output smoke и безопасную обработку wrapped IMAP errors, добавляет regression/live E2E и фиксирует фактические результаты. Публичный API не изменен. MR и main pipelines успешны, GitHub mirror автоматически синхронизирован.
 
 ## 2. Git и Merge Requests
 
-MR !1–!22 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!23 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -35,6 +37,7 @@ MR !1–!22 объединены. Новый релиз/tag после `v0.1.0-r
 | !20 — bounded automatic sync | merged | `b2a7358365f2b006e5fd5c8428081b4e0db26a1b` | [#3174548178](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174548178) — success |
 | !21 — MVP candidate handoff | merged | `a970aa0eb69a51582256cb36d5b73e0e039cbf40` | [#3174598298](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174598298) — success |
 | !22 — live acceptance regressions | merged | `42565c1c67c56ebb1be84215bd94d634dcdaa433` | [#3175214219](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175214219) и [#3175233921](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175233921) — success |
+| !23 — final live acceptance docs | merged | `b0c14ebd3043aed82ede6cc6abd786fe183ed875` | [#3175289524](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175289524) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. Live acceptance выполнялся только локально с отдельной PostgreSQL и technical mailbox; VPS не изменялся.
 
@@ -68,16 +71,16 @@ Force push и прямой push в `main`/GitHub не использовалис
 - AI calls имеют **at-least-once semantics**. Если provider ответ получен, но analysis не сохранился, cursor не продвигается, retry вызывает provider снова и каждая фактическая попытка списывает один budget item. PostgreSQL transaction не обеспечивает exactly-once внешнего paid API.
 - Публичные endpoints и request/response shapes не изменены; `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 5. Проверка live regression ветки
+## 5. Проверка live completion limit ветки
 
 Среда: Windows, Python 3.13.17 venv, Node.js 24.12.0/npm 11.7.0, Docker Engine 29.10.1 linux/amd64. CI/Docker baseline — Python 3.13 и Node 22.
 
 | Проверка | Результат |
 |---|---|
 | Backend compileall, Ruff check/format, `pip check` | PASS |
-| Backend unit | **63 passed** |
-| PostgreSQL 17 integration | **27 passed** |
-| **Backend всего** | **90 passed** |
+| Backend unit | **75 passed** |
+| PostgreSQL 17 integration | **28 passed** |
+| **Backend всего** | **103 passed** |
 | Frontend ESLint / TypeScript | PASS |
 | Frontend Vitest | **78 passed** |
 | Playwright desktop/mobile | **18 passed, 4 skipped**: 18 mock/local-backend tests; live tests пропущены без `.env.live-acceptance` |
@@ -101,6 +104,6 @@ Read-only проверка 07.12.2026 подтвердила React login, `/heal
 
 - GitLab #1–#5 закрыты реализацией !16–!20. Yandex deep link не найден: `source_url=null`, фиктивные ссылки запрещены.
 - Владельцу необходимо отозвать test app password в Yandex ID. Локальные credentials уже удалены, integration revoked, ciphertext удален.
-- Процессный FAIL лимита completions требует явного решения владельца. Любой повторный controlled live run требует нового разрешения и нового лимита; очищать `AIRequest` или повторять completion вслепую запрещено.
+- Исторический процессный FAIL сохранен. Независимый live limiter добавлен и mock-tested; повторный controlled live run требует нового разрешения и новый counter path. Очищать `AIRequest`/counter или повторять completion вслепую запрещено.
 - Scheduler остается выключенным. Production scheduler и deployment не проверялись.
 - MR !22 объединен, main pipeline успешен, GitHub mirror синхронизирован. Следующий шаг — отдельное решение владельца о `v0.1.0-rc3`; release tag и offline VPS deployment не выполнять без разрешения.

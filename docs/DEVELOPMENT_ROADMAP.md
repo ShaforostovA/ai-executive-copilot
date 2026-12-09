@@ -64,14 +64,17 @@
 
 Production auto sync остается выключенной до успешного live acceptance.
 
-## 6. Этап E — release candidate (live functional PASS, процессный FAIL)
+## 6. Этап E — RC3 preparation (live functional PASS, исторический процессный FAIL)
 
 09.12.2026 локально подтверждены GigaChat OAuth/TLS/structured output, real IMAP verify, два synthetic письма, PostgreSQL/Dashboard, repeat без дублей, budget 429 и revoke. Однако повторные sync при отладке и очистка `AIRequest` привели к фактическому превышению общего лимита трех completions; точное число неизвестно. Это отдельный процессный FAIL, а не успешный acceptance.
 
 Текущая regression/documentation ветка исправляет Unicode smoke output и wrapped IMAP error handling. Получены **90 backend + 78 frontend unit**, **18 Playwright passed + 4 live skipped**, Docker/Compose/audit PASS. Подробности и границы проверки — `docs/LIVE_ACCEPTANCE_TESTING.md`.
 
-До решения о release candidate:
+Ветка `feat/kimi/live-completion-limit` устраняет техническую причину повторного превышения: opt-in persistent counter на уровне completion HTTP, общий для standalone/application, с cross-process locking и fail-closed behavior. Получены **75 backend unit + 28 PostgreSQL integration = 103 passed**, включая parallel processes, 401 retry, HTTP 503, corruption/restart и `TRUNCATE ai_requests`. Реальные API не вызывались; исторический FAIL не переклассифицируется.
 
+До выпуска RC3:
+
+- завершить audit и offline release artifacts без release tag/deployment;
 - MR !22 с regression fixes и документацией объединен: `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны;
 - GitHub mirror автоматически синхронизирован с `42565c1c67c56ebb1be84215bd94d634dcdaa433`;
 - отдельное решение владельца о новом controlled acceptance с новым лимитом либо принятии результата;

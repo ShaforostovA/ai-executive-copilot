@@ -2,7 +2,7 @@
 
 ## Статус и границы
 
-`GigaChatProvider` реализует `AnalysisProvider` через асинхронный `httpx.AsyncClient`. Код использует реальный HTTP-контракт GigaChat, но по умолчанию не вызывается из DEMO dashboard. Live-запросы не выполнялись при разработке; автоматические тесты используют только `httpx.MockTransport` и фиктивные credentials.
+`GigaChatProvider` реализует `AnalysisProvider` через асинхронный `httpx.AsyncClient`. Код использует реальный HTTP-контракт GigaChat, но по умолчанию не вызывается из DEMO dashboard. Live OAuth/structured output подтверждены 09.12.2026; последующие изменения, включая live acceptance limiter, проверяются только через `httpx.MockTransport` и фиктивные credentials.
 
 Provider не подменяет ошибки модели DEMO-результатом. `data_origin=LIVE` устанавливается только после успешного HTTP-ответа и строгой Pydantic-валидации structured output.
 
@@ -32,6 +32,8 @@ Provider не подменяет ошибки модели DEMO-результа
 | `COPILOT_GIGACHAT_MAX_TOKENS` | `1024` | Максимум токенов ответа |
 | `COPILOT_GIGACHAT_TIMEOUT_SECONDS` | `20` | Timeout каждого HTTP-запроса |
 | `COPILOT_GIGACHAT_TOKEN_REFRESH_SKEW_SECONDS` | `30` | Запас обновления токена до истечения |
+| `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` | `None` | Opt-in общий completion limit только для development/test; production отклоняет настройку |
+| `COPILOT_LIVE_ACCEPTANCE_COMPLETION_COUNTER_PATH` | `~/.copilot-live-acceptance/completion-counter.json` | Persistent счетчик, общий для smoke и application processes |
 
 Credentials задаются только в локальном `.env` или менеджере секретов. Они представлены `SecretStr`; provider не логирует credentials, access token, Authorization headers, тела запросов или содержимое сообщений. TLS verification включена, а URL схем ограничены HTTPS.
 
@@ -89,6 +91,7 @@ Credentials задаются только в локальном `.env` или м
 1. Установить backend: `pip install -e './backend[dev]'`.
 2. Самостоятельно задать действительные `COPILOT_GIGACHAT_CREDENTIALS`, подходящие scope/model в локальном `.env` с ограниченными правами.
 3. Подтвердить разрешение на live-запрос и условия провайдера.
-4. Запустить `COPILOT_GIGACHAT_ENABLED=true python backend/scripts/gigachat_smoke.py --confirm-live`. Флаг подтверждает разрешение на один synthetic paid request.
+4. Задать общий `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` и persistent `COPILOT_LIVE_ACCEPTANCE_COMPLETION_COUNTER_PATH` по `docs/LIVE_ACCEPTANCE_TESTING.md`.
+5. Запустить `COPILOT_GIGACHAT_ENABLED=true python backend/scripts/gigachat_smoke.py --confirm-live`. Флаг подтверждает разрешение на один synthetic paid request. Без persistent limit скрипт завершается до provider initialization.
 
-Не запускайте скрипт в CI и не добавляйте его output с реальными данными в Git. На текущем этапе live smoke **не выполнялся**.
+Не запускайте скрипт в CI и не добавляйте его output с реальными данными в Git. Live smoke выполнялся 09.12.2026; новый persistent limit после него проверен только mock tests.

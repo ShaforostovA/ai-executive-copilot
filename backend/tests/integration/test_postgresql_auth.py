@@ -37,7 +37,11 @@ from copilot_api.infrastructure.database.repository import (
     AIRequestLimitError,
     PostgresDashboardRepository,
 )
-from copilot_api.infrastructure.gigachat.errors import GigaChatResponseError
+from copilot_api.infrastructure.gigachat.errors import (
+    GigaChatResponseError,
+    LiveCompletionLimitError,
+)
+from copilot_api.infrastructure.gigachat.live_acceptance import LiveCompletionLimiter
 from copilot_api.infrastructure.yandex_imap import (
     MailboxBatch,
     MailboxMessage,
@@ -1628,3 +1632,25 @@ async def test_yandex_auto_sync_cancellation_allows_retry(
     finally:
         await cancelled_scheduler.session_factory.kw["bind"].dispose()
         await retry_scheduler.session_factory.kw["bind"].dispose()
+
+
+@pytest.mark.asyncio
+async def test_live_completion_limit_survives_ai_request_ledger_clear(
+    db_session: AsyncSession,
+    tmp_path: Path,
+) -> None:
+    organization, owner = await create_user(
+        db_session,
+        "live-limit-db-clear",
+        "live-limit-db-clear@example.test",
+    )
+    db_session.add(AIRequest(organization_id=organization.id, owner_id=owner.id))
+    await db_session.commit()
+    counter_path = tmp_path / "counter.json"
+    LiveCompletionLimiter(counter_path, 1).consume()
+
+    await db_session.execute(text("TRUNCATE TABLE ai_requests"))
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 0
+
+    with pytest.raises(LiveCompletionLimitError):
+        LiveCompletionLimiter(counter_path, 1).consume()

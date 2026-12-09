@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-Функциональная база: `origin/main@42565c1c67c56ebb1be84215bd94d634dcdaa433` (MR !22).
+База: `origin/main@b0c14ebd3043aed82ede6cc6abd786fe183ed875` плюс `feat/kimi/live-completion-limit`.
 
 ## 1. Организация разработки
 
@@ -25,8 +25,10 @@ Claude Code временно не участвует. Его реализаци�
 - **!20 merged** — bounded automatic sync, merge `b2a7358365f2b006e5fd5c8428081b4e0db26a1b`.
 - **!21 merged** — MVP candidate handoff, merge `a970aa0eb69a51582256cb36d5b73e0e039cbf40`.
 - **!22 merged** — live acceptance regressions и фактический отчет, merge `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны, GitHub mirror синхронизирован.
+- **!23 merged** — финальная документация live acceptance, merge `b0c14ebd3043aed82ede6cc6abd786fe183ed875`; main pipeline `3175289524` успешен.
+- **Текущая ветка** — `feat/kimi/live-completion-limit`: persistent cross-process HTTP completion limit и mock/PostgreSQL regression tests.
 
-Перечисленные pipelines !10–!22 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
+Перечисленные pipelines !10–!23 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
 ## 3. Реализованный lifecycle !16
 
@@ -100,7 +102,15 @@ Production VPS/deployment, production scheduler и Yandex web deep link (`source
 
 `v0.1.0-rc3` нельзя объявлять безусловно готовым: функциональные live-шаги пройдены, но процессный лимит нарушен. MR !22 объединен после self-review и зеленого CI, main и GitHub mirror обновлены. Владелец принимает отдельное решение о повторном acceptance и release; release tag/deployment запрещены без нового разрешения.
 
-## 8. Как продолжить
+## 8. Persistent live completion limit
+
+Новый limiter в `infrastructure/gigachat/live_acceptance.py` включается только `COPILOT_LIVE_ACCEPTANCE_COMPLETION_LIMIT` в development/test. Counter path не зависит от БД и содержит только version/count. `GigaChatProvider` списывает попытку перед каждым completion POST, включая 401 retry и неуспешные запросы. Lock/atomic replace защищают общий лимит между processes; повреждение или недоступность счетчика блокирует отправку. Production с этой настройкой не запускается.
+
+Standalone smoke обязательно требует limit. Новый run использует новый counter path, удаление counter/AIRequest для получения дополнительных completions запрещено. Подробный протокол и исторический FAIL — `docs/LIVE_ACCEPTANCE_TESTING.md`.
+
+Проверки: **75 unit + 28 PostgreSQL integration = 103 backend tests**, только mock HTTP. Реальные GigaChat/IMAP повторно не вызывались.
+
+## 9. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

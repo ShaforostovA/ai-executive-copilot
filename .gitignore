@@ -38,6 +38,7 @@ Thumbs.db
 # data and logs
 logs/
 .release-smoke/
+.live-acceptance/
 # sensitive VPS diagnostics
 vps-diagnostic.txt
 vps-diagnostic-*.txt

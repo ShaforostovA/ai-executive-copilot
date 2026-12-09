@@ -14,6 +14,14 @@ class GigaChatRateLimitError(GigaChatError):
     pass
 
 
+class LiveCompletionLimitError(GigaChatRateLimitError):
+    pass
+
+
+class LiveCompletionCounterError(GigaChatConfigurationError):
+    pass
+
+
 class GigaChatServiceUnavailableError(GigaChatError):
     pass
 
