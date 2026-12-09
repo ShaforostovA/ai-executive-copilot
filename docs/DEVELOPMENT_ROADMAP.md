@@ -70,7 +70,9 @@ Production auto sync остается выключенной до успешно
 
 Текущая regression/documentation ветка исправляет Unicode smoke output и wrapped IMAP error handling. Получены **90 backend + 78 frontend unit**, **18 Playwright passed + 4 live skipped**, Docker/Compose/audit PASS. Подробности и границы проверки — `docs/LIVE_ACCEPTANCE_TESTING.md`.
 
-Ветка `feat/kimi/live-completion-limit` устраняет техническую причину повторного превышения: opt-in persistent counter на уровне completion HTTP, общий для standalone/application, с cross-process locking и fail-closed behavior. Получены **75 backend unit + 28 PostgreSQL integration = 103 passed**, включая parallel processes, 401 retry, HTTP 503, corruption/restart и `TRUNCATE ai_requests`. Реальные API не вызывались; исторический FAIL не переклассифицируется.
+MR !24 устраняет техническую причину повторного превышения: opt-in persistent counter на уровне completion HTTP, общий для standalone/application, с cross-process locking и fail-closed behavior. Получены **75 backend unit + 28 PostgreSQL integration = 103 passed**, включая parallel processes, 401 retry, HTTP 503, corruption/restart и `TRUNCATE ai_requests`. Реальные API не вызывались; исторический FAIL не переклассифицируется.
+
+Ветка `feat/kimi/rc3-release-preparation` добавляет GigaChat-specific Linux CA bundle, reproducible offline build/manifest/checksums и RC2→RC3 upgrade/rollback runbook. Полный audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Playwright + 4 live skipped**, Docker TLS trust/image checks PASS. Release tag/deployment не выполняются.
 
 До выпуска RC3:
 

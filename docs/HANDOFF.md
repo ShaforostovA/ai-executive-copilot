@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@b0c14ebd3043aed82ede6cc6abd786fe183ed875` плюс `feat/kimi/live-completion-limit`.
+База: `origin/main@c95c5f16c8f58311ca35bc801fa03604261e152e` плюс `feat/kimi/rc3-release-preparation`.
 
 ## 1. Организация разработки
 
@@ -26,9 +26,10 @@ Claude Code временно не участвует. Его реализаци�
 - **!21 merged** — MVP candidate handoff, merge `a970aa0eb69a51582256cb36d5b73e0e039cbf40`.
 - **!22 merged** — live acceptance regressions и фактический отчет, merge `42565c1c67c56ebb1be84215bd94d634dcdaa433`; MR pipeline `3175214219` и main pipeline `3175233921` успешны, GitHub mirror синхронизирован.
 - **!23 merged** — финальная документация live acceptance, merge `b0c14ebd3043aed82ede6cc6abd786fe183ed875`; main pipeline `3175289524` успешен.
-- **Текущая ветка** — `feat/kimi/live-completion-limit`: persistent cross-process HTTP completion limit и mock/PostgreSQL regression tests.
+- **!24 merged** — persistent live completion limit, merge `c95c5f16c8f58311ca35bc801fa03604261e152e`; pipeline `3176595884` успешен.
+- **Текущая ветка** — `feat/kimi/rc3-release-preparation`: Linux CA trust, offline release builder и VPS upgrade/rollback runbook.
 
-Перечисленные pipelines !10–!23 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
+Перечисленные pipelines !10–!24 были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
 ## 3. Реализованный lifecycle !16
 
@@ -110,7 +111,15 @@ Standalone smoke обязательно требует limit. Новый run и�
 
 Проверки: **75 unit + 28 PostgreSQL integration = 103 backend tests**, только mock HTTP. Реальные GigaChat/IMAP повторно не вызывались.
 
-## 9. Как продолжить
+## 9. RC3 preparation
+
+`docs/RC3_RELEASE_PREPARATION.md` описывает изменения RC2→RC3, новые safe env defaults, offline artifacts и Linux TLS trust. Public Russian Trusted Root/Sub CA получены из официального источника по HTTPS, signature chain проверен; backend image использует certifi+CA только для GigaChat и не отключает verification. Windows bundle не переносится.
+
+`infra/scripts/build_offline_release.sh` собирает backend/frontend linux/amd64, сохраняет postgres/caddy без пересборки, создает images/source+manifest archives и SHA-256. Финальная сборка выполняется из clean merged main. `docs/RC3_VPS_UPGRADE.md` содержит backup/test restore/off-VPS copy, Fernet/volumes/Caddy preservation, minimal downtime, healthchecks и rollback без `down -v`.
+
+Audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Playwright + 4 live skipped**, Ruff/ESLint/TypeScript/build/audit, Docker builds, TLS trust, image env checks, migrations и Compose PASS. RC2↔RC3 Alembic schema не изменилась. Production auto sync=false, memory override 2.25 GiB. Реальные API/VPS/release tag не использовались.
+
+## 10. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

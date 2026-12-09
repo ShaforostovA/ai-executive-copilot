@@ -27,6 +27,7 @@ Provider не подменяет ошибки модели DEMO-результа
 | `COPILOT_GIGACHAT_MODEL` | `GigaChat-2` | Идентификатор модели |
 | `COPILOT_GIGACHAT_OAUTH_URL` | официальный OAuth URL | HTTPS endpoint получения токена |
 | `COPILOT_GIGACHAT_CHAT_URL` | официальный completion URL | HTTPS endpoint генерации |
+| `COPILOT_GIGACHAT_CA_BUNDLE` | Host: system certifi; backend image: `/etc/ssl/certs/copilot-gigachat-ca.pem` | CA bundle с certifi и публичными CA НУЦ только для GigaChat TLS verification |
 | `COPILOT_GIGACHAT_TEMPERATURE` | `0.1` | Температура генерации |
 | `COPILOT_GIGACHAT_TOP_P` | `1.0` | Top-p sampling |
 | `COPILOT_GIGACHAT_MAX_TOKENS` | `1024` | Максимум токенов ответа |

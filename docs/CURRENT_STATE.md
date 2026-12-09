@@ -2,9 +2,9 @@
 
 Дата актуализации: 09.12.2026.
 
-База: `origin/main@b0c14ebd3043aed82ede6cc6abd786fe183ed875` плюс `feat/kimi/live-completion-limit`.
+База: `origin/main@c95c5f16c8f58311ca35bc801fa03604261e152e` плюс `feat/kimi/rc3-release-preparation`.
 
-Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!23.
+Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 
 ## 1. Краткий вывод
 
@@ -14,13 +14,15 @@
 
 **Исторический процессный FAIL сохраняется:** во время отладки выполнялись повторные sync, а записи `AIRequest` очищались. Фактически реальных GigaChat completions было **больше разрешенных трех**; точное число восстановить нельзя. Владелец принял функциональную работоспособность почтового MVP для подготовки RC3, но не принял нарушение лимита как PASS.
 
-Текущая ветка добавляет независимый opt-in live acceptance completion limit на уровне HTTP: persistent JSON counter, cross-process file lock, atomic writes и fail-closed errors. Standalone smoke и backend используют общий счетчик; production настройки запрещают этот режим. Реальные API повторно не вызывались.
+MR !24 добавил независимый opt-in live acceptance completion limit на уровне HTTP: persistent JSON counter, cross-process file lock, atomic writes и fail-closed errors. Standalone smoke и backend используют общий счетчик; production настройки запрещают этот режим.
+
+Текущая RC3 ветка добавляет GigaChat-specific Linux CA bundle, offline build/manifest/checksums и RC2→RC3 upgrade/rollback plan. Реальные API повторно не вызывались; release tag и deployment не выполняются.
 
 MR !22 исправляет Unicode output smoke и безопасную обработку wrapped IMAP errors, добавляет regression/live E2E и фиксирует фактические результаты. Публичный API не изменен. MR и main pipelines успешны, GitHub mirror автоматически синхронизирован.
 
 ## 2. Git и Merge Requests
 
-MR !1–!23 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
+MR !1–!24 объединены. Новый релиз/tag после `v0.1.0-rc2` не создавался; release commit тега остается `59ea315`.
 
 | MR | Результат | Merge commit | Финальный pipeline |
 |---|---|---|---|
@@ -38,6 +40,7 @@ MR !1–!23 объединены. Новый релиз/tag после `v0.1.0-r
 | !21 — MVP candidate handoff | merged | `a970aa0eb69a51582256cb36d5b73e0e039cbf40` | [#3174598298](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3174598298) — success |
 | !22 — live acceptance regressions | merged | `42565c1c67c56ebb1be84215bd94d634dcdaa433` | [#3175214219](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175214219) и [#3175233921](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175233921) — success |
 | !23 — final live acceptance docs | merged | `b0c14ebd3043aed82ede6cc6abd786fe183ed875` | [#3175289524](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3175289524) — success |
+| !24 — persistent live completion limit | merged | `c95c5f16c8f58311ca35bc801fa03604261e152e` | [#3176595884](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/pipelines/3176595884) — success |
 
 Force push и прямой push в `main`/GitHub не использовались. Live acceptance выполнялся только локально с отдельной PostgreSQL и technical mailbox; VPS не изменялся.
 
@@ -71,16 +74,16 @@ Force push и прямой push в `main`/GitHub не использовалис
 - AI calls имеют **at-least-once semantics**. Если provider ответ получен, но analysis не сохранился, cursor не продвигается, retry вызывает provider снова и каждая фактическая попытка списывает один budget item. PostgreSQL transaction не обеспечивает exactly-once внешнего paid API.
 - Публичные endpoints и request/response shapes не изменены; `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 5. Проверка live completion limit ветки
+## 5. Проверка RC3 preparation ветки
 
 Среда: Windows, Python 3.13.17 venv, Node.js 24.12.0/npm 11.7.0, Docker Engine 29.10.1 linux/amd64. CI/Docker baseline — Python 3.13 и Node 22.
 
 | Проверка | Результат |
 |---|---|
 | Backend compileall, Ruff check/format, `pip check` | PASS |
-| Backend unit | **75 passed** |
+| Backend unit | **77 passed** |
 | PostgreSQL 17 integration | **28 passed** |
-| **Backend всего** | **103 passed** |
+| **Backend всего** | **105 passed** |
 | Frontend ESLint / TypeScript | PASS |
 | Frontend Vitest | **78 passed** |
 | Playwright desktop/mobile | **18 passed, 4 skipped**: 18 mock/local-backend tests; live tests пропущены без `.env.live-acceptance` |
@@ -106,4 +109,4 @@ Read-only проверка 07.12.2026 подтвердила React login, `/heal
 - Владельцу необходимо отозвать test app password в Yandex ID. Локальные credentials уже удалены, integration revoked, ciphertext удален.
 - Исторический процессный FAIL сохранен. Независимый live limiter добавлен и mock-tested; повторный controlled live run требует нового разрешения и новый counter path. Очищать `AIRequest`/counter или повторять completion вслепую запрещено.
 - Scheduler остается выключенным. Production scheduler и deployment не проверялись.
-- MR !22 объединен, main pipeline успешен, GitHub mirror синхронизирован. Следующий шаг — отдельное решение владельца о `v0.1.0-rc3`; release tag и offline VPS deployment не выполнять без разрешения.
+- MR !24 объединен. Следующий шаг — merge RC3 preparation после CI, сборка offline artifacts из итогового main и отдельное разрешение владельца на release tag/deployment. Production scheduler остается выключенным.

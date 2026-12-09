@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION=${1:?Usage: offline_load.sh 0.1.0-rc2}
+VERSION=${1:?Usage: offline_load.sh <version>}
 cd /tmp
 sha256sum -c "copilot-images-${VERSION}.tar.sha256"
 sha256sum -c "copilot-release-${VERSION}.tar.gz.sha256"

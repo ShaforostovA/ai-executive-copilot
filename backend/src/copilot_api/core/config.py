@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     gigachat_model: str = Field(default="GigaChat-2", min_length=1)
     gigachat_oauth_url: AnyHttpUrl = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     gigachat_chat_url: AnyHttpUrl = "https://api.giga.chat/v1/chat/completions"
+    gigachat_ca_bundle: Path | None = None
     gigachat_temperature: float = Field(default=0.1, ge=0, le=2)
     gigachat_top_p: float = Field(default=1.0, ge=0, le=1)
     gigachat_max_tokens: int = Field(default=1024, ge=1)
@@ -73,6 +74,11 @@ class Settings(BaseSettings):
         return {
             folder.strip() for folder in self.yandex_allowed_folders.split(",") if folder.strip()
         }
+
+    @field_validator("gigachat_ca_bundle", mode="before")
+    @classmethod
+    def empty_ca_bundle_uses_default(cls, value: str | None) -> str | None:
+        return None if value == "" else value
 
     @field_validator("gigachat_oauth_url", "gigachat_chat_url")
     @classmethod
