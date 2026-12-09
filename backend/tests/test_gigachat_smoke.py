@@ -1,12 +1,19 @@
+import importlib.util
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from backend.scripts.gigachat_smoke import run_smoke
 
 from copilot_api.core.config import Settings
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import AttentionItem
+
+_SCRIPT_PATH = Path(__file__).parents[1] / "scripts" / "gigachat_smoke.py"
+_SCRIPT_SPEC = importlib.util.spec_from_file_location("gigachat_smoke", _SCRIPT_PATH)
+assert _SCRIPT_SPEC is not None and _SCRIPT_SPEC.loader is not None
+gigachat_smoke = importlib.util.module_from_spec(_SCRIPT_SPEC)
+_SCRIPT_SPEC.loader.exec_module(gigachat_smoke)
 
 
 class UnicodeProvider:
@@ -34,15 +41,17 @@ class UnicodeProvider:
 @pytest.mark.asyncio
 async def test_smoke_prints_unicode_result(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     monkeypatch.setattr(
-        "backend.scripts.gigachat_smoke.GigaChatProvider",
+        gigachat_smoke,
+        "GigaChatProvider",
         lambda settings: UnicodeProvider(),
     )
     monkeypatch.setattr(
-        "backend.scripts.gigachat_smoke.Settings",
+        gigachat_smoke,
+        "Settings",
         lambda: Settings(gigachat_enabled=True),
     )
 
-    await run_smoke(confirm_live=True)
+    await gigachat_smoke.run_smoke(confirm_live=True)
 
     output = capsys.readouterr().out
     assert "Срочно утвердить бюджет" in output
