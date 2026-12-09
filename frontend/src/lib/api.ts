@@ -8,6 +8,7 @@ import type {
   SourceDetail,
   YandexConnectRequest,
   YandexConnectResponse,
+  YandexSchedulerStatus,
   YandexSyncResponse,
 } from "../types";
 
@@ -82,6 +83,8 @@ export const api = {
   source: (sourceId: string) =>
     request<SourceDetail>(`/api/v1/sources/${encodeURIComponent(sourceId)}`),
   integrations: () => request<IntegrationStatus[]>("/api/v1/integrations"),
+  yandexScheduler: () =>
+    request<YandexSchedulerStatus>("/api/v1/integrations/yandex/scheduler"),
   connectYandex: (payload: YandexConnectRequest) =>
     postJson<YandexConnectResponse>("/api/v1/integrations/yandex/connect", payload),
   /** Verifies IMAP credentials without reading messages or invoking the AI provider. */

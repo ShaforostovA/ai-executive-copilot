@@ -48,7 +48,7 @@
 
 Реальные API не вызывать до отдельного разрешения владельца.
 
-## 5. Этап D — automatic Yandex sync
+## 5. Этап D — automatic Yandex sync (реализовано в `feat/kimi/yandex-auto-sync`)
 
 Сначала зафиксировать architecture decision в GitLab Issue и `docs/architecture/`.
 

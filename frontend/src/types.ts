@@ -91,6 +91,13 @@ export interface YandexConnectResponse {
   integration: IntegrationStatus;
 }
 
+export interface YandexSchedulerStatus {
+  enabled: boolean;
+  active: boolean;
+  interval_seconds: number;
+  max_concurrent_syncs: number;
+}
+
 /** `POST /api/v1/integrations/yandex/sync` response. Contains counters only, no Digest. */
 export interface YandexSyncResponse {
   connection_id: string;

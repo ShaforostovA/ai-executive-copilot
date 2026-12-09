@@ -21,6 +21,7 @@ from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.yandex import (
     YandexConnectRequest,
     YandexConnectResponse,
+    YandexSchedulerStatus,
     YandexSyncResponse,
 )
 from copilot_api.services.dependencies import (
@@ -86,6 +87,24 @@ async def verify_yandex(
     except (YandexIntegrationError, YandexIMAPError, CredentialEncryptionError):
         raise HTTPException(status_code=503, detail="Mailbox verification failed.") from None
     return YandexConnectResponse(integration=integration)
+
+
+@router.get("/scheduler", response_model=YandexSchedulerStatus)
+def get_yandex_scheduler_status(
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+) -> YandexSchedulerStatus:
+    settings = request.app.state.settings
+    return YandexSchedulerStatus(
+        enabled=settings.yandex_auto_sync_enabled,
+        active=(
+            settings.yandex_auto_sync_enabled
+            and settings.gigachat_enabled
+            and not settings.use_demo_repository
+        ),
+        interval_seconds=settings.yandex_auto_sync_interval_seconds,
+        max_concurrent_syncs=settings.yandex_auto_sync_max_concurrent,
+    )
 
 
 @router.post("/sync", response_model=YandexSyncResponse)

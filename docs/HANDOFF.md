@@ -2,7 +2,7 @@
 
 Дата: 09.12.2026.
 
-База: `origin/main@72a7139295bd78703bab527d508997ed56851aec` плюс `feat/kimi/live-acceptance-runbook`.
+База: `origin/main@f17afd3e1ff0f990b7e82703b2efc0b988a5f691` плюс `feat/kimi/yandex-auto-sync`.
 
 ## 1. Организация разработки
 
@@ -21,7 +21,8 @@ Claude Code временно не участвует. Его реализаци�
 - **!16 merged** — integration lifecycle, merge `72504b3c373f401e821a066a2f65bd9fb6453fdc`; конфликт HANDOFF с !15 разрешен с сохранением истории и результатов lifecycle.
 - **!17 merged** — independent verification UI, merge `1cc4d75c781de424cc9b4bdb73ef4c36c6d71001`.
 - **!18 merged** — Dashboard attention filters, merge `72a7139295bd78703bab527d508997ed56851aec`.
-- **Текущая ветка** — `feat/kimi/live-acceptance-runbook`: безопасный протокол реальных приемочных испытаний.
+- **!19 merged** — live acceptance protocol, merge `f17afd3e1ff0f990b7e82703b2efc0b988a5f691`.
+- **Текущая ветка** — `feat/kimi/yandex-auto-sync`: bounded automatic sync и scheduler status.
 
 Все перечисленные pipelines были успешны. Force push, direct push в `main`/GitHub и VPS actions не использовались. Новый релиз/tag не создавался.
 
@@ -46,18 +47,16 @@ Claude Code временно не участвует. Его реализаци�
 - Concurrent sync не создает duplicate paid analysis; `pool_size=2`, cancellation и post-provider save failure покрыты tests.
 - `docs/API_CONTRACT.md` соответствует фактическим HTTP-кодам.
 
-## 5. Dashboard и следующие этапы
+## 5. Automatic sync и следующие этапы
 
-После !17 typed client и UI используют `credentials_configured` и independent `POST .../verify`. Текущая ветка добавляет additive `AttentionItem.source_type`/`source_title` через существующий PostgreSQL join, приоритетные группы, фильтры важности/источника, поиск по title/summary/reason/action и reset. Дополнительных source requests нет; Issue #4 зафиксирован заранее.
+После !17–!19 frontend verification, Dashboard filters и live protocol завершены. Scheduler реализован по `docs/architecture/YANDEX_AUTO_SYNC.md` и Issue #5: bounded asyncio в FastAPI lifespan без Redis/Celery, interval 300s, batch 50, max 2 concurrent, bounded retry/backoff, revoked skip, cancellation/restart safety. Общий per-owner advisory lock покрывает manual/auto и несколько backend instances. `GET /integrations/yandex/scheduler` и frontend показывают enabled/active/interval. Production Compose явно сохраняет auto sync disabled.
 
-Проверки: **76 frontend unit + 18 Playwright**, включая реальные FastAPI/PostgreSQL с mock IMAP/GigaChat: login → connect → verify → sync → PostgreSQL → Dashboard → source → repeat без дублей → revoke. Backend — **79 tests**. `backend/scripts/mock_vertical_slice_server.py` используется только в development/E2E и отклоняет production.
-
-`docs/LIVE_ACCEPTANCE_TESTING.md` подготовлен: точные команды, protected env, TLS/OAuth/structured output, independent IMAP verify, 2 sync analyses, repeat без дублей, third budget block, PostgreSQL counts, revoke и диагностика. Максимум 1 standalone + 2 sync paid completions; реальные вызовы не выполнялись.
+Проверки: **61 backend unit + 27 PostgreSQL integration = 88**, **78 frontend unit**, **18 Playwright**, включая idempotency, backoff, bounded concurrency, два scheduler instances, cancellation и AI budget.
 
 Следующие этапы:
 
-1. Scheduler: сначала architecture decision, затем mock-tested implementation с interval, concurrency, retry/backoff, restart/multi-instance safety; production default disabled.
-3. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
+1. Полная финальная проверка merged main, GitHub mirror и live acceptance владельцем по runbook.
+2. После каждого этапа обновлять CURRENT_STATE/HANDOFF/API_CONTRACT/ROADMAP и проверять полный merged suite.
 
 Остаются: #4, Yandex deep link (`source_url=null`), live acceptance и scheduler. Реальные GigaChat/IMAP и production VPS запрещены до отдельного разрешения владельца.
 

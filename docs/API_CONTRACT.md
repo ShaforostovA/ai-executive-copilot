@@ -336,6 +336,26 @@ Errors:
 - 502 `Mailbox authentication failed.`; connection получает `status=ERROR`, безопасный detail, прежний `last_sync_at` сохраняется;
 - 503 `Mailbox verification failed.` для not connected/revoked, IMAP/network и credential-storage errors; временные ошибки получают `status=DEGRADED`.
 
+### `GET /api/v1/integrations/yandex/scheduler`
+
+Session required, read-only, GigaChat/IMAP не вызываются. Возвращает additive `YandexSchedulerStatus`:
+
+```json
+{
+  "enabled": false,
+  "active": false,
+  "interval_seconds": 300,
+  "max_concurrent_syncs": 2
+}
+```
+
+- `enabled` — значение `COPILOT_YANDEX_AUTO_SYNC_ENABLED`;
+- `active` — enabled + GigaChat enabled + PostgreSQL mode;
+- `interval_seconds` — интервал scheduler;
+- `max_concurrent_syncs` — ограничение concurrent batches на backend instance.
+
+Default production — `enabled=false`, `active=false`. HTTP errors: 401; остальные config/secret fields не раскрываются.
+
 ### `POST /api/v1/integrations/yandex/sync`
 
 Request body и query parameters отсутствуют. Backend использует текущий cursor и batch limit 50.
@@ -376,7 +396,7 @@ Body отсутствует. 204; идемпотентно удаляет cipher
 
 ## 10. Текущее покрытие frontend
 
-Typed client реализует auth/dashboard/source, `integrations`, Yandex `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`.
+Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
 
 `POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 

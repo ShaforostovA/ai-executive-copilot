@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,12 +18,14 @@ from copilot_api.infrastructure.database.engine import (
 from copilot_api.routers import api_v1_router
 from copilot_api.routers.health import router as health_router
 from copilot_api.services.maintenance import cleanup_expired_sessions
+from copilot_api.services.yandex_scheduler import YandexSyncScheduler
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_database_engine(settings)
     session_factory = create_session_factory(engine)
+    yandex_scheduler = YandexSyncScheduler(session_factory, settings)
 
     async def maintenance_loop() -> None:
         while True:
@@ -38,13 +40,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         maintenance_task = (
             asyncio.create_task(maintenance_loop()) if not settings.use_demo_repository else None
         )
+        auto_sync_task = (
+            asyncio.create_task(yandex_scheduler.run()) if yandex_scheduler.active else None
+        )
         try:
             yield
         finally:
-            if maintenance_task is not None:
-                maintenance_task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await maintenance_task
+            tasks = [task for task in (maintenance_task, auto_sync_task) if task is not None]
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
             await engine.dispose()
 
     app = FastAPI(
@@ -54,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.session_factory = session_factory
+    app.state.yandex_scheduler = yandex_scheduler
     app.state.login_rate_limiter = SlidingWindowRateLimiter(
         settings.login_rate_limit_attempts,
         60.0,
