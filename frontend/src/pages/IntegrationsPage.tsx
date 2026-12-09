@@ -17,7 +17,7 @@ import { OperationError } from "../components/OperationError";
 import { OriginBadge } from "../components/OriginBadge";
 import { SyncStatusMessage } from "../components/SyncStatusMessage";
 import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectForm";
-import type { IntegrationStatus } from "../types";
+import type { IntegrationStatus, YandexSchedulerStatus } from "../types";
 import { YANDEX_PROVIDER } from "../types";
 
 /** Legacy fallback for responses without credentials_configured; server state takes precedence. */
@@ -26,6 +26,7 @@ type LocalKnowledge = "connected" | "revoked" | "verified" | null;
 export function IntegrationsPage() {
   const { expireSession } = useAuth();
   const [integrations, setIntegrations] = useState<IntegrationStatus[] | null>(null);
+  const [scheduler, setScheduler] = useState<YandexSchedulerStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<OperationErrorView | null>(null);
   const [knowledge, setKnowledge] = useState<LocalKnowledge>(null);
@@ -61,6 +62,11 @@ export function IntegrationsPage() {
 
   useEffect(() => {
     let active = true;
+    api.yandexScheduler()
+      .then((status) => {
+        if (active) setScheduler(status);
+      })
+      .catch(() => undefined);
     api.integrations()
       .then((result) => {
         if (active) setIntegrations(result);
@@ -243,6 +249,12 @@ export function IntegrationsPage() {
             </div>
           </dl>
         ) : null}
+        <dl className="integration-facts">
+          <div>
+            <dt>Фоновая синхронизация</dt>
+            <dd>{scheduler?.active ? `Включена, каждые ${scheduler.interval_seconds} сек.` : "Выключена"}</dd>
+          </div>
+        </dl>
 
         {yandex && !revoked && hasCredentials && yandex.status === "NOT_CONFIGURED" ? (
           <div className="notice notice-warning" role="status">

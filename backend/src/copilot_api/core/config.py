@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     yandex_imap_port: int = Field(default=993, ge=1, le=65535)
     yandex_allowed_folders: str = "INBOX"
     yandex_verify_rate_limit_attempts: int = Field(default=5, ge=1, le=100)
+    yandex_auto_sync_enabled: bool = False
+    yandex_auto_sync_interval_seconds: int = Field(default=300, ge=30, le=86400)
+    yandex_auto_sync_batch_size: int = Field(default=50, ge=1, le=50)
+    yandex_auto_sync_max_concurrent: int = Field(default=2, ge=1, le=4)
+    yandex_auto_sync_retry_base_seconds: float = Field(default=30.0, gt=0, le=3600)
+    yandex_auto_sync_retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
 
     gigachat_enabled: bool = False
     gigachat_credentials: SecretStr | None = None
@@ -72,6 +78,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_runtime_mode(self) -> "Settings":
+        if self.yandex_auto_sync_retry_max_seconds < self.yandex_auto_sync_retry_base_seconds:
+            raise ValueError("Yandex auto sync retry max must be >= retry base.")
         if self.environment == "production" and self.use_demo_repository:
             raise ValueError("DEMO repository cannot be enabled in production.")
         if self.environment == "production" and not self.session_cookie_secure:

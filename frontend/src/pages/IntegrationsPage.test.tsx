@@ -15,6 +15,7 @@ vi.mock("../lib/api", async (importOriginal) => {
       integrations: vi.fn(),
       connectYandex: vi.fn(),
       verifyYandex: vi.fn(),
+      yandexScheduler: vi.fn(),
       syncYandex: vi.fn(),
       revokeYandex: vi.fn(),
       dashboard: vi.fn(),
@@ -56,6 +57,12 @@ function renderPage(auth = createAuthValue()) {
 
 beforeEach(() => {
   mocked.dashboard.mockResolvedValue(digest);
+  mocked.yandexScheduler.mockResolvedValue({
+    enabled: false,
+    active: false,
+    interval_seconds: 300,
+    max_concurrent_syncs: 2,
+  });
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -273,5 +280,22 @@ describe("IntegrationsPage lifecycle verification", () => {
     await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
 
     await waitFor(() => expect(auth.expireSession).toHaveBeenCalled());
+  });
+});
+
+
+describe("IntegrationsPage scheduler status", () => {
+  it("shows when automatic synchronization is active and its interval", async () => {
+    mocked.integrations.mockResolvedValue([{ ...connected, credentials_configured: true }]);
+    mocked.yandexScheduler.mockResolvedValue({
+      enabled: true,
+      active: true,
+      interval_seconds: 300,
+      max_concurrent_syncs: 2,
+    });
+    renderPage();
+
+    expect(await screen.findByText("Фоновая синхронизация")).toBeInTheDocument();
+    expect(screen.getByText("Включена, каждые 300 сек.")).toBeInTheDocument();
   });
 });

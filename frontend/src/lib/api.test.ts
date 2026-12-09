@@ -79,6 +79,14 @@ describe("API client", () => {
     });
   });
 
+  it("reads Yandex scheduler status", async () => {
+    const status = { enabled: true, active: true, interval_seconds: 300, max_concurrent_syncs: 2 };
+    const fetchMock = stubFetch(jsonResponse(status));
+    await expect(api.yandexScheduler()).resolves.toEqual(status);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/integrations/yandex/scheduler");
+    expect(lastInit(fetchMock).method).toBeUndefined();
+  });
+
   it("verifies IMAP credentials with an empty POST", async () => {
     const fetchMock = stubFetch(jsonResponse({ integration }));
     await expect(api.verifyYandex()).resolves.toEqual({ integration });

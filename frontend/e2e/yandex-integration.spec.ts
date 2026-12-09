@@ -68,6 +68,14 @@ async function mockApi(page: Page): Promise<MockState> {
     if (!state.authenticated) return json(route, 401, errorBody("unauthorized", "Authentication required."));
 
     if (path === "/api/v1/auth/me") return json(route, 200, principal);
+    if (path === "/api/v1/integrations/yandex/scheduler" && method === "GET") {
+      return json(route, 200, {
+        enabled: false,
+        active: false,
+        interval_seconds: 300,
+        max_concurrent_syncs: 2,
+      });
+    }
     if (path === "/api/v1/integrations" && method === "GET") {
       return json(route, 200, state.yandex ? [state.yandex] : []);
     }
@@ -215,6 +223,8 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
   await page.goto("/");
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Интеграции" }).click();
   await expect(page.getByRole("heading", { name: "Интеграции", level: 1 })).toBeVisible();
+  await expect(page.getByText("Фоновая синхронизация")).toBeVisible();
+  await expect(page.getByText("Выключена")).toBeVisible();
   await expect(page.getByTestId("yandex-status")).toHaveText("Не подключено");
   await expectNoHorizontalOverflow(page);
 

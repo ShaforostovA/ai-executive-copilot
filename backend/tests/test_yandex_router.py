@@ -188,3 +188,30 @@ def test_yandex_verify_is_rate_limited_per_owner(
     response = client.post("/api/v1/integrations/yandex/verify")
     assert response.status_code == 429
     assert response.json()["error"]["message"] == "Too many credential verification attempts."
+
+
+def test_yandex_scheduler_status_is_disabled_by_default(client: TestClient) -> None:
+    response = client.get("/api/v1/integrations/yandex/scheduler")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": False,
+        "active": False,
+        "interval_seconds": 300,
+        "max_concurrent_syncs": 2,
+    }
+
+
+def test_yandex_scheduler_status_reports_active_only_with_ai(
+    app: FastAPI,
+    client: TestClient,
+) -> None:
+    app.state.settings.gigachat_enabled = True
+    app.state.settings.yandex_auto_sync_enabled = True
+    app.state.settings.use_demo_repository = False
+
+    response = client.get("/api/v1/integrations/yandex/scheduler")
+
+    assert response.status_code == 200
+    assert response.json()["enabled"] is True
+    assert response.json()["active"] is True

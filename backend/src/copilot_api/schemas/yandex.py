@@ -21,3 +21,10 @@ class YandexSyncResponse(BaseModel):
     analyzed_messages: int
     last_uid: int
     uid_validity: str
+
+
+class YandexSchedulerStatus(BaseModel):
+    enabled: bool
+    active: bool
+    interval_seconds: int
+    max_concurrent_syncs: int

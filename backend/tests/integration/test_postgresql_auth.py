@@ -19,6 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from copilot_api.core.config import Settings
 from copilot_api.core.security import hash_password, hash_session_token
 from copilot_api.infrastructure.credentials import CredentialCipher
+from copilot_api.infrastructure.database.engine import (
+    create_database_engine,
+    create_session_factory,
+)
 from copilot_api.infrastructure.database.models import (
     AIRequest,
     AnalysisResult,
@@ -50,6 +54,7 @@ from copilot_api.services.dependencies import get_analysis_provider
 from copilot_api.services.maintenance import cleanup_expired_sessions
 from copilot_api.services.workflow import AnalysisWorkflowService
 from copilot_api.services.yandex_mail import YandexIntegrationError, YandexMailService
+from copilot_api.services.yandex_scheduler import YandexSyncScheduler
 
 _PASSWORD = "integration-test-password"
 _BACKEND_DIRECTORY = Path(__file__).parents[2]
@@ -1133,6 +1138,7 @@ async def lifecycle_service(
     slug: str,
     client: LifecycleIMAPClient,
     provider: MockAnalysisProvider,
+    cipher: CredentialCipher | None = None,
 ) -> tuple[YandexMailService, Principal]:
     organization, owner = await create_user(
         db_session,
@@ -1145,7 +1151,7 @@ async def lifecycle_service(
         organization_slug=organization.slug,
         email=owner.email,
     )
-    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
+    cipher = cipher or CredentialCipher(SecretStr(Fernet.generate_key().decode("ascii")))
     service = reliability_service(db_session, client, provider, cipher)
     await service.connect(principal, owner.email, "synthetic-app-password", "INBOX")
     return service, principal
@@ -1402,3 +1408,223 @@ async def test_yandex_verify_and_revoke_are_serialized(
         principal.user_id,
     )
     assert integrations[0].credentials_configured is False
+
+
+class ProviderContext:
+    def __init__(self, provider: MockAnalysisProvider) -> None:
+        self.provider = provider
+
+    async def __aenter__(self) -> MockAnalysisProvider:
+        return self.provider
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        return None
+
+
+def automatic_sync_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        environment="test",
+        database_url=os.environ["COPILOT_TEST_DATABASE_URL"],
+        use_demo_repository=False,
+        session_cookie_secure=False,
+        gigachat_enabled=True,
+        credential_encryption_key=SecretStr(Fernet.generate_key().decode("ascii")),
+        yandex_auto_sync_enabled=True,
+        yandex_auto_sync_retry_base_seconds=0.1,
+        yandex_auto_sync_retry_max_seconds=0.2,
+    )
+
+
+def automatic_scheduler(
+    settings: Settings,
+    client: StaticMailboxClient,
+    provider: MockAnalysisProvider,
+    cipher: CredentialCipher | None = None,
+    clock=None,
+) -> YandexSyncScheduler:
+    engine = create_database_engine(settings)
+    return YandexSyncScheduler(
+        create_session_factory(engine),
+        settings,
+        provider_factory=lambda: ProviderContext(provider),
+        imap_client_factory=lambda: client,
+        credential_cipher=cipher,
+        **({} if clock is None else {"clock": clock}),
+    )
+
+
+@pytest.mark.asyncio
+async def test_yandex_auto_sync_is_idempotent_and_skips_revoked(
+    db_session: AsyncSession,
+) -> None:
+    client = StaticMailboxClient([1])
+    provider = MockAnalysisProvider()
+    settings = automatic_sync_settings()
+    cipher = CredentialCipher(settings.credential_encryption_key)
+    service, principal = await lifecycle_service(
+        db_session, "auto-idempotent", client, provider, cipher
+    )
+    scheduler = automatic_scheduler(settings, client, provider, cipher)
+    try:
+        await scheduler.run_once()
+        await scheduler.run_once()
+        assert provider.calls == 1
+        assert (
+            await db_session.execute(select(func.count()).select_from(AnalysisResult))
+        ).scalar_one() == 1
+        assert (
+            await db_session.execute(select(func.count()).select_from(AIRequest))
+        ).scalar_one() == 1
+
+        await service.revoke(principal)
+        await scheduler.run_once()
+        assert provider.calls == 1
+    finally:
+        await scheduler.session_factory.kw["bind"].dispose()
+
+
+@pytest.mark.asyncio
+async def test_yandex_auto_sync_backs_off_after_provider_failure(
+    db_session: AsyncSession,
+) -> None:
+    client = StaticMailboxClient([1])
+    provider = MockAnalysisProvider()
+    settings = automatic_sync_settings()
+    cipher = CredentialCipher(settings.credential_encryption_key)
+    _, principal = await lifecycle_service(db_session, "auto-backoff", client, provider, cipher)
+    clock_value = 0.0
+    scheduler = automatic_scheduler(settings, client, provider, cipher, clock=lambda: clock_value)
+    provider.fail = True
+    try:
+        await scheduler.run_once()
+        key = (principal.organization_id, principal.user_id)
+        assert provider.calls == 1
+        assert scheduler.retry_after[key] > clock_value
+
+        provider.fail = False
+        await scheduler.run_once()
+        assert provider.calls == 1
+
+        clock_value = 0.2
+        await scheduler.run_once()
+        assert provider.calls == 2
+        assert key not in scheduler.retry_after
+        assert (
+            await db_session.execute(select(func.count()).select_from(AIRequest))
+        ).scalar_one() == 2
+    finally:
+        await scheduler.session_factory.kw["bind"].dispose()
+
+
+@pytest.mark.asyncio
+async def test_yandex_auto_sync_multiple_instances_share_advisory_lock(
+    db_session: AsyncSession,
+) -> None:
+    client = StaticMailboxClient([1])
+    provider = ConcurrentAnalysisProvider()
+    settings = automatic_sync_settings()
+    cipher = CredentialCipher(settings.credential_encryption_key)
+    _, principal = await lifecycle_service(
+        db_session, "auto-multi-instance", client, provider, cipher
+    )
+    first_scheduler = automatic_scheduler(settings, client, provider, cipher)
+    second_scheduler = automatic_scheduler(settings, client, provider, cipher)
+    try:
+        first_task = asyncio.create_task(first_scheduler.sync_principal(principal))
+        await asyncio.wait_for(provider.started.wait(), timeout=2)
+        second_task = asyncio.create_task(second_scheduler.sync_principal(principal))
+        try:
+            await asyncio.sleep(0.1)
+            calls_while_blocked = provider.calls
+        finally:
+            provider.release.set()
+        await asyncio.wait_for(asyncio.gather(first_task, second_task), timeout=5)
+        assert calls_while_blocked == 1
+        assert provider.calls == 1
+        assert (
+            await db_session.execute(select(func.count()).select_from(AnalysisResult))
+        ).scalar_one() == 1
+        assert (
+            await db_session.execute(select(func.count()).select_from(AIRequest))
+        ).scalar_one() == 1
+    finally:
+        await first_scheduler.session_factory.kw["bind"].dispose()
+        await second_scheduler.session_factory.kw["bind"].dispose()
+
+
+class LimitedConcurrencyProvider(MockAnalysisProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.active = 0
+        self.max_active = 0
+        self.gate = asyncio.Event()
+
+    async def analyze(self, source: SourceDetail) -> AttentionItem:
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            await self.gate.wait()
+            return await super().analyze(source)
+        finally:
+            self.active -= 1
+
+
+@pytest.mark.asyncio
+async def test_yandex_auto_sync_limits_concurrent_batches(
+    db_session: AsyncSession,
+) -> None:
+    client = StaticMailboxClient([1])
+    provider = LimitedConcurrencyProvider()
+    settings = automatic_sync_settings()
+    cipher = CredentialCipher(settings.credential_encryption_key)
+    _, first = await lifecycle_service(db_session, "auto-limit-1", client, provider, cipher)
+    _, second = await lifecycle_service(db_session, "auto-limit-2", client, provider, cipher)
+    _, third = await lifecycle_service(db_session, "auto-limit-3", client, provider, cipher)
+    scheduler = automatic_scheduler(settings, client, provider, cipher)
+    try:
+        task = asyncio.create_task(scheduler.run_once())
+        await asyncio.sleep(0.2)
+        assert provider.max_active == 2
+        provider.gate.set()
+        await asyncio.wait_for(task, timeout=5)
+        assert provider.max_active == 2
+        assert provider.calls == 3
+        assert (
+            await db_session.execute(select(func.count()).select_from(AIRequest))
+        ).scalar_one() == 3
+    finally:
+        await scheduler.session_factory.kw["bind"].dispose()
+
+
+@pytest.mark.asyncio
+async def test_yandex_auto_sync_cancellation_allows_retry(
+    db_session: AsyncSession,
+) -> None:
+    client = StaticMailboxClient([1])
+    provider = ConcurrentAnalysisProvider()
+    settings = automatic_sync_settings()
+    cipher = CredentialCipher(settings.credential_encryption_key)
+    _, principal = await lifecycle_service(db_session, "auto-cancel", client, provider, cipher)
+    cancelled_scheduler = automatic_scheduler(settings, client, provider, cipher)
+    retry_scheduler = automatic_scheduler(settings, client, provider, cipher)
+    try:
+        cancelled_task = asyncio.create_task(cancelled_scheduler.sync_principal(principal))
+        await asyncio.wait_for(provider.started.wait(), timeout=2)
+        cancelled_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled_task
+
+        result = await asyncio.wait_for(
+            retry_scheduler.sync_principal(principal),
+            timeout=5,
+        )
+        assert result is not None
+        assert result.last_uid == 1
+        assert provider.calls == 2
+        assert (
+            await db_session.execute(select(func.count()).select_from(AIRequest))
+        ).scalar_one() == 2
+    finally:
+        await cancelled_scheduler.session_factory.kw["bind"].dispose()
+        await retry_scheduler.session_factory.kw["bind"].dispose()
