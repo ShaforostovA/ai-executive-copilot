@@ -97,6 +97,7 @@ export function CalendarPage() {
         </div>
         <Link className="button button-secondary" to="/integrations">Настроить интеграцию</Link>
       </div>
+      {data?.schedule_summary ? <p className="notice" role="status">{data.schedule_summary}</p> : null}
 
       <section className="calendar-toolbar" aria-label="Параметры календаря">
         <div className="segmented-control" aria-label="Представление">
@@ -178,6 +179,7 @@ export function CalendarPage() {
                       event={event}
                       expanded={expanded === event.event_id}
                       onToggle={() => setExpanded(expanded === event.event_id ? null : event.event_id)}
+                      deadline={data?.deadline_event_ids?.includes(event.event_id) ?? false}
                       key={event.event_id}
                     />
                   ))}
@@ -195,10 +197,12 @@ function CalendarEventCard({
   event,
   expanded,
   onToggle,
+  deadline,
 }: {
   event: CalendarEvent;
   expanded: boolean;
   onToggle: () => void;
+  deadline: boolean;
 }) {
   return (
     <article className="calendar-event" id={`event-${event.event_id}`} data-testid="calendar-event">
@@ -209,6 +213,7 @@ function CalendarEventCard({
       <div className="calendar-event-body">
         <div className="card-badges">
           {(event.score ?? 0) >= 70 ? <span className="priority-badge priority-high">Важное</span> : null}
+          {deadline ? <span className="priority-badge priority-high">Дедлайн близко</span> : null}
           {event.conflict_event_ids.length > 0 ? (
             <span className="priority-badge priority-critical">
               Конфликт расписания · {event.conflict_event_ids.length}

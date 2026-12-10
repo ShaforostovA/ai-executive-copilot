@@ -62,6 +62,10 @@ class CalendarEventView(BaseModel):
     status: str
     conflict_event_ids: list[UUID]
     source_id: UUID | None
+    score: int | None = None
+    ai_summary: str | None = None
+    importance_reason: str | None = None
+    next_step: str | None = None
 
 
 class DailyCalendarLoad(BaseModel):
@@ -73,3 +77,5 @@ class DailyCalendarLoad(BaseModel):
 class CalendarEventsResponse(BaseModel):
     events: list[CalendarEventView]
     daily_load: list[DailyCalendarLoad]
+    schedule_summary: str = "Нет событий."
+    deadline_event_ids: list[UUID] = Field(default_factory=list)

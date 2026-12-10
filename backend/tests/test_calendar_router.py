@@ -44,7 +44,7 @@ class CalendarServiceStub:
     async def select_calendars(self, principal, calendar_ids):
         return []
 
-    async def sync(self, principal):
+    async def sync(self, principal, workflow=None):
         return CalendarSyncResponse(
             connection_id=_CONNECTION_ID,
             imported_events=0,
@@ -101,7 +101,7 @@ class CalendarFailureStub(CalendarServiceStub):
     async def verify(self, principal):
         raise CalendarAuthenticationError("private upstream body")
 
-    async def sync(self, principal):
+    async def sync(self, principal, workflow=None):
         raise CalendarRateLimitError("private upstream body")
 
 

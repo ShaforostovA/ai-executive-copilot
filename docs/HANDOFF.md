@@ -143,7 +143,15 @@ Migration `20261210_0003_rc4_calendar.py` добавляет calendar_calendars/
 
 Shared Runner quota исчерпана; MR !28/!29 и frontend MR не объединяются до успешного CI. Подготавливается self-hosted project runner с Docker executor, privileged=false и без host Docker socket в jobs. Следующий MR — AI calendar + общий Dashboard.
 
-## 13. Как продолжить
+## 13. RC4 AI и общий Dashboard
+
+Calendar sync использует optional analysis provider: при GigaChat disabled события импортируются без AI; при enabled новые/измененные events проходят существующий AnalysisWorkflowService и AIRequest budget. Scheduler получает analysis factory только при enabled GigaChat. Production scheduler остается disabled.
+
+Calendar events API содержит optional score/summary/reason/action, deterministic schedule_summary и deadline_event_ids (72h keyword heuristic). Conflicts/workload не расходуют AI. Общий Dashboard получает `source_type=yandex_calendar` через существующие SourceMessage/AnalysisResult, filters работают совместно с mail.
+
+Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend Vitest + 20 Playwright + 4 live skipped**. Повторный sync не вызывает AI; одно измененное событие — один новый анализ. Реальные API не вызывались. Финальный API для Claude notifications зафиксирован в API_CONTRACT и Issue #6.
+
+## 14. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

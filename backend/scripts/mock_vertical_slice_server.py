@@ -15,7 +15,7 @@ from copilot_api.routers import calendar, yandex
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import AttentionItem, SourceDetail
 from copilot_api.services.calendar import CalendarService
-from copilot_api.services.dependencies import get_analysis_provider
+from copilot_api.services.dependencies import get_analysis_provider, get_optional_analysis_provider
 from copilot_api.services.yandex_mail import YandexMailService
 
 
@@ -82,6 +82,9 @@ def create_mock_application():
     calendar_client = MockCalendarProvider()
     application = create_app(settings)
     application.dependency_overrides[get_analysis_provider] = lambda: MockAnalysisProvider()
+    application.dependency_overrides[get_optional_analysis_provider] = lambda: (
+        MockAnalysisProvider()
+    )
 
     def mock_service(request, session) -> YandexMailService:
         return YandexMailService(

@@ -11,6 +11,11 @@ from copilot_api.infrastructure.calendar.models import (
 )
 from copilot_api.infrastructure.calendar.yandex_caldav import YandexCalDAVClient
 from copilot_api.infrastructure.credentials import CredentialCipher, CredentialEncryptionError
+from copilot_api.infrastructure.database.repository import (
+    AIRequestLimitError,
+    PostgresDashboardRepository,
+)
+from copilot_api.infrastructure.gigachat.errors import GigaChatError
 from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.calendar import (
     CalendarEventsResponse,
@@ -22,7 +27,13 @@ from copilot_api.schemas.calendar import (
     YandexCalendarConnectResponse,
 )
 from copilot_api.services.calendar import CalendarIntegrationError, CalendarService
-from copilot_api.services.dependencies import get_current_principal, get_db_session
+from copilot_api.services.dependencies import (
+    get_current_principal,
+    get_db_session,
+    get_optional_analysis_provider,
+)
+from copilot_api.services.interfaces import AnalysisProvider
+from copilot_api.services.workflow import AnalysisWorkflowError, AnalysisWorkflowService
 
 integration_router = APIRouter(prefix="/integrations/calendar/yandex", tags=["calendar"])
 calendar_router = APIRouter(prefix="/calendar", tags=["calendar"])
@@ -114,11 +125,29 @@ async def sync_calendar(
     request: Request,
     principal: Annotated[Principal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    provider: Annotated[AnalysisProvider | None, Depends(get_optional_analysis_provider)],
 ) -> CalendarSyncResponse:
+    settings = request.app.state.settings
+    workflow = (
+        AnalysisWorkflowService(
+            PostgresDashboardRepository(session),
+            provider,
+            settings.gigachat_model,
+            settings.gigachat_requests_per_minute,
+            settings.gigachat_daily_request_limit,
+        )
+        if provider is not None
+        else None
+    )
     try:
-        return await _service(request, session).sync(principal)
-    except CalendarRateLimitError:
-        raise HTTPException(429, "Calendar request limit exceeded.") from None
+        return await _service(request, session).sync(principal, workflow)
+    except (AIRequestLimitError, CalendarRateLimitError):
+        raise HTTPException(429, "Analysis request limit exceeded.") from None
+    except (GigaChatError, AnalysisWorkflowError):
+        raise HTTPException(
+            503,
+            "Analysis provider could not produce a validated result.",
+        ) from None
     except CalendarAuthenticationError:
         raise HTTPException(502, "Calendar authentication failed.") from None
     except (CalendarIntegrationError, CalendarError, CredentialEncryptionError):

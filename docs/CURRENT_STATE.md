@@ -2,7 +2,7 @@
 
 Дата актуализации: 10.12.2026.
 
-База: MR !29 commit `44658de` плюс `feat/kimi/calendar-frontend`. Shared Runner quota исчерпана; MR !28/!29 не объединяются до успешного CI. Подготавливается отдельный self-hosted project runner без host Docker socket в jobs.
+База: MR !30 commit `bbff769` плюс `feat/kimi/calendar-ai-dashboard`. Shared Runner quota исчерпана; MR !28–!30 не объединяются до успешного CI. Подготавливается отдельный self-hosted project runner без host Docker socket в jobs.
 
 Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 

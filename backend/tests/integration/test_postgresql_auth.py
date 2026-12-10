@@ -1880,3 +1880,53 @@ async def test_calendar_scheduler_success_backoff_and_revoked_skip(
 
     await service.revoke(principal)
     assert await scheduler._list_candidates() == []
+
+
+@pytest.mark.asyncio
+async def test_calendar_ai_budget_and_shared_dashboard(db_session: AsyncSession) -> None:
+    organization, owner = await create_user(db_session, "calendar-ai", "calendar-ai@example.test")
+    principal = calendar_principal(organization, owner)
+    key = Fernet.generate_key().decode("ascii")
+    calendar_provider = MockCalendarProvider()
+    analysis_provider = MockAnalysisProvider()
+    service = calendar_service(db_session, calendar_provider, key)
+    await service.connect(principal, owner.email, "synthetic-calendar-password")
+    await service.verify(principal)
+    await service.select_calendars(principal, ["mock-work"])
+    repository = PostgresDashboardRepository(db_session)
+    workflow = AnalysisWorkflowService(
+        repository,
+        analysis_provider,
+        "mock-gigachat",
+        per_minute_limit=10,
+        daily_limit=10,
+    )
+
+    result = await service.sync(principal, workflow)
+    assert result.imported_events == 2
+    assert result.analyzed_events == 2
+    assert analysis_provider.calls == 2
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+    events = await service.events(
+        principal,
+        datetime.now(UTC) - timedelta(days=1),
+        datetime.now(UTC) + timedelta(days=60),
+    )
+    assert len(events.events) == 2
+    assert {event.score for event in events.events} == {88}
+    assert "конфликтов: 1" in events.schedule_summary
+    digest = await repository.get_current_digest(organization.id, owner.id)
+    assert {item.source_type for item in digest.attention_items} == {"yandex_calendar"}
+
+    repeated = await service.sync(principal, workflow)
+    assert repeated.analyzed_events == 0
+    assert analysis_provider.calls == 2
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 2
+
+    calendar_provider.events[0].summary = "DEMO: Changed strategy"
+    calendar_provider.events[0].etag = "strategy-v3"
+    changed = await service.sync(principal, workflow)
+    assert changed.updated_events == 1
+    assert changed.analyzed_events == 1
+    assert analysis_provider.calls == 3
+    assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 3

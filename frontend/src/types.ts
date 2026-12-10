@@ -175,4 +175,6 @@ export interface DailyCalendarLoad {
 export interface CalendarEventsResponse {
   events: CalendarEvent[];
   daily_load: DailyCalendarLoad[];
+  schedule_summary?: string;
+  deadline_event_ids?: string[];
 }

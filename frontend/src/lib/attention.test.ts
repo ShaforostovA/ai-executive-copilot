@@ -61,3 +61,15 @@ describe("attention filters", () => {
     expect(sourceTypeLabel("custom")).toBe("custom");
   });
 });
+
+
+describe("calendar dashboard sources", () => {
+  it("labels and filters calendar events together with mail", () => {
+    const calendarItem = { ...baseItem, item_id: "calendar-1", source_type: "yandex_calendar" };
+    expect(sourceTypeLabel("yandex_calendar")).toBe("Яндекс Календарь");
+    expect(filterAttentionItems(
+      [baseItem, calendarItem],
+      { ...emptyAttentionFilters, sourceType: "yandex_calendar" },
+    )).toEqual([calendarItem]);
+  });
+});

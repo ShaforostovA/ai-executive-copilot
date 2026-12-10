@@ -444,7 +444,7 @@ Body отсутствует. Выполняет manual sync выбранных �
 }
 ```
 
-`analyzed_events=0` до отдельного AI MR. Per-owner advisory lock сериализует manual/scheduler operations. Sync tokens коммитятся per-calendar только после обработки. Полностью успешная sync обновляет `last_sync_at`.
+`analyzed_events` — число новых анализов только для новых/измененных events; 0 при disabled AI или unchanged events. Per-owner AI budget и persistent live acceptance limiter сохраняются. Per-owner advisory lock сериализует manual/scheduler operations. Sync tokens коммитятся per-calendar только после обработки. Полностью успешная sync обновляет `last_sync_at`.
 
 429 `Calendar request limit exceeded.`; 502 `Calendar authentication failed.`; 503 `Calendar synchronization failed.` для not connected/no selection/network/credential errors; 401/403.
 
@@ -481,14 +481,20 @@ Default production `COPILOT_CALENDAR_AUTO_SYNC_ENABLED=false`. Endpoint не в�
       "all_day": false,
       "status": "CONFIRMED",
       "conflict_event_ids": ["<event-uuid>"],
-      "source_id": "<source-message-uuid>"
+      "source_id": "<source-message-uuid>",
+      "score": 88,
+      "ai_summary": "Краткое AI-резюме встречи",
+      "importance_reason": "Причина важности",
+      "next_step": "Подготовить решение"
     }
   ],
-  "daily_load": [{"date": "2026-12-15", "event_count": 2, "total_minutes": 120}]
+  "daily_load": [{"date": "2026-12-15", "event_count": 2, "total_minutes": 120}],
+  "schedule_summary": "Событий: 2; занято 120 мин.; конфликтов: 1; ближайших дедлайнов: 1.",
+  "deadline_event_ids": ["<event-uuid>"]
 }
 ```
 
-Conflicts и daily minutes вычисляются детерминированно без AI. `source_id` связывает event с существующим `GET /sources/{id}` и будущими RC5 notification payloads; external URL не выдумывается. 400 invalid range; 401.
+Conflicts, daily minutes, schedule summary и deadline flags (keyword heuristic + 72h) вычисляются детерминированно без AI. `score`/`ai_summary`/`importance_reason`/`next_step` optional и появляются только при сохраненном AnalysisResult. `source_id` связывает event с существующим `GET /sources/{id}` и будущими RC5 notification payloads; external URL не выдумывается. 400 invalid range; 401.
 
 ## 11. Текущее покрытие frontend
 

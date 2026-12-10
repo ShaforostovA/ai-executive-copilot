@@ -15,6 +15,7 @@ from copilot_api.infrastructure.database.engine import (
     create_database_engine,
     create_session_factory,
 )
+from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
 from copilot_api.routers import api_v1_router
 from copilot_api.routers.health import router as health_router
 from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
@@ -27,7 +28,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_database_engine(settings)
     session_factory = create_session_factory(engine)
     yandex_scheduler = YandexSyncScheduler(session_factory, settings)
-    calendar_scheduler = CalendarSyncScheduler(session_factory, settings)
+    calendar_scheduler = CalendarSyncScheduler(
+        session_factory,
+        settings,
+        analysis_provider_factory=(
+            (lambda: GigaChatProvider(settings)) if settings.gigachat_enabled else None
+        ),
+    )
 
     async def maintenance_loop() -> None:
         while True:
