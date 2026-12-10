@@ -2,7 +2,9 @@
 
 Дата актуализации: 10.12.2026.
 
-База: MR !28 provider commit `90f9c684a404e0b1129c46128754cd279ca62e34` плюс `feat/kimi/calendar-persistence`; MR !28 ожидает test runner queue.
+База: MR !29 commit `44658de` плюс `feat/kimi/calendar-frontend`. Shared Runner quota исчерпана; MR !28/!29 не объединяются до успешного CI. Подготавливается отдельный self-hosted project runner без host Docker socket в jobs.
+
+Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 
 VPS deployment отложен и не блокирует локальную RC4 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4; Claude вернулся к RC5 Telegram/notifications. Текущая ветка добавляет Windows local demo launcher с PostgreSQL persistence и mock providers. Launcher проверен полным restart и **18 Playwright passed + 4 live skipped** на `http://127.0.0.1:5173`; внешние API не вызывались.
 

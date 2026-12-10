@@ -3,6 +3,7 @@ import { useAuth } from "./auth/AuthContext";
 import { LoadingState } from "./components/States";
 import { DashboardPage } from "./pages/DashboardPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SourcePage } from "./pages/SourcePage";
 
@@ -23,6 +24,7 @@ function ProtectedLayout() {
         <a className="brand" href="/">AI Executive Co-pilot</a>
         <nav className="main-nav" aria-label="Основная навигация">
           <NavLink to="/" end>Приоритеты</NavLink>
+          <NavLink to="/calendar">Календарь</NavLink>
           <NavLink to="/integrations">Интеграции</NavLink>
         </nav>
         <div className="account-area">
@@ -43,6 +45,7 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedLayout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/sources/:sourceId" element={<SourcePage />} />
       </Route>

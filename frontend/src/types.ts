@@ -106,3 +106,73 @@ export interface YandexSyncResponse {
   last_uid: number;
   uid_validity: string;
 }
+
+
+export const YANDEX_CALENDAR_PROVIDER = "yandex_calendar";
+
+export interface YandexCalendarConnectRequest {
+  email: string;
+  password: string;
+}
+
+export type CalendarView = "day" | "week";
+
+export interface CalendarCollection {
+  calendar_id: string;
+  name: string;
+  color: string | null;
+  selected: boolean;
+}
+
+export interface CalendarListResponse {
+  calendars: CalendarCollection[];
+}
+
+export interface CalendarSchedulerStatus {
+  enabled: boolean;
+  active: boolean;
+  interval_seconds: number;
+  max_concurrent_syncs: number;
+}
+
+export interface CalendarSyncResponse {
+  connection_id: string;
+  imported_events: number;
+  updated_events: number;
+  deleted_events: number;
+  analyzed_events: number;
+  range_start: string;
+  range_end: string;
+}
+
+export interface CalendarEvent {
+  event_id: string;
+  calendar_id: string;
+  uid: string;
+  occurrence_id: string;
+  summary: string;
+  description: string | null;
+  location: string | null;
+  start_at: string;
+  end_at: string;
+  time_zone: string;
+  all_day: boolean;
+  status: string;
+  conflict_event_ids: string[];
+  source_id: string | null;
+  score?: number;
+  ai_summary?: string;
+  importance_reason?: string;
+  next_step?: string;
+}
+
+export interface DailyCalendarLoad {
+  date: string;
+  event_count: number;
+  total_minutes: number;
+}
+
+export interface CalendarEventsResponse {
+  events: CalendarEvent[];
+  daily_load: DailyCalendarLoad[];
+}

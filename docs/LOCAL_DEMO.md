@@ -27,7 +27,7 @@ Launcher:
 - email: `demo@example.test`;
 - локальный synthetic password: `local_demo_password_only`.
 
-На странице интеграций можно подключить Яндекс Почту с любыми явно synthetic credentials, выполнить verify и синхронизировать два mock письма. Реальный mailbox не вызывается. Dashboard содержит явно обозначенные DEMO/mock данные.
+На странице интеграций можно подключить Яндекс Почту с любыми явно synthetic credentials, выполнить verify и синхронизировать два mock письма. Для календаря доступны connect → CalDAV verify → выбор `DEMO: Рабочий календарь` → sync; страница `/calendar` показывает day/week, ближайшие встречи и synthetic conflict. Реальные mailbox/calendar не вызываются. Dashboard содержит явно обозначенные DEMO/mock данные.
 
 ## Остановка
 

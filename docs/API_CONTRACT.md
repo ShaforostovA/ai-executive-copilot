@@ -496,6 +496,8 @@ Typed client реализует auth/dashboard/source, `integrations`, Yandex `s
 
 `POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 
+RC4 frontend реализует typed Calendar client и все endpoints §10. Отдельная страница `/calendar` показывает day/week, upcoming, search/calendar filters, conflicts, daily load, meeting details и optional AI fields. Integration UI поддерживает Calendar connect/verify/selection/sync/revoke/scheduler. Просмотр events не вызывает CalDAV; source_id ведет на существующий internal source. Secrets не сохраняются в browser storage.
+
 ## 12. Порядок изменения контракта
 
 1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.

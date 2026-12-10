@@ -203,8 +203,8 @@ async function mockApi(page: Page): Promise<MockState> {
 
 async function connect(page: Page, password: string) {
   await page.getByLabel("Адрес Яндекс Почты").fill("technical-account@yandex.ru");
-  await page.getByLabel("Пароль приложения").fill(password);
-  await page.getByRole("button", { name: "Подключить" }).click();
+  await page.getByLabel("Пароль приложения", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Подключить", exact: true }).click();
   await expect(page.getByText("Учетные данные сохранены, вход еще не проверен")).toBeVisible();
 }
 
@@ -230,7 +230,7 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
 
   await connect(page, APP_PASSWORD);
   await expect(page.getByTestId("yandex-status")).toHaveText("Ожидает проверки");
-  await expect(page.getByLabel("Пароль приложения")).toHaveCount(0);
+  await expect(page.getByLabel("Пароль приложения", { exact: true })).toHaveCount(0);
   expect(state.connectRequests).toHaveLength(1);
   expect(state.connectRequests[0].body).toEqual({
     email: "technical-account@yandex.ru",
@@ -272,12 +272,12 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
   await expectNoHorizontalOverflow(page);
 
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Интеграции" }).click();
-  await page.getByRole("button", { name: "Отключить" }).click();
+  await page.getByRole("button", { name: "Отключить", exact: true }).click();
   await expect(page.getByRole("group", { name: "Отключить Яндекс Почту?" })).toBeFocused();
-  await page.getByRole("button", { name: "Да, отключить" }).click();
+  await page.getByRole("button", { name: "Да, отключить", exact: true }).click();
   await expect(page.getByText("Яндекс Почта отключена")).toBeVisible();
   await expect(page.getByTestId("yandex-status")).toHaveText("Отключено");
-  await expect(page.getByRole("button", { name: "Подключить" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Подключить", exact: true })).toBeVisible();
   expect(state.password).toBeNull();
   await expectNoSecretInBrowserStorage(page, APP_PASSWORD);
 });

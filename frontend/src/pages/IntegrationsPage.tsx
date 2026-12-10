@@ -17,8 +17,9 @@ import { OperationError } from "../components/OperationError";
 import { OriginBadge } from "../components/OriginBadge";
 import { SyncStatusMessage } from "../components/SyncStatusMessage";
 import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectForm";
+import { YandexCalendarIntegration } from "../components/YandexCalendarIntegration";
 import type { IntegrationStatus, YandexSchedulerStatus } from "../types";
-import { YANDEX_PROVIDER } from "../types";
+import { YANDEX_CALENDAR_PROVIDER, YANDEX_PROVIDER } from "../types";
 
 /** Legacy fallback for responses without credentials_configured; server state takes precedence. */
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
@@ -183,7 +184,8 @@ export function IntegrationsPage() {
 
   const list = integrations ?? [];
   const yandex = findYandexIntegration(list);
-  const others = list.filter((item) => item.provider !== YANDEX_PROVIDER);
+  const calendarIntegration = list.find((item) => item.provider === YANDEX_CALENDAR_PROVIDER);
+  const others = list.filter((item) => ![YANDEX_PROVIDER, YANDEX_CALENDAR_PROVIDER].includes(item.provider));
   const hasCredentials = yandex !== null &&
     (yandex.credentials_configured ?? knowledge !== "revoked");
   const revoked = knowledge === "revoked" || (yandex?.credentials_configured === false);
@@ -350,6 +352,8 @@ export function IntegrationsPage() {
           />
         ) : null}
       </article>
+
+      <YandexCalendarIntegration integration={calendarIntegration} />
 
       {others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">

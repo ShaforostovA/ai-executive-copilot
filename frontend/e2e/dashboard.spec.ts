@@ -36,17 +36,18 @@ test("real backend with mock providers completes the Yandex vertical slice", asy
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByRole("heading", { name: "Что требует внимания" })).toBeVisible();
   await page.goto("/integrations");
-  if (await page.getByRole("button", { name: "Отключить" }).count()) {
-    await page.getByRole("button", { name: "Отключить" }).click();
+  await expect(page.getByRole("heading", { name: "Яндекс Почта" })).toBeVisible();
+  if (await page.getByRole("button", { name: "Отключить", exact: true }).count()) {
+    await page.getByRole("button", { name: "Отключить", exact: true }).click();
     const revoked = page.waitForResponse((response) =>
       response.url().endsWith("/api/v1/integrations/yandex") && response.request().method() === "DELETE"
     );
-    await page.getByRole("button", { name: "Да, отключить" }).click();
+    await page.getByRole("button", { name: "Да, отключить", exact: true }).click();
     await revoked;
     await page.reload();
   }
   await page.getByLabel("Адрес Яндекс Почты").fill("technical-account@yandex.ru");
-  await page.getByLabel("Пароль приложения").fill("synthetic-local-app-password");
+  await page.getByLabel("Пароль приложения", { exact: true }).fill("synthetic-local-app-password");
   await page.getByRole("button", { name: "Подключить", exact: true }).click();
   await expect(page.getByText("Учетные данные сохранены, вход еще не проверен")).toBeVisible();
 
@@ -70,8 +71,49 @@ test("real backend with mock providers completes the Yandex vertical slice", asy
 
   await page.getByRole("navigation", { name: "Основная навигация" })
     .getByRole("link", { name: "Интеграции" }).click();
-  await page.getByRole("button", { name: "Отключить" }).click();
-  await page.getByRole("button", { name: "Да, отключить" }).click();
+  await page.getByRole("button", { name: "Отключить", exact: true }).click();
+  await page.getByRole("button", { name: "Да, отключить", exact: true }).click();
   await expect(page.getByText("Яндекс Почта отключена")).toBeVisible();
   await expect(page.getByRole("button", { name: "Подключить", exact: true })).toBeVisible();
+});
+
+
+test("mock Yandex Calendar connects, syncs and renders conflicts", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page.getByRole("heading", { name: "Что требует внимания" })).toBeVisible();
+  await page.goto("/integrations");
+  await expect(page.getByRole("heading", { name: "Яндекс Календарь" })).toBeVisible();
+  if (await page.getByRole("button", { name: "Отключить календарь" }).count()) {
+    await page.getByRole("button", { name: "Отключить календарь" }).click();
+    await page.getByRole("button", { name: "Да, отключить календарь" }).click();
+    await expect(page.getByText("Яндекс Календарь отключен. Пароль приложения удален с сервера."))
+      .toBeVisible();
+  }
+  await page.getByLabel("Email Яндекс ID").fill("calendar@example.test");
+  await page.getByLabel("Пароль приложения календаря").fill("synthetic-calendar-app-password");
+  await page.getByRole("button", { name: "Подключить календарь" }).click();
+  await expect(page.getByText("Учетные данные календаря сохранены. Проверка CalDAV еще не выполнялась."))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Проверить CalDAV" }).click();
+  await expect(page.getByText("Подключение к Яндекс Календарю подтверждено без AI-анализа."))
+    .toBeVisible();
+  await page.getByLabel("DEMO: Рабочий календарь").check();
+  await page.getByRole("button", { name: "Сохранить выбор" }).click();
+  await page.getByRole("button", { name: "Синхронизировать календарь" }).click();
+  await expect(page.getByText(/Синхронизация завершена: новых/)).toBeVisible();
+  await page.getByRole("link", { name: "Открыть календарь" }).click();
+  await page.getByRole("button", { name: "Вперед" }).click();
+  await expect(page.getByRole("heading", { name: "DEMO: Стратегическая сессия" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "DEMO: Пересекающееся ревью" })).toBeVisible();
+  await expect(page.getByText(/Конфликт расписания/).first()).toBeVisible();
+  await page.getByLabel("Поиск по событиям").fill("Стратегическая");
+  await expect(page.getByTestId("calendar-event")).toHaveCount(1);
+  await page.getByRole("button", { name: "Подробнее" }).click();
+  await expect(page.getByText("Synthetic quarterly strategy discussion; no real calendar is connected."))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Неделя" }).click();
+  await expect(page.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
 });

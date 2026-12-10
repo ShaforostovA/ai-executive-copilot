@@ -92,7 +92,7 @@ RC3 `v0.1.0-rc3` выпущен на `14d3f535071639507a0cc4f9c66c126df541e6f0`;
 1. Local demo launcher и roadmap;
 2. Calendar architecture + read-only Yandex CalDAV provider — реализовано в `feat/kimi/calendar-provider`, 6 provider contract tests, Issue #6;
 3. PostgreSQL sync/scheduler — `20261210_0003_rc4_calendar.py`, Issue #6, manual/auto sync, updates/deletions, 85 unit + 32 PostgreSQL integration;
-4. Frontend calendar day/week/upcoming/conflicts;
+4. Frontend calendar day/week/upcoming/conflicts — `feat/kimi/calendar-frontend`, 84 Vitest + 20 Playwright + 4 live skipped;
 5. AI semantic analysis + общий mail/calendar Dashboard;
 6. Full regression, RC4 docs и live acceptance protocol без real calls.
 

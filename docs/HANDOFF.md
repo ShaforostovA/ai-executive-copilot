@@ -135,7 +135,15 @@ Migration `20261210_0003_rc4_calendar.py` добавляет calendar_calendars/
 
 Проверки: **85 backend unit + 32 PostgreSQL integration = 117**, включая lifecycle, updates/deletes, tenant isolation, concurrent sync и scheduler. Только mock calendar. MR !28 ожидает runner queue; persistence зависит от него. Следующий этап — frontend Calendar.
 
-## 12. Как продолжить
+## 12. RC4 frontend Calendar
+
+Реализованы typed calendar API client, `/calendar` route/navigation, day/week controls, upcoming, search/calendar filter, conflicts, workload, meeting details и optional AI fields. Отдельный `YandexCalendarIntegration` поддерживает connect/verify/selection/sync/revoke/scheduler без browser secret storage. Mail UI сохранен; E2E selectors сделаны exact для совместимости двух integrations.
+
+Проверки: **84 Vitest**, **20 Playwright passed + 4 live skipped**, включая desktop/mobile mock calendar и существующий mail flow. Production build/ESLint/TypeScript/npm audit PASS. Local demo launcher выполняет полный сценарий.
+
+Shared Runner quota исчерпана; MR !28/!29 и frontend MR не объединяются до успешного CI. Подготавливается self-hosted project runner с Docker executor, privileged=false и без host Docker socket в jobs. Следующий MR — AI calendar + общий Dashboard.
+
+## 13. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.
