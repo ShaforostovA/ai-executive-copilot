@@ -19,7 +19,7 @@
 | 7 | `feat/claude/rc5-calendar-notifications` | `1748297` | календарные уведомления по контракту RC4 (`docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`), миграция `rc5_20261210_0002` |
 | 8 | `feat/claude/rc5-review-hardening` | последняя | исправления по ревью (`docs/RC5_REVIEW.md`), протокол совместной приемки (`docs/RC4_RC5_JOINT_ACCEPTANCE.md`) |
 
-Публикация: `glab` (аккаунт второго разработчика) скриптом `claude-handoff/rc5-publish/publish-rc5.ps1` — push без force, 7 stacked MR (этапы 1–7) и 4 Issues без дублей; этап 8 — `publish-rc5-stage8.ps1`. MR и Issues — метка `rc5` в GitLab, номера фиксируются в разделе 10 после публикации. Merge выполняет владелец после согласования порядка RC4/RC5.
+Публикация: `glab` (аккаунт второго разработчика) скриптом `claude-handoff/rc5-publish/publish-rc5.ps1` — push без force, 7 stacked MR (этапы 1–7) и 4 Issues без дублей; этап 8 — `publish-rc5-stage8.ps1`. MR и Issues — раздел 10. Merge выполняет владелец после согласования порядка RC4/RC5.
 
 ## 2. Реализовано (mock-tested)
 
@@ -115,7 +115,7 @@ Merge revision создает **Kimi** в интеграционной ветк�
 2. **Контракт RC4**, на который опирается RC5: `CalendarService.events(principal, start, end)` читает только `self.session` и требует непустой диапазон; поля `CalendarEventView`; `deadline_event_ids`; исключение `CANCELLED`; удаление `CalendarEventRecord`/`SourceMessage` при отмене и `AnalysisResult` при изменении; `Connection.provider == "yandex_calendar"`. Регрессию поймает `test_rc5_rc4_adapter_postgres.py` (включая перенос и удаление события). Предложение — публичная функция чтения (Issue «RC4 → RC5: публичное чтение событий»).
 3. **Вопросы к RC4** (из ревью): `events()` не фильтрует `calendar_calendars.selected`; all-day события считаются конфликтами (RC5 их игнорирует); совместный Playwright на общей БД с лимитом 3 AI-запроса/мин дает 3 failed и на чистой ветке RC4 — нужна изоляция БД между проектами или лимит в E2E (`docs/RC4_RC5_JOINT_ACCEPTANCE.md` §5).
 4. **Дедлайны из писем**: в `analysis_results` нет срока (Issue про `deadline_at`).
-5. **CI**: включить `tests/integration` целиком в `backend:integration`.
+5. **CI**: Kimi перевел `backend:integration` на весь `tests/integration` (#9); подтвердить на первом pipeline.
 6. **Live acceptance**: `docs/TELEGRAM_LIVE_ACCEPTANCE.md`, только с отдельным тестовым ботом и разрешения владельца.
 7. После восстановления runner: обновить ветки от `main`, выполнить `docs/RC4_RC5_JOINT_ACCEPTANCE.md`, один pipeline на MR.
 
@@ -139,17 +139,18 @@ python -m copilot_api.telegram worker
 - Webhook не реализован (long polling достаточно); AI-резюмирование дайджеста не реализовано.
 - `tzdata` не добавлялась: используется встроенная таблица российских зон.
 
-## 10. Публикация (заполняется после запуска скриптов владельцем)
+## 10. Публикация (10.12.2026, `glab`, аккаунт второго разработчика)
 
-| Этап | Ветка | MR | Target |
-|---|---|---|---|
-| 1 | `feat/claude/rc5-telegram-architecture` | — | `main` |
-| 2 | `feat/claude/rc5-telegram-linking` | — | этап 1 |
-| 3 | `feat/claude/rc5-notification-outbox` | — | этап 2 |
-| 4 | `feat/claude/rc5-telegram-bot` | — | этап 3 |
-| 5 | `feat/claude/rc5-telegram-frontend` | — | этап 4 |
-| 6 | `feat/claude/rc5-docs-regression` | — | этап 5 |
-| 7 | `feat/claude/rc5-calendar-notifications` | — | этап 6 |
-| 8 | `feat/claude/rc5-review-hardening` | — | этап 7 |
+| Этап | Ветка | SHA | MR | Target |
+|---|---|---|---|---|
+| 1 | `feat/claude/rc5-telegram-architecture` | `2d4b03d` | !35 | `main` |
+| 2 | `feat/claude/rc5-telegram-linking` | `d467a37` | !36 | этап 1 |
+| 3 | `feat/claude/rc5-notification-outbox` | `9a8c4b9` | !37 | этап 2 |
+| 4 | `feat/claude/rc5-telegram-bot` | `7611755` | !38 | этап 3 |
+| 5 | `feat/claude/rc5-telegram-frontend` | `a80d945` | !39 | этап 4 |
+| 6 | `feat/claude/rc5-docs-regression` | `a8822dd` | !40 | этап 5 |
+| 7 | `feat/claude/rc5-calendar-notifications` | `1748297` | !41 | этап 6 |
+| 8 | `feat/claude/rc5-review-hardening` | `9edc129` + этот документ | !42 | этап 7 |
+| RC8 | `feat/claude/rc8-transcription-design` | `7b9f129` | !43 (Draft) | `main` |
 
-Issues RC5: CI для PostgreSQL tests; порядок merge RC4 + RC5; срок в AI-анализе; публичное чтение событий RC4. Связанные: #6 (контракт RC4), #7 (runner).
+Issues: #9 (PostgreSQL tests в CI — Kimi уже перевел pipeline на весь `tests/integration`, осталось подтвердить на первом pipeline), #10 (порядок merge RC4 + RC5, Alembic), #11 (срок в AI-анализе), #12 (публичное чтение событий RC4). Связанные: #6, #7. Все MR — `ci-blocked` до запуска pipeline на self-hosted runner; merge выполняет владелец.
