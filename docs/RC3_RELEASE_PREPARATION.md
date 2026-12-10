@@ -88,6 +88,8 @@ docker image inspect --format '{{.RepoTags}} {{.Os}}/{{.Architecture}} {{.Id}}' 
 
 Размеры и фактические SHA-256 фиксируются в итоговом отчете владельца, а не hardcode в runbook.
 
+Дополнительный production-style smoke использует `infra/scripts/release_smoke.sh` и только synthetic credentials. На Windows передать проектный interpreter явно: `PYTHON=backend/.venv/Scripts/python.exe`; на Linux используется `python3`. Script проверяет migrations, backup/restore+Fernet, local HTTPS, CSRF/CORS, cookie flags, login rate limit и memory limits без GigaChat/IMAP calls.
+
 ## 6. Границы готовности
 
 - Live functional MVP подтвержден 09.12.2026, исторический process FAIL сохранен.
