@@ -16,9 +16,10 @@
 | 4 | `feat/claude/rc5-telegram-bot` | `7611755` | команды бота, polling, CLI, `compose.telegram.yml` |
 | 5 | `feat/claude/rc5-telegram-frontend` | `a80d945` | Telegram card, страница уведомлений, Vitest, Playwright |
 | 6 | `feat/claude/rc5-docs-regression` | `a8822dd` | worker/live-acceptance docs, handoff, regression |
-| 7 | `feat/claude/rc5-calendar-notifications` | последняя | календарные уведомления по контракту RC4 (`docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`), миграция `rc5_20261210_0002` |
+| 7 | `feat/claude/rc5-calendar-notifications` | `1748297` | календарные уведомления по контракту RC4 (`docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`), миграция `rc5_20261210_0002` |
+| 8 | `feat/claude/rc5-review-hardening` | последняя | исправления по ревью (`docs/RC5_REVIEW.md`), протокол совместной приемки (`docs/RC4_RC5_JOINT_ACCEPTANCE.md`) |
 
-MR и Issues: см. GitLab с меткой `rc5`. Merge выполняет владелец после согласования порядка RC4/RC5.
+Публикация: `glab` (аккаунт второго разработчика) скриптом `claude-handoff/rc5-publish/publish-rc5.ps1` — push без force, 7 stacked MR (этапы 1–7) и 4 Issues без дублей; этап 8 — `publish-rc5-stage8.ps1`. MR и Issues — метка `rc5` в GitLab, номера фиксируются в разделе 10 после публикации. Merge выполняет владелец после согласования порядка RC4/RC5.
 
 ## 2. Реализовано (mock-tested)
 
@@ -55,19 +56,17 @@ MR и Issues: см. GitLab с меткой `rc5`. Merge выполняет вл�
 
 ## 3. Проверки (Linux, Python 3.13 + `requirements.lock`, Node 22 / npm 10)
 
-| Проверка | Результат (этап 7) |
+| Проверка | Результат (этап 8) |
 |---|---|
 | Ruff check / format, compileall, `pip check` | PASS |
-| Backend unit (без integration) | 114 passed (77 существующих + 37 RC5) |
-| PostgreSQL integration | 67 passed (28 существующих + 39 RC5), 1 module skipped (`test_rc5_rc4_adapter_postgres.py` — выполняется только при наличии RC4) |
-| Alembic `downgrade base` → `upgrade head`, 1 head (`rc5_20261210_0002`); drift RC5 | PASS; drift только в существующих `auth_sessions`/`organizations` (было до RC5) |
-| **Пробный merge с `origin/feat/kimi/rc4-final-regression@220f017`** (локальная временная ветка, удалена, не push) | конфликты: `routers/__init__.py`, `IntegrationsPage.tsx` (оба тривиальные — оставить обе стороны); 2 heads → пустая merge revision → 1 head; `downgrade base` → `upgrade head` PASS; **194 backend tests passed**, включая RC4 tests и adapter test RC4↔RC5; frontend typecheck/lint PASS, Vitest 101 passed |
-| Frontend ESLint / TypeScript | PASS |
-| Vitest | 94 passed (78 + 16 RC5) |
-| Playwright desktop + mobile | 24 passed, 4 live skipped; real-backend через `mock_vertical_slice_server.py`, как в CI |
-| Vite/PWA build | PASS |
-| Docker builds | **не выполнялись**: Docker Hub недоступен из среды Claude |
-| GitLab CI | **CI BLOCKED** — исчерпана квота shared runners; pipelines запускает владелец |
+| Backend unit (без integration) | 115 passed |
+| PostgreSQL integration | 80 passed (28 существующих + 52 RC5), 1 module skipped (`test_rc5_rc4_adapter_postgres.py` — только при наличии RC4); 3 прогона подряд без нестабильностей |
+| Alembic `downgrade base` → `upgrade head`, 1 head (`rc5_20261210_0002`) | PASS; drift только в существующих `auth_sessions`/`organizations` |
+| **Объединенный кандидат RC4 + RC5** (локально, не push; `docs/RC4_RC5_JOINT_ACCEPTANCE.md` §11) | 1 head после merge revision; RC3 → кандидат → RC3 без изменения почтовых данных; **208 passed, 1 skipped**; Vitest 101; Playwright desktop 13 + mobile 13 passed (свежая БД на проект); compose 6/6 |
+| Frontend ESLint / TypeScript / Vitest / build | PASS / PASS / 94 passed / PASS |
+| Playwright desktop + mobile (RC5 без RC4) | 24 passed, 4 live skipped |
+| Docker builds | **не выполнялись**: нет доступа к Docker Hub и Docker daemon |
+| GitLab CI | **CI BLOCKED** — квота shared runners исчерпана; self-hosted runner — #7 |
 
 PostgreSQL 16 локально вместо 17 (Docker Hub недоступен). Сквозной сценарий «synthetic письмо → mock AI → PostgreSQL → outbox → mock Telegram → SENT» покрыт `test_end_to_end_mail_analysis_to_mock_telegram`.
 
@@ -111,12 +110,13 @@ alembic heads   # 1 head: 20261210_0004_merge_rc4_rc5
 
 ## 7. Зависимости от RC4 и следующие шаги
 
-1. **Порядок merge RC4/RC5** — решение владельца и Kimi (Issue «порядок merge»). Ветки RC4 и RC5 не объединялись; пробный merge — только локально.
-2. **Контракт RC4**, на который опирается RC5: `CalendarService.events(principal, start, end)` читает только `self.session`; поля `CalendarEventView`; `deadline_event_ids`; исключение `CANCELLED`; удаление `AnalysisResult` при изменении события; `Connection.provider == "yandex_calendar"`. Изменение любого пункта ломает `RC4CalendarFeed` — это поймает `test_rc5_rc4_adapter_postgres.py`. Предложение: публичная функция чтения событий без построения `CalendarService` (Issue).
-3. **Дедлайны из писем**: в `analysis_results` нет срока (Issue про `deadline_at`). Календарные дедлайны работают через эвристику RC4.
-4. **CI**: включить `tests/integration` целиком в `backend:integration` (Issue для Kimi).
-5. **Live acceptance**: `docs/TELEGRAM_LIVE_ACCEPTANCE.md`, только с отдельным тестовым ботом и разрешения владельца.
-6. После подключения self-hosted runner: обновить ветки от `main`, разрешить конфликты `routers/__init__.py` и `IntegrationsPage.tsx`, добавить merge revision, повторно прогнать pipelines.
+1. **Порядок merge RC4/RC5** — решение владельца и Kimi (Issue «RC4 + RC5: порядок merge…»). Рекомендуемый порядок: RC4 (!33) → цепочка RC5 → пустая merge revision `20261210_0004_merge_rc4_rc5` вторым вливающимся. Ветки RC4 и RC5 не объединялись; пробные merge — только локально.
+2. **Контракт RC4**, на который опирается RC5: `CalendarService.events(principal, start, end)` читает только `self.session` и требует непустой диапазон; поля `CalendarEventView`; `deadline_event_ids`; исключение `CANCELLED`; удаление `CalendarEventRecord`/`SourceMessage` при отмене и `AnalysisResult` при изменении; `Connection.provider == "yandex_calendar"`. Регрессию поймает `test_rc5_rc4_adapter_postgres.py` (включая перенос и удаление события). Предложение — публичная функция чтения (Issue «RC4 → RC5: публичное чтение событий»).
+3. **Вопросы к RC4** (из ревью): `events()` не фильтрует `calendar_calendars.selected`; all-day события считаются конфликтами (RC5 их игнорирует); совместный Playwright на общей БД с лимитом 3 AI-запроса/мин дает 3 failed и на чистой ветке RC4 — нужна изоляция БД между проектами или лимит в E2E (`docs/RC4_RC5_JOINT_ACCEPTANCE.md` §5).
+4. **Дедлайны из писем**: в `analysis_results` нет срока (Issue про `deadline_at`).
+5. **CI**: включить `tests/integration` целиком в `backend:integration`.
+6. **Live acceptance**: `docs/TELEGRAM_LIVE_ACCEPTANCE.md`, только с отдельным тестовым ботом и разрешения владельца.
+7. После восстановления runner: обновить ветки от `main`, выполнить `docs/RC4_RC5_JOINT_ACCEPTANCE.md`, один pipeline на MR.
 
 ## 8. Локальный запуск
 
@@ -137,3 +137,18 @@ python -m copilot_api.telegram worker
 - «Необработанных» событий в модели нет — дайджест берет новые за период.
 - Webhook не реализован (long polling достаточно); AI-резюмирование дайджеста не реализовано.
 - `tzdata` не добавлялась: используется встроенная таблица российских зон.
+
+## 10. Публикация (заполняется после запуска скриптов владельцем)
+
+| Этап | Ветка | MR | Target |
+|---|---|---|---|
+| 1 | `feat/claude/rc5-telegram-architecture` | — | `main` |
+| 2 | `feat/claude/rc5-telegram-linking` | — | этап 1 |
+| 3 | `feat/claude/rc5-notification-outbox` | — | этап 2 |
+| 4 | `feat/claude/rc5-telegram-bot` | — | этап 3 |
+| 5 | `feat/claude/rc5-telegram-frontend` | — | этап 4 |
+| 6 | `feat/claude/rc5-docs-regression` | — | этап 5 |
+| 7 | `feat/claude/rc5-calendar-notifications` | — | этап 6 |
+| 8 | `feat/claude/rc5-review-hardening` | — | этап 7 |
+
+Issues RC5: CI для PostgreSQL tests; порядок merge RC4 + RC5; срок в AI-анализе; публичное чтение событий RC4. Связанные: #6 (контракт RC4), #7 (runner).
