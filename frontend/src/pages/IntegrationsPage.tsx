@@ -20,6 +20,7 @@ import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectFor
 import { YandexCalendarIntegration } from "../components/YandexCalendarIntegration";
 import type { IntegrationStatus, YandexSchedulerStatus } from "../types";
 import { YANDEX_CALENDAR_PROVIDER, YANDEX_PROVIDER } from "../types";
+import { TelegramIntegrationCard } from "../telegram/TelegramIntegrationCard";
 
 /** Legacy fallback for responses without credentials_configured; server state takes precedence. */
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
@@ -354,6 +355,7 @@ export function IntegrationsPage() {
       </article>
 
       <YandexCalendarIntegration integration={calendarIntegration} />
+      <TelegramIntegrationCard />
 
       {others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">
