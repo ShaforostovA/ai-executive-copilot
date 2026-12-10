@@ -166,8 +166,11 @@ def render_agenda(agenda: Agenda, context: RenderContext) -> list[str]:
     return lines
 
 
-def render_digest(data: DigestData, context: RenderContext) -> str:
-    title = "☀️ <b>Утренний дайджест</b>" if data.kind == "morning" else "🌙 <b>Вечерняя сводка</b>"
+def render_digest(data: DigestData, context: RenderContext, title: str | None = None) -> str:
+    if title is None:
+        title = (
+            "☀️ <b>Утренний дайджест</b>" if data.kind == "morning" else "🌙 <b>Вечерняя сводка</b>"
+        )
     lines = [f"{title} · {h(data.period_label)}", render_counts(data.counts)]
     urgent = [item for item in data.top if item.score >= 80]
     if urgent:
