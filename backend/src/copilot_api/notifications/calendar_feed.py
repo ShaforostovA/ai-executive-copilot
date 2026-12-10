@@ -266,6 +266,7 @@ class RC4CalendarFeed:
         ).first()
         if connected is None:
             return unavailable(CALENDAR_NOT_CONNECTED)
+        end = max(end, start + timedelta(seconds=1))  # RC4 rejects empty ranges
         principal = SimpleNamespace(organization_id=organization_id, user_id=owner_id)
         reader = SimpleNamespace(session=session)
         try:
