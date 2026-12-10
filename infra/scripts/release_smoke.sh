@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+PYTHON=${PYTHON:-python3}
+
 : "${POSTGRES_USER:?Set POSTGRES_USER}"
 : "${POSTGRES_DB:?Set POSTGRES_DB}"
 : "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
@@ -103,7 +105,7 @@ test "$postgres_memory" = 1073741824
 test "$frontend_memory" = 268435456
 test "$caddy_memory" = 268435456
 test "$migrate_memory" = 536870912
-python3 - <<'PY'
+"$PYTHON" - <<'PY'
 import json
 print(json.dumps({
     "backup_restore": "passed",
