@@ -1,10 +1,9 @@
-import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import TypeVar
 from uuid import UUID, uuid5
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.credentials import CredentialCipher, CredentialEncryptionError
@@ -19,11 +18,11 @@ from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.common import DataOrigin, IntegrationState
 from copilot_api.schemas.dashboard import IntegrationStatus, SourceDetail
 from copilot_api.schemas.yandex import YandexSyncResponse
+from copilot_api.services.locking import run_owner_integration_lock
 from copilot_api.services.workflow import AnalysisWorkflowService
 
 _PROVIDER = "yandex_email"
 _SOURCE_NAMESPACE = UUID("77777777-7777-4777-8777-777777777777")
-_LOCK_RETRY_DELAY_SECONDS = 0.1
 _DETAIL_UNVERIFIED = "Yandex Mail credentials saved; IMAP verification has not completed."
 _DETAIL_VERIFIED = "Yandex Mail credentials verified; no successful sync yet."
 _DETAIL_VERIFIED_EXISTING = "Yandex Mail credentials verified; last successful sync preserved."
@@ -157,18 +156,9 @@ class YandexMailService:
         principal: Principal,
         operation: Callable[[], Awaitable[_T]],
     ) -> _T:
-        lock_key = f"{principal.organization_id}:{principal.user_id}:{_PROVIDER}"
-        while True:
-            async with self.session.bind.begin() as lock_connection:
-                acquired = (
-                    await lock_connection.execute(
-                        text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"),
-                        {"key": lock_key},
-                    )
-                ).scalar_one()
-                if acquired:
-                    return await operation()
-            await asyncio.sleep(_LOCK_RETRY_DELAY_SECONDS)
+        return await run_owner_integration_lock(
+            session=self.session, principal=principal, provider=_PROVIDER, operation=operation
+        )
 
     async def _sync(
         self,

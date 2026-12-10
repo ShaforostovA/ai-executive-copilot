@@ -3,9 +3,9 @@ import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 import pytest_asyncio
@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from copilot_api.core.config import Settings
 from copilot_api.core.security import hash_password, hash_session_token
+from copilot_api.infrastructure.calendar.mock import MockCalendarProvider
+from copilot_api.infrastructure.calendar.models import CalendarNetworkError
 from copilot_api.infrastructure.credentials import CredentialCipher
 from copilot_api.infrastructure.database.engine import (
     create_database_engine,
@@ -27,6 +29,7 @@ from copilot_api.infrastructure.database.models import (
     AIRequest,
     AnalysisResult,
     AuthSession,
+    CalendarEventRecord,
     Connection,
     IntegrationCredential,
     Organization,
@@ -54,6 +57,8 @@ from copilot_api.schemas.common import DataOrigin, IntegrationState
 from copilot_api.schemas.dashboard import AttentionItem, SourceDetail
 from copilot_api.schemas.workflow import SyntheticAnalysisRequest
 from copilot_api.services.auth import AuthService
+from copilot_api.services.calendar import CalendarIntegrationError, CalendarService
+from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
 from copilot_api.services.dependencies import get_analysis_provider
 from copilot_api.services.maintenance import cleanup_expired_sessions
 from copilot_api.services.workflow import AnalysisWorkflowService
@@ -1654,3 +1659,224 @@ async def test_live_completion_limit_survives_ai_request_ledger_clear(
 
     with pytest.raises(LiveCompletionLimitError):
         LiveCompletionLimiter(counter_path, 1).consume()
+
+
+def calendar_principal(organization: Organization, owner: User) -> Principal:
+    return Principal(
+        user_id=owner.id,
+        organization_id=organization.id,
+        organization_slug=organization.slug,
+        email=owner.email,
+    )
+
+
+def calendar_service(
+    session: AsyncSession,
+    provider: MockCalendarProvider,
+    encryption_key: str,
+) -> CalendarService:
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        credential_encryption_key=SecretStr(encryption_key),
+    )
+    return CalendarService(
+        session,
+        provider,
+        CredentialCipher(SecretStr(encryption_key)),
+        settings,
+    )
+
+
+@pytest.mark.asyncio
+async def test_calendar_lifecycle_updates_deletions_and_credentials(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session, "calendar-life", "calendar-life@example.test"
+    )
+    principal = calendar_principal(organization, owner)
+    provider = MockCalendarProvider()
+    key = Fernet.generate_key().decode("ascii")
+    service = calendar_service(db_session, provider, key)
+    app_password = "synthetic-calendar-app-password"
+
+    integration = await service.connect(principal, owner.email, app_password)
+    assert integration.status is IntegrationState.NOT_CONFIGURED
+    assert integration.credentials_configured is True
+    credential = (await db_session.execute(select(IntegrationCredential))).scalar_one()
+    assert app_password not in credential.ciphertext
+    assert owner.email not in credential.ciphertext
+
+    integration = await service.verify(principal)
+    assert integration.status is IntegrationState.CONNECTED
+    calendars = await service.list_calendars(principal)
+    assert len(calendars) == 2
+    await service.select_calendars(principal, ["mock-work"])
+    result = await service.sync(principal)
+    assert result.imported_events == 2
+    assert result.analyzed_events == 0
+    assert (
+        await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
+    ).scalar_one() == 2
+    sources = (
+        (
+            await db_session.execute(
+                select(SourceMessage).where(SourceMessage.source_type == "yandex_calendar")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {source.data_origin for source in sources} == {DataOrigin.DEMO.value}
+    assert provider.list_calls == 1
+
+    repeated = await service.sync(principal)
+    assert repeated.imported_events == 0
+    assert repeated.updated_events == 0
+    assert repeated.deleted_events == 0
+
+    changed = provider.events[0]
+    changed.summary = "DEMO: Updated strategy"
+    changed.etag = "strategy-v2"
+    changed.sequence = 2
+    changed_result = await service.sync(principal)
+    assert changed_result.updated_events == 1
+    updated_source = await db_session.get(
+        SourceMessage,
+        uuid5(
+            UUID("66666666-6666-4666-8666-666666666666"),
+            f"{organization.id}:{owner.id}:mock-work:{changed.occurrence_id}",
+        ),
+    )
+    assert updated_source.title == "DEMO: Updated strategy"
+
+    provider.deleted_hrefs.add(changed.resource_href)
+    deleted_result = await service.sync(principal)
+    assert deleted_result.deleted_events == 1
+    assert (
+        await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
+    ).scalar_one() == 1
+
+    await service.revoke(principal)
+    assert (
+        await db_session.execute(select(func.count()).select_from(IntegrationCredential))
+    ).scalar_one() == 0
+    assert all(not item.selected for item in await service.list_calendars(principal))
+    with pytest.raises(CalendarIntegrationError):
+        await service.sync(principal)
+
+
+@pytest.mark.asyncio
+async def test_calendar_tenant_isolation(db_session: AsyncSession) -> None:
+    organization_a, owner_a = await create_user(db_session, "calendar-a", "calendar-a@example.test")
+    organization_b, owner_b = await create_user(db_session, "calendar-b", "calendar-b@example.test")
+    key = Fernet.generate_key().decode("ascii")
+    provider = MockCalendarProvider()
+    service_a = calendar_service(db_session, provider, key)
+    await service_a.connect(
+        calendar_principal(organization_a, owner_a), owner_a.email, "synthetic-calendar-password"
+    )
+    await service_a.verify(calendar_principal(organization_a, owner_a))
+
+    service_b = calendar_service(db_session, provider, key)
+    principal_b = calendar_principal(organization_b, owner_b)
+    assert await service_b.list_calendars(principal_b) == []
+    with pytest.raises(CalendarIntegrationError):
+        await service_b.select_calendars(principal_b, ["mock-work"])
+    with pytest.raises(CalendarIntegrationError):
+        await service_b.sync(principal_b)
+    start = datetime.now(UTC) - timedelta(days=1)
+    end = datetime.now(UTC) + timedelta(days=60)
+    assert (await service_b.events(principal_b, start, end)).events == []
+
+
+@pytest.mark.asyncio
+async def test_calendar_concurrent_sync_is_serialized(db_session: AsyncSession) -> None:
+    organization, owner = await create_user(
+        db_session, "calendar-race", "calendar-race@example.test"
+    )
+    principal = calendar_principal(organization, owner)
+    key = Fernet.generate_key().decode("ascii")
+
+    class SlowMockCalendarProvider(MockCalendarProvider):
+        async def fetch_new(self, *args, **kwargs):
+            raise AssertionError("Unused")
+
+        async def fetch_events(self, *args, **kwargs):
+            await asyncio.sleep(0.05)
+            return await super().fetch_events(*args, **kwargs)
+
+    provider = SlowMockCalendarProvider()
+    service = calendar_service(db_session, provider, key)
+    await service.connect(principal, owner.email, "synthetic-calendar-password")
+    await service.verify(principal)
+    await service.select_calendars(principal, ["mock-work"])
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    async with factory() as first_session, factory() as second_session:
+        first = calendar_service(first_session, provider, key)
+        second = calendar_service(second_session, provider, key)
+        results = await asyncio.gather(first.sync(principal), second.sync(principal))
+
+    assert sorted(result.imported_events for result in results) == [0, 2]
+    assert (
+        await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
+    ).scalar_one() == 2
+
+
+class FailingMockCalendarProvider(MockCalendarProvider):
+    async def fetch_events(self, *args, **kwargs):
+        raise CalendarNetworkError("Synthetic calendar outage")
+
+
+@pytest.mark.asyncio
+async def test_calendar_scheduler_success_backoff_and_revoked_skip(
+    db_session: AsyncSession,
+) -> None:
+    organization, owner = await create_user(
+        db_session, "calendar-scheduler", "calendar-scheduler@example.test"
+    )
+    principal = calendar_principal(organization, owner)
+    key = Fernet.generate_key().decode("ascii")
+    provider = MockCalendarProvider()
+    service = calendar_service(db_session, provider, key)
+    await service.connect(principal, owner.email, "synthetic-calendar-password")
+    await service.verify(principal)
+    await service.select_calendars(principal, ["mock-work"])
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        calendar_auto_sync_enabled=True,
+        credential_encryption_key=SecretStr(key),
+    )
+    scheduler = CalendarSyncScheduler(
+        factory,
+        settings,
+        calendar_client_factory=lambda: provider,
+        credential_cipher=CredentialCipher(SecretStr(key)),
+        clock=lambda: 1000.0,
+    )
+
+    assert scheduler.active is True
+    await scheduler.run_once()
+    assert scheduler.running == set()
+    assert (
+        await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
+    ).scalar_one() == 2
+
+    failing_provider = FailingMockCalendarProvider()
+    failing_scheduler = CalendarSyncScheduler(
+        factory,
+        settings,
+        calendar_client_factory=lambda: failing_provider,
+        credential_cipher=CredentialCipher(SecretStr(key)),
+        clock=lambda: 1000.0,
+    )
+    await failing_scheduler.run_once()
+    assert failing_scheduler.retry_after[(organization.id, owner.id)] == 1030.0
+    await failing_scheduler.run_once()
+    assert failing_scheduler.failure_counts[(organization.id, owner.id)] == 1
+
+    await service.revoke(principal)
+    assert await scheduler._list_candidates() == []

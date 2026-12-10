@@ -2,7 +2,7 @@
 
 Дата: 10.12.2026.
 
-База: `origin/main@7cfb7826a17631f8d04a9848702295e4a173b688` (после MR !27) плюс `feat/kimi/calendar-provider`.
+База: MR !28 provider commit `90f9c684a404e0b1129c46128754cd279ca62e34` плюс `feat/kimi/calendar-persistence`; сначала merge !28 после CI, затем синхронизация с main.
 
 VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет RC4 Calendar, Claude — RC5 Telegram/notifications через собственные ветки и GitLab Issues для общих API/DB/scheduler dependencies. Текущий этап: Windows launcher `Start-LocalDemo.ps1`/`Stop-LocalDemo.ps1`, `docs/LOCAL_DEMO.md`, persistent PostgreSQL и mock providers без внешних API.
 
@@ -127,7 +127,15 @@ Audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Pl
 
 Provider contract: **6 passed** на MockTransport, без реального Yandex. Live home discovery/CalDAV responses остаются NOT TESTED. Следующий MR: PostgreSQL persistence, routes, manual/scheduled sync и migration `20261210_0003_rc4_calendar.py`.
 
-## 11. Как продолжить
+## 11. RC4 persistence и scheduler
+
+Migration `20261210_0003_rc4_calendar.py` добавляет calendar_calendars/events/sync_state и source links. Реализованы connect/verify/list/selection/sync/revoke, local events API, conflicts/daily load, per-owner advisory lock и bounded CalendarSyncScheduler с backoff/cancellation/revoked skip. Production auto sync=false.
+
+Обновления используют ETag+content hash; deleted/cancelled/full-range missing events удаляются. Verify не продвигает sync tokens. Tenant/owner и Fernet encryption сохранены. `API_CONTRACT.md` содержит exact API для RC5.
+
+Проверки: **85 backend unit + 32 PostgreSQL integration = 117**, включая lifecycle, updates/deletes, tenant isolation, concurrent sync и scheduler. Только mock calendar. MR !28 ожидает runner queue; persistence зависит от него. Следующий этап — frontend Calendar.
+
+## 12. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

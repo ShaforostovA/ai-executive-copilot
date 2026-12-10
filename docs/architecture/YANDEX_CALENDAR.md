@@ -57,6 +57,10 @@ Persistence должен:
 - сохранять sync tokens только после успешного commit;
 - не вызывать AI для unchanged ETag/sequence content.
 
-## 6. Следующие MR
+## 6. Persistence и scheduler
 
-MR persistence добавит `20261210_0003_rc4_calendar.py`, selected calendars, sync state, manual/scheduled sync и API из Issue #6. Frontend и AI/Dashboard будут отдельными MR. Scheduler default disabled; Redis/Celery не добавляются. RC5 Telegram может использовать source_type=`yandex_calendar` и итоговый API_CONTRACT без изменения calendar migration.
+MR `feat/kimi/calendar-persistence` реализует migration `20261210_0003_rc4_calendar.py`, selected calendars, sync state, manual/scheduled sync и API из Issue #6. Per-owner advisory lock переиспользован с mail через общий helper. Scheduler bounded, default disabled; Redis/Celery не добавляются.
+
+Events обновляются по stable occurrence key, content hash предотвращает repeat AI. Cancelled/deleted/full-range missing events удаляются. Tokens коммитятся per-calendar после обработки, discovery их не продвигает. SourceMessage/AnalysisResult связываются через `source_id` для Dashboard и RC5 notifications.
+
+Frontend и AI/Dashboard будут отдельными MR. RC5 Telegram может использовать source_type=`yandex_calendar` и итоговый API_CONTRACT без изменения calendar migration.

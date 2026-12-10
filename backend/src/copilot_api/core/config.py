@@ -43,7 +43,15 @@ class Settings(BaseSettings):
     yandex_auto_sync_retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
     calendar_caldav_base_url: AnyHttpUrl = "https://caldav.yandex.ru"
     calendar_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    calendar_verify_rate_limit_attempts: int = Field(default=5, ge=1, le=100)
     calendar_default_timezone: str = "Europe/Moscow"
+    calendar_sync_past_days: int = Field(default=7, ge=0, le=30)
+    calendar_sync_future_days: int = Field(default=60, ge=1, le=366)
+    calendar_auto_sync_enabled: bool = False
+    calendar_auto_sync_interval_seconds: int = Field(default=300, ge=30, le=86400)
+    calendar_auto_sync_max_concurrent: int = Field(default=2, ge=1, le=4)
+    calendar_auto_sync_retry_base_seconds: float = Field(default=30.0, gt=0, le=3600)
+    calendar_auto_sync_retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
 
     gigachat_enabled: bool = False
     gigachat_credentials: SecretStr | None = None
@@ -94,6 +102,8 @@ class Settings(BaseSettings):
     def validate_runtime_mode(self) -> "Settings":
         if self.yandex_auto_sync_retry_max_seconds < self.yandex_auto_sync_retry_base_seconds:
             raise ValueError("Yandex auto sync retry max must be >= retry base.")
+        if self.calendar_auto_sync_retry_max_seconds < self.calendar_auto_sync_retry_base_seconds:
+            raise ValueError("Calendar auto sync retry max must be >= retry base.")
         if self.environment == "production" and self.use_demo_repository:
             raise ValueError("DEMO repository cannot be enabled in production.")
         if self.environment == "production" and not self.session_cookie_secure:

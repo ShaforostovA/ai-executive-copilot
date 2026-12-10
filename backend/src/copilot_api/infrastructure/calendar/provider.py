@@ -5,9 +5,12 @@ from copilot_api.infrastructure.calendar.models import (
     CalendarBatch,
     CalendarInfo,
 )
+from copilot_api.schemas.common import DataOrigin
 
 
 class CalendarProvider(ABC):
+    data_origin = DataOrigin.LIVE
+
     @abstractmethod
     async def list_calendars(self, username: str, password: str) -> list[CalendarInfo]:
         raise NotImplementedError

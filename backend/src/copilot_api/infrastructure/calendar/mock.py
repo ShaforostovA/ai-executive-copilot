@@ -6,9 +6,12 @@ from copilot_api.infrastructure.calendar.models import (
     CalendarInfo,
 )
 from copilot_api.infrastructure.calendar.provider import CalendarProvider
+from copilot_api.schemas.common import DataOrigin
 
 
 class MockCalendarProvider(CalendarProvider):
+    data_origin = DataOrigin.DEMO
+
     def __init__(self) -> None:
         now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
         self.calendars = [

@@ -17,6 +17,7 @@ from copilot_api.infrastructure.database.engine import (
 )
 from copilot_api.routers import api_v1_router
 from copilot_api.routers.health import router as health_router
+from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
 from copilot_api.services.maintenance import cleanup_expired_sessions
 from copilot_api.services.yandex_scheduler import YandexSyncScheduler
 
@@ -26,6 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = create_database_engine(settings)
     session_factory = create_session_factory(engine)
     yandex_scheduler = YandexSyncScheduler(session_factory, settings)
+    calendar_scheduler = CalendarSyncScheduler(session_factory, settings)
 
     async def maintenance_loop() -> None:
         while True:
@@ -43,10 +45,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         auto_sync_task = (
             asyncio.create_task(yandex_scheduler.run()) if yandex_scheduler.active else None
         )
+        calendar_sync_task = (
+            asyncio.create_task(calendar_scheduler.run()) if calendar_scheduler.active else None
+        )
         try:
             yield
         finally:
-            tasks = [task for task in (maintenance_task, auto_sync_task) if task is not None]
+            tasks = [
+                task
+                for task in (maintenance_task, auto_sync_task, calendar_sync_task)
+                if task is not None
+            ]
             for task in tasks:
                 task.cancel()
             if tasks:
@@ -61,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.yandex_scheduler = yandex_scheduler
+    app.state.calendar_scheduler = calendar_scheduler
     app.state.login_rate_limiter = SlidingWindowRateLimiter(
         settings.login_rate_limit_attempts,
         60.0,
@@ -69,13 +79,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.yandex_verify_rate_limit_attempts,
         60.0,
     )
+    app.state.calendar_verify_rate_limiter = SlidingWindowRateLimiter(
+        settings.calendar_verify_rate_limit_attempts,
+        60.0,
+    )
     origins = sorted(settings.allowed_origin_set)
     app.add_middleware(OriginCSRFMiddleware, allowed_origins=set(origins))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Request-ID"],
     )
     app.add_middleware(RequestIDMiddleware)

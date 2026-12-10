@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -205,3 +206,84 @@ class IntegrationCredential(Base):
         DateTime(timezone=True),
         server_default=func.now(),
     )
+
+
+class CalendarCollection(Base):
+    __tablename__ = "calendar_calendars"
+    __table_args__ = (
+        UniqueConstraint("connection_id", "calendar_id", name="uq_calendar_calendars_external"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    connection_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("connections.id", ondelete="CASCADE"),
+        index=True,
+    )
+    calendar_id: Mapped[str] = mapped_column(String(64))
+    href: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(String(500))
+    color: Mapped[str | None] = mapped_column(String(64))
+    selected: Mapped[bool] = mapped_column(Boolean, default=False)
+    sync_token: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CalendarEventRecord(Base):
+    __tablename__ = "calendar_events"
+    __table_args__ = (
+        UniqueConstraint("calendar_id", "occurrence_id", name="uq_calendar_events_occurrence"),
+        Index("ix_calendar_events_owner_start", "organization_id", "owner_id", "start_at"),
+        Index("ix_calendar_events_resource", "organization_id", "owner_id", "resource_href"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+    )
+    owner_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    calendar_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("calendar_calendars.id", ondelete="CASCADE"),
+    )
+    source_message_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("source_messages.id", ondelete="SET NULL"),
+        unique=True,
+    )
+    uid: Mapped[str] = mapped_column(String(255))
+    occurrence_id: Mapped[str] = mapped_column(String(512))
+    resource_href: Mapped[str] = mapped_column(Text)
+    etag: Mapped[str | None] = mapped_column(String(512))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    summary: Mapped[str] = mapped_column(String(1000))
+    description: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(1000))
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    time_zone: Mapped[str] = mapped_column(String(128))
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(32), default="CONFIRMED")
+    recurrence_rule: Mapped[str | None] = mapped_column(Text)
+    sequence: Mapped[int] = mapped_column(Integer, default=0)
+    last_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class CalendarSyncState(Base):
+    __tablename__ = "calendar_sync_state"
+
+    connection_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("connections.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    last_window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_successful_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -18,7 +18,7 @@
 
 Каждый `POST`, `PUT`, `PATCH`, `DELETE` к `/api/*` требует header `Origin`, точно входящий в `COPILOT_ALLOWED_ORIGINS`. Иначе — `403 csrf_rejected` до handler. Это относится и к login/logout.
 
-CORS разрешает credentials, methods `GET`, `POST`, `DELETE`, headers `Content-Type`, `X-Request-ID`; wildcard origin не используется.
+CORS разрешает credentials, methods `GET`, `POST`, `PUT`, `DELETE`, headers `Content-Type`, `X-Request-ID`; wildcard origin не используется.
 
 ### Session cookie
 
@@ -394,13 +394,109 @@ Cursor продвигается только после успешной обр�
 
 Body отсутствует. 204; идемпотентно удаляет ciphertext и provider account, сбрасывает cursor/last_sync и возвращает `NOT_CONFIGURED + credentials_configured=false`. Импортированные SourceMessage/AnalysisResult не удаляются. 401; 403; 503 `Credential storage is unavailable.`
 
-## 10. Текущее покрытие frontend
+## 10. Yandex Calendar endpoints — RC4
+
+Session required для всех. Provider name — `yandex_calendar`. External access — read-only CalDAV PROPFIND/REPORT; mutation внешних календарей/событий отсутствует. Contract/dependencies зафиксированы в Issue #6.
+
+### `POST /api/v1/integrations/calendar/yandex/connect`
+
+Request: `{ "email": "technical-account@yandex.ru", "password": "<calendar-app-password>" }`. Password не сохраняется plaintext и не возвращается.
+
+200: `{ "integration": <IntegrationStatus> }`. Connect сохраняет Fernet credentials и возвращает `NOT_CONFIGURED + credentials_configured=true`, без external CalDAV call. Replace того же account сохраняет события/sync state; смена account удаляет старые calendar events/sources. Revoke сбрасывает selection/tokens, но сохраняет уже импортированные events.
+
+400 `Yandex Calendar configuration is invalid.`; 401; 403; 422.
+
+### `POST /api/v1/integrations/calendar/yandex/verify`
+
+Body отсутствует. Выполняет только PROPFIND principal/home discovery и список календарей, без VEVENT content и AI budget. Discovery не продвигает sync tokens.
+
+200: `YandexCalendarConnectResponse`, `CONNECTED + credentials_configured=true`. 429 `Too many calendar verification attempts.`; 502 `Calendar authentication failed.`; 503 `Calendar verification failed.`; 401/403.
+
+### `GET /api/v1/integrations/calendar/yandex/calendars`
+
+Возвращает локальный discovered cache, без external call:
+
+```json
+{
+  "calendars": [
+    {"calendar_id": "<stable-opaque-id>", "name": "Рабочий", "color": "#00AAFF", "selected": true}
+  ]
+}
+```
+
+### `PUT /api/v1/integrations/calendar/yandex/selection`
+
+Request `{ "calendar_ids": ["<stable-opaque-id>"] }`; пустой список приостанавливает sync. Unknown IDs → 400. Response — `CalendarListResponse`. 401/403/422.
+
+### `POST /api/v1/integrations/calendar/yandex/sync`
+
+Body отсутствует. Выполняет manual sync выбранных календарей в configured window (default -7/+60 дней). 200:
+
+```json
+{
+  "connection_id": "<connection-uuid>",
+  "imported_events": 2,
+  "updated_events": 1,
+  "deleted_events": 0,
+  "analyzed_events": 0,
+  "range_start": "2026-12-03T00:00:00Z",
+  "range_end": "2027-02-08T00:00:00Z"
+}
+```
+
+`analyzed_events=0` до отдельного AI MR. Per-owner advisory lock сериализует manual/scheduler operations. Sync tokens коммитятся per-calendar только после обработки. Полностью успешная sync обновляет `last_sync_at`.
+
+429 `Calendar request limit exceeded.`; 502 `Calendar authentication failed.`; 503 `Calendar synchronization failed.` для not connected/no selection/network/credential errors; 401/403.
+
+### `DELETE /api/v1/integrations/calendar/yandex`
+
+204. Удаляет ciphertext, сбрасывает account/selection/tokens/last_sync и останавливает scheduler candidates. Импортированные events сохраняются. 401/403; 503 `Credential storage is unavailable.`
+
+### `GET /api/v1/integrations/calendar/yandex/scheduler`
+
+```json
+{"enabled": false, "active": false, "interval_seconds": 300, "max_concurrent_syncs": 2}
+```
+
+Default production `COPILOT_CALENDAR_AUTO_SYNC_ENABLED=false`. Endpoint не вызывает CalDAV/GigaChat. 401.
+
+### `GET /api/v1/calendar/events?start=<ISO-8601>&end=<ISO-8601>`
+
+Читает только PostgreSQL текущего tenant/owner, без external call. Возвращает:
+
+```json
+{
+  "events": [
+    {
+      "event_id": "<uuid>",
+      "calendar_id": "<stable-opaque-id>",
+      "uid": "<icalendar-uid>",
+      "occurrence_id": "<uid>:<recurrence-id-or-master>",
+      "summary": "Стратегическая сессия",
+      "description": "...",
+      "location": "...",
+      "start_at": "2026-12-15T07:00:00Z",
+      "end_at": "2026-12-15T08:00:00Z",
+      "time_zone": "Europe/Moscow",
+      "all_day": false,
+      "status": "CONFIRMED",
+      "conflict_event_ids": ["<event-uuid>"],
+      "source_id": "<source-message-uuid>"
+    }
+  ],
+  "daily_load": [{"date": "2026-12-15", "event_count": 2, "total_minutes": 120}]
+}
+```
+
+Conflicts и daily minutes вычисляются детерминированно без AI. `source_id` связывает event с существующим `GET /sources/{id}` и будущими RC5 notification payloads; external URL не выдумывается. 400 invalid range; 401.
+
+## 11. Текущее покрытие frontend
 
 Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
 
 `POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 
-## 11. Порядок изменения контракта
+## 12. Порядок изменения контракта
 
 1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.
 2. После согласования обновить Pydantic schemas, TypeScript types/client, tests и этот документ в связанных MR.
