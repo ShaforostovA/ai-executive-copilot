@@ -1,0 +1,100 @@
+# RC6 Semantic Memory — Qdrant и embeddings
+
+Статус: architecture + isolated abstractions/mock only. Нет production Qdrant deployment, migrations, public API или real embedding calls. PostgreSQL остается источником истины. Telegram и AI-стенографист не входят в этот scope.
+
+## 1. Цели и границы
+
+RC6 должен индексировать существующие mail/calendar sources, выполнять tenant-safe semantic search и source filters, обновлять/удалять vectors и восстанавливать index из PostgreSQL. Не создавать второй независимый источник содержимого и не менять auth/tenant semantics.
+
+Общие models/Alembic/public API откладываются до стабилизации RC4+RC5. Новый external service не включается без отдельного решения владельца и resource review.
+
+## 2. Qdrant deployment decision
+
+Рекомендуемый вариант при необходимости векторного поиска — один Qdrant instance с одной collection и payload-based multitenancy. [Qdrant multitenancy](https://qdrant.tech/documentation/manage-data/multitenancy/) рекомендует payload partition для многих небольших tenants и keyword tenant index с `is_tenant=true`.
+
+Не создавать collection на каждого пользователя: resource overhead слишком высок. Для большого tenant можно позже рассмотреть dedicated shard/collection после threat/capacity review.
+
+Resource profile для будущего VPS:
+
+- Docker memory limit первоначально не более 512 MiB и отдельный disk budget;
+- bounded batches, small `limit`, on-disk vectors при storage-optimized режиме;
+- optimizer CPU/threads ограничены; quantization только после recall tests;
+- PostgreSQL backups остаются обязательными, Qdrant index rebuildable;
+- текущий VPS уже имеет 2.25 GiB application limits, поэтому Qdrant нельзя добавить без свободного RAM/disk.
+
+См. [Qdrant resource optimization](https://qdrant.tech/documentation/faq/database-optimization/): on-disk vectors, smaller batches и Docker limits уменьшают contention, но не заменяют capacity test.
+
+## 3. Embedding providers
+
+| Вариант | Преимущества | Ограничения |
+|---|---|---|
+| GigaChat `POST /v1/embeddings` | Нет локального model runtime; managed embeddings | Отдельная оплата, network/data boundary, rate limits |
+| `Embeddings` / `Embeddings-2` | Официально поддерживаемые managed models | Нужен quality/cost benchmark на русских деловых текстах |
+| `EmbeddingsGigaR` | Больший context и query instructions | Та же отдельная стоимость; instructions только по официальному сценарию |
+| Local `intfloat/multilingual-e5-small` | Offline, 384 dimensions, multilingual/Russian potential | CPU/RAM/model download, нужен recall benchmark и license review |
+
+Официальный GigaChat contract: [embeddings guide](https://developers.sber.ru/docs/ru/gigachat/guides/embeddings) и [POST embeddings](https://developers.sber.ru/docs/ru/gigachat/api/reference/rest/post-embeddings). Response `data[].index` должен использоваться для восстановления порядка input. Модель и dimension фиксируются в config/index metadata; смена модели требует rebuild.
+
+**TLS certificate validation всегда включена.** Не использовать встречающийся в примерах `verify_ssl_certs=False`. GigaChat credentials не попадают в Qdrant payload/logs. Реальные embeddings не вызывались.
+
+Local model не добавляется в dependencies сейчас. Нельзя незаметно скачивать его в production или запускать тяжелый PyTorch runtime на VPS без отдельного обоснования.
+
+## 4. Data model и tenant isolation
+
+Stable point identity:
+
+```text
+UUIDv5(namespace, organization_id:owner_id:source_id)
+```
+
+Payload только необходимый:
+
+- `organization_id`, `owner_id` — обязательные keyword fields;
+- `source_id`, `source_type`, `content_hash`, `source_timestamp`;
+- no access tokens, integration href, app passwords или cookies.
+
+Каждый search и delete обязан содержать tenant+owner filters. Source filter добавляется к ним, а не заменяет их. `organization_id`/`owner_id` приходят только из server principal. Нельзя принимать tenant из search JSON.
+
+Планируемые Qdrant indexes: keyword `organization_id` с tenant semantics, keyword `owner_id`, keyword `source_type`. Все repository/provider tests обязаны доказывать отсутствие cross-tenant и cross-owner results.
+
+## 5. Index lifecycle
+
+1. Читать SourceMessage/Calendar source из PostgreSQL в owner-scoped batch.
+2. Нормализовать title/content/time в `SemanticDocument`.
+3. Получить indexed content hashes; не вызывать embeddings для unchanged source.
+4. Вызвать `EmbeddingProvider` bounded batch для new/changed only.
+5. Проверить dimension/count/index order и выполнить upsert по stable point ID.
+6. При changed content тот же ID перезаписывает vector, без duplicates.
+7. При deleted/revoked policy source удалить соответствующие vectors owner-scoped.
+8. Периодически сверять PostgreSQL/Qdrant и восстанавливать missing/stale vectors.
+
+Qdrant может быть временно недоступен без потери source of truth. Failure не должен откатывать уже сохраненное mail/calendar content. Для production consistency после RC4+RC5 можно рассмотреть отдельный indexing outbox, но migration/API design откладывается и координируется через Issue.
+
+## 6. Rebuild и удаление
+
+- Rebuild выполняется per tenant/owner bounded batches, без global lock всего приложения.
+- Удаление source удаляет только его points; revoke/unlink semantics не меняются неявно.
+- При смене embedding model/dimension создается новая collection и выполняется controlled backfill; старая не удаляется до проверки.
+- При потере Qdrant index создается заново из PostgreSQL. Restore PostgreSQL не считается готовым, пока reconciliation не завершен.
+
+## 7. Изолированные abstractions
+
+Уже добавлены без внешних services:
+
+- `EmbeddingProvider`: dimension + async batch embed;
+- `VectorStore`: upsert/search/content_hashes/delete;
+- `SemanticDocument`/`SemanticResult`;
+- `SemanticMemoryService`: incremental index, source-filtered search, delete/rebuild;
+- `MockEmbeddingProvider` и `InMemoryVectorStore`: deterministic local tests, dimension validation и tenant/owner filters.
+
+Они не импортируют Qdrant/GigaChat и не меняют production runtime. Фактические Qdrant/GigaChat adapters будут отдельными MR после RC4+RC5 и согласованного API.
+
+## 8. Обязательные checks перед RC6 implementation
+
+- Russian retrieval quality benchmark и threshold; semantic results не выдавать за AI facts.
+- Tenant/owner isolation, source filters, dimension mismatch и response index ordering.
+- Repeat unchanged без embedding calls; changed upsert; delete/rebuild/reconcile.
+- AI/embedding budget, persistent acceptance limit для real calls и zero real calls в CI.
+- RAM/disk/optimizer benchmarks на VPS-equivalent resources.
+- TLS validation и secret/log scans.
+- Полный RC4+RC5 regression до введения общих migrations/API.

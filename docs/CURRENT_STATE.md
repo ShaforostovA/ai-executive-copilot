@@ -2,9 +2,11 @@
 
 Дата актуализации: 10.12.2026.
 
-База: `origin/main@14d3f535071639507a0cc4f9c66c126df541e6f0` (`v0.1.0-rc3`) плюс `feat/kimi/local-demo-rc4`.
+База: `origin/main@7cfb7826a17631f8d04a9848702295e4a173b688` плюс `feat/kimi/rc6-semantic-architecture`.
 
-VPS deployment отложен и не блокирует локальную RC4 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4; Claude вернулся к RC5 Telegram/notifications. Текущая ветка добавляет Windows local demo launcher с PostgreSQL persistence и mock providers. Launcher проверен полным restart и **18 Playwright passed + 4 live skipped** на `http://127.0.0.1:5173`; внешние API не вызывались.
+VPS deployment отложен и не блокирует локальную RC4/RC5/RC6 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4 и RC6 architecture; Claude ведет RC5 Telegram/notifications.
+
+Текущая RC6 ветка добавляет `docs/architecture/RC6_SEMANTIC_MEMORY.md` и изолированные EmbeddingProvider/VectorStore/SemanticMemoryService с in-memory tests. Qdrant/external embeddings не вызываются; общие models/migrations/API отложены. **3 semantic mock tests PASS**. RC4+RC5 integration и merge граф — `docs/RC4_RC5_INTEGRATION.md`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 

@@ -121,7 +121,13 @@ Standalone smoke обязательно требует limit. Новый run и�
 
 Audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Playwright + 4 live skipped**, Ruff/ESLint/TypeScript/build/audit, Docker builds, TLS trust, image env checks, migrations и Compose PASS. RC2↔RC3 Alembic schema не изменилась. Production auto sync=false, memory override 2.25 GiB. Реальные API/VPS/release tag не использовались.
 
-## 10. Как продолжить
+## 10. RC6 semantic architecture
+
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует optional Qdrant payload multitenancy, PostgreSQL source of truth, managed GigaChat/local embedding options, incremental indexing/update/delete/rebuild и resource limits. TLS validation не отключается. Общие models/migrations/API отложены до RC4+RC5.
+
+Добавлены isolated EmbeddingProvider/VectorStore/SemanticMemoryService и deterministic mock implementations. **3 tests PASS** для repeat/changed indexing, tenant/owner isolation, filters, delete/rebuild и dimension mismatch. Реальные external services не используются. RC4+RC5 integration — `docs/RC4_RC5_INTEGRATION.md`.
+
+## 11. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

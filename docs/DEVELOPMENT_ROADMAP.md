@@ -102,9 +102,11 @@ RC3 `v0.1.0-rc3` выпущен на `14d3f535071639507a0cc4f9c66c126df541e6f0`;
 
 Claude Code параллельно отвечает за Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Kimi не реализует этот scope и не объединяет Claude MR. Общие API/PostgreSQL/Alembic/scheduler/source-event changes фиксируются в Issues с уникальными migration IDs. После RC4 предоставляется фактический calendar notification contract для Claude.
 
-## 9. После RC4/RC5
+## 9. RC6 Semantic memory и далее
 
-Qdrant, AI-чат и стенографист — последующие discovery/MR после завершения и acceptance текущих модулей.
+RC6 architecture подготовлена в `docs/architecture/RC6_SEMANTIC_MEMORY.md`: PostgreSQL source of truth, optional Qdrant payload tenant partition, GigaChat/local embeddings, incremental index/delete/rebuild и resource limits. Isolated provider abstractions + 3 mock tests готовы без external service. Общие models/migrations/API ждут стабилизации RC4+RC5.
+
+AI-чат и стенографист — последующие discovery/MR после acceptance текущих модулей и без дублирования Claude.
 
 ## 8. Definition of Done
 
