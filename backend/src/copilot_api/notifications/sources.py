@@ -6,15 +6,24 @@ not modify mail/calendar tables owned by other modules.
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.database.models import AnalysisResult, Connection, SourceMessage
+from copilot_api.notifications.calendar_feed import (
+    CALENDAR_HORIZON_PADDING,
+    CALENDAR_PROVIDER,
+    CalendarFeed,
+    CalendarOccurrence,
+)
 from copilot_api.notifications.categories import (
+    CALENDAR_CATEGORIES,
+    EMAIL_SOURCE_TYPES,
     URGENT_SCORE,
+    DeliveryError,
+    DeliveryStatus,
     NotificationCategory,
     local_now,
 )
@@ -26,6 +35,7 @@ from copilot_api.notifications.settings_service import (
     to_model,
 )
 from copilot_api.telegram.models import (
+    NotificationOutbox,
     NotificationSettingsRecord,
     NotificationState,
     TelegramLink,
@@ -57,40 +67,6 @@ class IntegrationProblem:
     provider: str
     status: str
     detail: str
-
-
-@dataclass(frozen=True)
-class Meeting:
-    title: str
-    start_at: datetime
-    end_at: datetime
-
-
-@dataclass(frozen=True)
-class Agenda:
-    available: bool
-    meetings: tuple[Meeting, ...] = ()
-    conflicts: tuple[tuple[Meeting, Meeting], ...] = ()
-    reason: str | None = None
-
-
-class CalendarAgendaSource(Protocol):
-    """Extension point for RC4 calendar data (meetings and schedule conflicts)."""
-
-    async def agenda(
-        self, organization_id: UUID, owner_id: UUID, start: datetime, end: datetime
-    ) -> Agenda: ...
-
-
-class UnavailableCalendarSource:
-    """Honest placeholder until the RC4 calendar contract is merged. Never invents meetings."""
-
-    reason = "Календарь еще не подключен к уведомлениям."
-
-    async def agenda(
-        self, organization_id: UUID, owner_id: UUID, start: datetime, end: datetime
-    ) -> Agenda:
-        return Agenda(available=False, reason=self.reason)
 
 
 def _to_item(analysis: AnalysisResult, source: SourceMessage) -> EventItem:
@@ -274,12 +250,12 @@ async def linked_owners(session: AsyncSession) -> list[LinkedOwner]:
     ]
 
 
-def analysis_category(score: int) -> NotificationCategory:
-    return (
-        NotificationCategory.URGENT_EMAIL
-        if score >= URGENT_SCORE
-        else NotificationCategory.IMPORTANT_EVENT
-    )
+def analysis_category(score: int, source_type: str = "yandex_email") -> NotificationCategory:
+    if source_type == CALENDAR_PROVIDER:
+        return NotificationCategory.IMPORTANT_MEETING
+    if score >= URGENT_SCORE and source_type in EMAIL_SOURCE_TYPES:
+        return NotificationCategory.URGENT_EMAIL
+    return NotificationCategory.IMPORTANT_EVENT
 
 
 class AnalysisNotificationSource:
@@ -304,18 +280,29 @@ class AnalysisNotificationSource:
             return 0
         enqueued = 0
         last: tuple[datetime, UUID] | None = None
-        for analysis, _source in rows:
+        for analysis, source in rows:
             last = (analysis.created_at, analysis.id)
-            category = analysis_category(analysis.score)
+            category = analysis_category(analysis.score, source.source_type)
             if not category_allowed(owner.settings, category, analysis.score):
                 continue
+            if category is NotificationCategory.IMPORTANT_MEETING:
+                if source.source_timestamp <= now:
+                    continue  # past meetings are not announced
+                # A changed event gets a new analysis id (RC4 contract), an unchanged one does not.
+                key = f"important_meeting:{source.id}:{analysis.id}"
+            else:
+                key = f"analysis:{analysis.id}"
             created = await enqueue(
                 session,
                 owner.organization_id,
                 owner.owner_id,
                 category,
-                f"analysis:{analysis.id}",
-                {"analysis_id": str(analysis.id), "score": analysis.score},
+                key,
+                {
+                    "analysis_id": str(analysis.id),
+                    "source_id": str(source.id),
+                    "score": analysis.score,
+                },
                 now,
             )
             enqueued += int(created is not None)
@@ -387,6 +374,293 @@ class IntegrationErrorSource:
             enqueued += int(created is not None)
         await session.commit()
         return enqueued
+
+
+CALENDAR_HORIZON = timedelta(hours=72)
+_QUEUED = (
+    DeliveryStatus.PENDING.value,
+    DeliveryStatus.DEFERRED.value,
+    DeliveryStatus.RETRY.value,
+)
+
+
+def meeting_payload(item: CalendarOccurrence) -> dict[str, object]:
+    return {
+        "event_id": str(item.event_id),
+        "source_id": str(item.source_id) if item.source_id else "",
+        "identity": item.identity,
+        "version": item.version,
+        "start_at": item.start_at.astimezone(UTC).isoformat(),
+    }
+
+
+async def _was_sent_for_other_version(
+    session: AsyncSession, owner: LinkedOwner, category: NotificationCategory, prefix: str, key: str
+) -> bool:
+    found = (
+        await session.execute(
+            select(NotificationOutbox.id)
+            .where(
+                NotificationOutbox.organization_id == owner.organization_id,
+                NotificationOutbox.owner_id == owner.owner_id,
+                NotificationOutbox.category == category.value,
+                NotificationOutbox.status == DeliveryStatus.SENT.value,
+                NotificationOutbox.dedup_key.startswith(prefix, autoescape=True),
+                NotificationOutbox.dedup_key != key,
+            )
+            .limit(1)
+        )
+    ).first()
+    return found is not None
+
+
+class CalendarNotificationSource:
+    """Upcoming meetings, schedule conflicts and approaching deadlines from the RC4 calendar.
+
+    Keys identify the occurrence and its version (start/end), so an unchanged event is never
+    announced twice, recurring occurrences are separate, and a rescheduled event gets a fresh
+    notification while the outdated queued one is cancelled by `reconcile`.
+    """
+
+    def __init__(self, feed: CalendarFeed, horizon: timedelta = CALENDAR_HORIZON) -> None:
+        self.feed = feed
+        self.horizon = horizon
+
+    async def produce(self, session: AsyncSession, owner: LinkedOwner, now: datetime) -> int:
+        settings = owner.settings
+        snapshot = await self.feed.snapshot(
+            session, owner.organization_id, owner.owner_id, now, now + self.horizon
+        )
+        if not snapshot.available:
+            return 0
+        lead = timedelta(minutes=settings.meeting_lead_minutes)
+        planned: list[tuple[NotificationCategory, str, dict[str, object]]] = []
+        if settings.meetings_enabled:
+            for item in snapshot.active():
+                if not item.all_day and item.start_at - lead <= now < item.start_at:
+                    planned.append(
+                        (
+                            NotificationCategory.MEETING,
+                            f"upcoming_meeting:{item.identity}:{item.version}",
+                            meeting_payload(item),
+                        )
+                    )
+            for first, second in snapshot.conflict_pairs():
+                if max(first.end_at, second.end_at) <= now:
+                    continue
+                payload: dict[str, object] = {
+                    "event_ids": [str(first.event_id), str(second.event_id)],
+                    "versions": [first.version, second.version],
+                }
+                planned.append(
+                    (
+                        NotificationCategory.SCHEDULE_CONFLICT,
+                        f"schedule_conflict:{first.event_id}:{second.event_id}:"
+                        f"{first.version}:{second.version}",
+                        payload,
+                    )
+                )
+        if settings.deadlines_enabled:
+            for item in snapshot.deadlines():
+                if item.start_at > now:
+                    planned.append(
+                        (
+                            NotificationCategory.DEADLINE,
+                            f"deadline_approaching:{item.identity}:{item.version}",
+                            meeting_payload(item),
+                        )
+                    )
+        enqueued = 0
+        for category, key, payload in planned:
+            if category is not NotificationCategory.SCHEDULE_CONFLICT:
+                prefix = key.rsplit(":", 1)[0] + ":"
+                if await _was_sent_for_other_version(session, owner, category, prefix, key):
+                    payload["rescheduled"] = True
+            created = await enqueue(
+                session, owner.organization_id, owner.owner_id, category, key, payload, now
+            )
+            enqueued += int(created is not None)
+        await session.commit()
+        return enqueued
+
+
+async def reconcile_calendar_queue(
+    session: AsyncSession,
+    feed: CalendarFeed,
+    owner: LinkedOwner,
+    now: datetime,
+) -> int:
+    """Cancel queued calendar notifications whose occurrence changed, moved or was cancelled."""
+    rows = (
+        (
+            await session.execute(
+                select(NotificationOutbox).where(
+                    NotificationOutbox.organization_id == owner.organization_id,
+                    NotificationOutbox.owner_id == owner.owner_id,
+                    NotificationOutbox.status.in_(_QUEUED),
+                    NotificationOutbox.category.in_(
+                        [category.value for category in CALENDAR_CATEGORIES]
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    closed = 0
+    for row in rows:
+        reason = await calendar_notification_problem(session, feed, row, now)
+        if reason is None:
+            continue
+        status = (
+            DeliveryStatus.SKIPPED if reason is DeliveryError.EXPIRED else DeliveryStatus.CANCELLED
+        )
+        # Only rows still queued: a row claimed by the dispatcher is re-validated there.
+        result = await session.execute(
+            update(NotificationOutbox)
+            .where(NotificationOutbox.id == row.id, NotificationOutbox.status.in_(_QUEUED))
+            .values(status=status.value, last_error=reason.value, updated_at=now)
+        )
+        closed += result.rowcount or 0
+    await session.commit()
+    return closed
+
+
+@dataclass(frozen=True)
+class SentCalendarChange:
+    notification_id: UUID
+    telegram_message_id: int
+    category: NotificationCategory
+    cancelled: bool  # True: event cancelled/deleted; False: rescheduled
+
+
+async def changed_sent_calendar_notifications(
+    session: AsyncSession, feed: CalendarFeed, owner: LinkedOwner, now: datetime
+) -> list[SentCalendarChange]:
+    """Delivered reminders/deadlines for future events that were since moved or cancelled."""
+    rows = (
+        (
+            await session.execute(
+                select(NotificationOutbox).where(
+                    NotificationOutbox.organization_id == owner.organization_id,
+                    NotificationOutbox.owner_id == owner.owner_id,
+                    NotificationOutbox.status == DeliveryStatus.SENT.value,
+                    NotificationOutbox.category.in_(
+                        [NotificationCategory.MEETING.value, NotificationCategory.DEADLINE.value]
+                    ),
+                    NotificationOutbox.telegram_message_id.is_not(None),
+                    NotificationOutbox.sent_at >= now - CALENDAR_HORIZON,
+                    NotificationOutbox.payload["start_at"].astext.is_not(None),
+                    NotificationOutbox.payload["outdated"].astext.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    rows = [row for row in rows if datetime.fromisoformat(row.payload["start_at"]) > now]
+    if not rows:
+        return []
+    snapshot = await feed.snapshot(
+        session,
+        owner.organization_id,
+        owner.owner_id,
+        now - CALENDAR_HORIZON_PADDING,
+        now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
+    )
+    if not snapshot.available:
+        return []  # cannot tell; never claim a cancellation without data
+    changes: list[SentCalendarChange] = []
+    for row in rows:
+        item = snapshot.get(UUID(str(row.payload["event_id"])))
+        if (
+            item is not None
+            and item.status != "CANCELLED"
+            and item.version == row.payload["version"]
+        ):
+            continue
+        changes.append(
+            SentCalendarChange(
+                notification_id=row.id,
+                telegram_message_id=int(row.telegram_message_id),
+                category=NotificationCategory(row.category),
+                cancelled=item is None or item.status == "CANCELLED",
+            )
+        )
+    return changes
+
+
+async def mark_outdated(
+    session: AsyncSession, notification_id: UUID, outcome: str, now: datetime
+) -> None:
+    await session.execute(
+        update(NotificationOutbox)
+        .where(NotificationOutbox.id == notification_id)
+        .values(
+            payload=NotificationOutbox.payload.op("||")(
+                func.jsonb_build_object("outdated", outcome)
+            ),
+            updated_at=now,
+        )
+    )
+    await session.commit()
+
+
+async def calendar_notification_problem(
+    session: AsyncSession,
+    feed: CalendarFeed,
+    row: NotificationOutbox,
+    now: datetime,
+) -> DeliveryError | None:
+    """None when the queued calendar notification is still accurate, else the reason."""
+    category = NotificationCategory(row.category)
+    payload = row.payload
+    if category is NotificationCategory.IMPORTANT_MEETING:
+        found = (
+            await session.execute(
+                select(SourceMessage.source_timestamp)
+                .join(AnalysisResult, AnalysisResult.source_message_id == SourceMessage.id)
+                .where(
+                    AnalysisResult.id == UUID(str(payload["analysis_id"])),
+                    AnalysisResult.organization_id == row.organization_id,
+                    AnalysisResult.owner_id == row.owner_id,
+                )
+            )
+        ).first()
+        if found is None:
+            return DeliveryError.SOURCE_CHANGED
+        return DeliveryError.EXPIRED if found[0] <= now else None
+    snapshot = await feed.snapshot(
+        session,
+        row.organization_id,
+        row.owner_id,
+        now - CALENDAR_HORIZON_PADDING,
+        now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
+    )
+    if not snapshot.available:
+        return DeliveryError.SOURCE_CHANGED
+    if category is NotificationCategory.SCHEDULE_CONFLICT:
+        ids = [UUID(value) for value in payload.get("event_ids", [])]
+        items = [snapshot.get(value) for value in ids]
+        if len(items) != 2 or any(item is None or item.status == "CANCELLED" for item in items):
+            return DeliveryError.SOURCE_CHANGED
+        first, second = items
+        if [first.version, second.version] != payload.get("versions") or (
+            second.event_id not in first.conflict_event_ids
+        ):
+            return DeliveryError.SOURCE_CHANGED
+        return DeliveryError.EXPIRED if max(first.end_at, second.end_at) <= now else None
+    item = snapshot.get(UUID(str(payload["event_id"])))
+    if item is None or item.status == "CANCELLED" or item.version != payload.get("version"):
+        return DeliveryError.SOURCE_CHANGED
+    if item.start_at <= now:
+        return DeliveryError.EXPIRED
+    if (
+        category is NotificationCategory.DEADLINE
+        and item.event_id not in snapshot.deadline_event_ids
+    ):
+        return DeliveryError.SOURCE_CHANGED
+    return None
 
 
 DIGEST_GRACE = timedelta(hours=3)

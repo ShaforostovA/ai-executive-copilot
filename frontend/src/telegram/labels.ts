@@ -5,7 +5,8 @@ export const CATEGORY_LABELS: Record<string, string> = {
   URGENT_EMAIL: "Срочное письмо",
   IMPORTANT_EVENT: "Важное событие",
   DEADLINE: "Дедлайн",
-  MEETING: "Встреча",
+  IMPORTANT_MEETING: "Важная встреча",
+  MEETING: "Скорая встреча",
   SCHEDULE_CONFLICT: "Конфликт расписания",
   MORNING_DIGEST: "Утренний дайджест",
   EVENING_SUMMARY: "Вечерняя сводка",
@@ -26,6 +27,8 @@ export const DELIVERY_STATUS_LABELS: Record<string, { label: string; tone: "ok" 
 
 export const DELIVERY_ERROR_LABELS: Record<string, string> = {
   rate_limited: "лимит Telegram, повтор позже",
+  source_changed: "событие изменено или отменено",
+  expired: "событие уже началось",
   network: "сетевая ошибка",
   telegram_unavailable: "Telegram недоступен",
   forbidden: "бот заблокирован пользователем",

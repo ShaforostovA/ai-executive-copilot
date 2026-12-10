@@ -14,7 +14,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from copilot_api.notifications.calendar_feed import (
+    CALENDAR_HORIZON_PADDING,
+    CalendarFeed,
+    default_calendar_feed,
+)
 from copilot_api.notifications.categories import (
+    CALENDAR_CATEGORIES,
     ContentMode,
     DeliveryError,
     DeliveryStatus,
@@ -24,10 +30,15 @@ from copilot_api.notifications.digest import DigestService
 from copilot_api.notifications.outbox import claim_batch, finish
 from copilot_api.notifications.rendering import (
     RenderContext,
+    render_conflict,
+    render_deadline,
     render_digest,
     render_event,
+    render_important_meeting,
     render_integration_problem,
+    render_outdated_calendar_notice,
     render_test,
+    render_upcoming_meeting,
 )
 from copilot_api.notifications.settings_service import (
     NotificationSettingsService,
@@ -35,12 +46,18 @@ from copilot_api.notifications.settings_service import (
     deferral_until,
 )
 from copilot_api.notifications.sources import (
+    CALENDAR_HORIZON,
     AnalysisNotificationSource,
-    CalendarAgendaSource,
+    CalendarNotificationSource,
     DigestScheduler,
     EventReader,
     IntegrationErrorSource,
+    LinkedOwner,
+    calendar_notification_problem,
+    changed_sent_calendar_notifications,
     linked_owners,
+    mark_outdated,
+    reconcile_calendar_queue,
 )
 from copilot_api.telegram.linking import TelegramLinkService
 from copilot_api.telegram.models import NotificationOutbox
@@ -119,7 +136,7 @@ class NotificationDispatcher:
         transport: TelegramTransport,
         settings: TelegramSettings,
         *,
-        calendar: CalendarAgendaSource | None = None,
+        calendar: CalendarFeed | None = None,
         limiter: TelegramRateLimiter | None = None,
         clock: Clock = lambda: datetime.now(UTC),
         jitter: Callable[[], float] = random.random,
@@ -127,7 +144,7 @@ class NotificationDispatcher:
         self.session_factory = session_factory
         self.transport = transport
         self.settings = settings
-        self.calendar = calendar
+        self.calendar = calendar or default_calendar_feed()
         self.limiter = limiter or TelegramRateLimiter(
             settings.global_messages_per_second, settings.per_chat_interval_seconds
         )
@@ -197,6 +214,16 @@ class NotificationDispatcher:
                     error=DeliveryError.DISABLED_BY_SETTINGS,
                 )
                 return
+            if category in CALENDAR_CATEGORIES:
+                problem = await calendar_notification_problem(session, self.calendar, row, now)
+                if problem is not None:
+                    status = (
+                        DeliveryStatus.SKIPPED
+                        if problem is DeliveryError.EXPIRED
+                        else DeliveryStatus.CANCELLED
+                    )
+                    await finish(session, row.id, status, now=now, error=problem)
+                    return
             if category not in _IMMEDIATE:
                 until = deferral_until(settings, now)
                 if until is not None:
@@ -255,6 +282,45 @@ class NotificationDispatcher:
                 row.id, DeliveryStatus.SENT, attempted=True, telegram_message_id=sent.message_id
             )
 
+    async def update_outdated_calendar_messages(
+        self, session: AsyncSession, owner: LinkedOwner, now: datetime
+    ) -> int:
+        """Edit delivered reminders whose event was moved or cancelled (no extra messages)."""
+        changes = await changed_sent_calendar_notifications(session, self.calendar, owner, now)
+        if not changes:
+            return 0
+        link = await TelegramLinkService(session).active_link_for_owner(
+            owner.organization_id, owner.owner_id
+        )
+        if link is None:
+            return 0
+        context = RenderContext(
+            content_mode=ContentMode(owner.settings.content_mode),
+            timezone=owner.settings.timezone,
+            web_url=self.settings.web_url(""),
+        )
+        edited = 0
+        for change in changes:
+            outcome = "cancelled" if change.cancelled else "rescheduled"
+            await self.limiter.acquire(link.chat_id)
+            try:
+                await self.transport.edit_message_text(
+                    link.chat_id,
+                    change.telegram_message_id,
+                    render_outdated_calendar_notice(change.cancelled, context),
+                )
+            except TelegramBadRequest:
+                outcome += ":not_editable"  # message deleted by the user or too old
+            except TelegramRetryAfter as error:
+                self.limiter.pause(error.retry_after)
+                break
+            except TelegramError:
+                continue  # try again on the next cycle
+            else:
+                edited += 1
+            await mark_outdated(session, change.notification_id, outcome, now)
+        return edited
+
     def _backoff(self, attempts: int) -> float:
         return backoff_delay(
             attempts, self.settings.retry_base_seconds, self.settings.retry_max_seconds, self.jitter
@@ -300,6 +366,34 @@ class NotificationDispatcher:
             if problem is None:
                 return None  # resolved before delivery
             return render_integration_problem(problem, problem.status, problem.provider, context)
+        if category is NotificationCategory.IMPORTANT_MEETING:
+            item = await EventReader(session).item(
+                row.organization_id, row.owner_id, UUID(str(payload["analysis_id"]))
+            )
+            return render_important_meeting(item, context) if item else None
+        if category in (
+            NotificationCategory.MEETING,
+            NotificationCategory.DEADLINE,
+            NotificationCategory.SCHEDULE_CONFLICT,
+        ):
+            now = self.clock()
+            snapshot = await self.calendar.snapshot(
+                session,
+                row.organization_id,
+                row.owner_id,
+                now - CALENDAR_HORIZON_PADDING,
+                now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
+            )
+            if category is NotificationCategory.SCHEDULE_CONFLICT:
+                first, second = (snapshot.get(UUID(value)) for value in payload["event_ids"])
+                return render_conflict(first, second, context) if first and second else None
+            item = snapshot.get(UUID(str(payload["event_id"])))
+            if item is None:
+                return None
+            rescheduled = bool(payload.get("rescheduled"))
+            if category is NotificationCategory.MEETING:
+                return render_upcoming_meeting(item, context, now, rescheduled)
+            return render_deadline(item, context, rescheduled)
         if category in (NotificationCategory.MORNING_DIGEST, NotificationCategory.EVENING_SUMMARY):
             data = await DigestService(session, self.calendar).build(
                 row.organization_id, row.owner_id, settings, str(payload.get("kind")), self.clock()
@@ -323,6 +417,7 @@ class NotificationWorker:
         self.settings = settings
         self.clock = clock
         self.analysis_source = AnalysisNotificationSource(settings.producer_batch_size)
+        self.calendar_source = CalendarNotificationSource(dispatcher.calendar)
         self.integration_source = IntegrationErrorSource()
         self.digest_scheduler = DigestScheduler()
 
@@ -337,6 +432,9 @@ class NotificationWorker:
                 produced += await self.analysis_source.produce(session, owner, now)
                 produced += await self.integration_source.produce(session, owner, now)
                 produced += await self.digest_scheduler.produce(session, owner, now)
+                produced += await self.calendar_source.produce(session, owner, now)
+                await reconcile_calendar_queue(session, self.dispatcher.calendar, owner, now)
+                await self.dispatcher.update_outdated_calendar_messages(session, owner, now)
         return produced
 
     async def run_cycle(self) -> tuple[int, int]:

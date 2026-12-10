@@ -44,6 +44,7 @@ class NotificationSettingsUpdate(BaseModel):
     quiet_start: str = Field(default="22:00", pattern=_TIME_PATTERN)
     quiet_end: str = Field(default="08:00", pattern=_TIME_PATTERN)
     min_score: int = Field(default=60, ge=0, le=100)
+    meeting_lead_minutes: int = Field(default=15, ge=5, le=240)
     content_mode: Literal["MINIMAL", "STANDARD", "EXTENDED"] = ContentMode.MINIMAL.value
 
     @field_validator("timezone")
@@ -91,6 +92,7 @@ def to_model(record: NotificationSettingsRecord | None) -> NotificationSettings:
         quiet_start=format_hhmm(record.quiet_start),
         quiet_end=format_hhmm(record.quiet_end),
         min_score=record.min_score,
+        meeting_lead_minutes=record.meeting_lead_minutes,
         content_mode=record.content_mode
         if record.content_mode in ContentMode.__members__
         else ContentMode.MINIMAL.value,
@@ -223,6 +225,8 @@ def category_allowed(
         return settings.urgent_enabled and (score is None or score >= settings.min_score)
     if category is NotificationCategory.IMPORTANT_EVENT:
         return settings.email_enabled and (score is None or score >= settings.min_score)
+    if category is NotificationCategory.IMPORTANT_MEETING:
+        return settings.meetings_enabled and (score is None or score >= settings.min_score)
     if category in (NotificationCategory.MEETING, NotificationCategory.SCHEDULE_CONFLICT):
         return settings.meetings_enabled
     if category is NotificationCategory.DEADLINE:

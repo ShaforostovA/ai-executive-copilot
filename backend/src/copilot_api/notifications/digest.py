@@ -5,14 +5,11 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from copilot_api.notifications.calendar_feed import CalendarFeed, UnavailableCalendarFeed
 from copilot_api.notifications.categories import local_now
 from copilot_api.notifications.rendering import DigestData
 from copilot_api.notifications.settings_service import NotificationSettings
-from copilot_api.notifications.sources import (
-    CalendarAgendaSource,
-    EventReader,
-    UnavailableCalendarSource,
-)
+from copilot_api.notifications.sources import EventReader
 
 DIGEST_TOP_ITEMS = 5
 
@@ -27,10 +24,11 @@ class DigestService:
     def __init__(
         self,
         session: AsyncSession,
-        calendar: CalendarAgendaSource | None = None,
+        calendar: CalendarFeed | None = None,
     ) -> None:
+        self.session = session
         self.reader = EventReader(session)
-        self.calendar = calendar or UnavailableCalendarSource()
+        self.calendar = calendar or UnavailableCalendarFeed()
 
     async def build(
         self,
@@ -57,13 +55,25 @@ class DigestService:
             created_since=since,
         )
         problems = await self.reader.integration_problems(organization_id, owner_id)
-        agenda_start = now if kind == "morning" else day_start
-        agenda = await self.calendar.agenda(organization_id, owner_id, agenda_start, day_end)
+        # Morning: the rest of today; evening: tomorrow (what to prepare for).
+        if kind == "morning":
+            agenda_start, agenda_end = now, day_end
+        else:
+            agenda_start, agenda_end = day_end, day_end + timedelta(days=1)
+        # Deadlines are flagged by RC4 up to 72 hours ahead, so read that far.
+        calendar = await self.calendar.snapshot(
+            self.session,
+            organization_id,
+            owner_id,
+            agenda_start,
+            max(agenda_end, now + timedelta(hours=72)),
+        )
         return DigestData(
             kind=kind,
             period_label=period,
             counts=counts,
             top=top,
             problems=problems,
-            agenda=agenda,
+            calendar=calendar,
+            meetings_until=agenda_end,
         )

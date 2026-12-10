@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 
+from copilot_api.notifications.calendar_feed import CalendarOccurrence, CalendarSnapshot
 from copilot_api.notifications.categories import (
     ContentMode,
     NotificationCategory,
     local_now,
 )
-from copilot_api.notifications.sources import Agenda, EventItem, IntegrationProblem
+from copilot_api.notifications.sources import EventItem, IntegrationProblem
 from copilot_api.telegram.transport import MAX_MESSAGE_LENGTH
 
 PROVIDER_LABELS = {
@@ -29,7 +30,7 @@ BAND_LABELS = (
     ("medium", "Средний"),
     ("low", "Низкий"),
 )
-DEADLINES_UNAVAILABLE = "Дедлайны: источники пока не передают сроки — раздел появится позже."
+EMAIL_DEADLINES_NOTE = "Сроки из писем пока не выделяются."
 
 
 def h(value: object) -> str:
@@ -136,7 +137,8 @@ class DigestData:
     counts: dict[str, int]
     top: Sequence[EventItem]
     problems: Sequence[IntegrationProblem]
-    agenda: Agenda
+    calendar: CalendarSnapshot
+    meetings_until: datetime | None = None
 
 
 def render_counts(counts: dict[str, int]) -> str:
@@ -147,23 +149,149 @@ def render_counts(counts: dict[str, int]) -> str:
     return f"Новых событий: {total} ({', '.join(parts)})."
 
 
-def render_agenda(agenda: Agenda, context: RenderContext) -> list[str]:
-    if not agenda.available:
-        return [f"Встречи: {h(agenda.reason or 'календарь недоступен')}"]
-    if not agenda.meetings:
-        return ["Встречи: на сегодня встреч нет."]
-    lines = ["<b>Встречи</b>"]
-    for meeting in agenda.meetings[:8]:
-        start = local_now(context.timezone, meeting.start_at).strftime("%H:%M")
-        title = (
-            h(short(meeting.title, 120))
-            if context.content_mode is not ContentMode.MINIMAL
-            else "встреча"
-        )
-        lines.append(f"• {start} — {title}")
-    if agenda.conflicts:
-        lines.append(f"⚠️ Конфликтов расписания: {len(agenda.conflicts)}")
+def meeting_time(item: CalendarOccurrence, context: RenderContext) -> str:
+    start = local_now(context.timezone, item.start_at)
+    if item.all_day:
+        return f"{start:%d.%m}, весь день"
+    end = local_now(context.timezone, item.end_at)
+    return f"{start:%d.%m %H:%M}–{end:%H:%M}"
+
+
+def meeting_title(item: CalendarOccurrence, context: RenderContext) -> str:
+    """MINIMAL hides meeting titles; descriptions are never sent."""
+    if context.content_mode is ContentMode.MINIMAL:
+        return "встреча"
+    return h(short(item.summary, 120)) or "встреча"
+
+
+def render_agenda(
+    calendar: CalendarSnapshot,
+    context: RenderContext,
+    meetings_until: datetime | None = None,
+) -> list[str]:
+    if not calendar.available:
+        return [
+            f"Встречи: {h(calendar.reason or 'календарь недоступен')}",
+            f"Дедлайны: {h(calendar.reason or 'календарь недоступен')} {EMAIL_DEADLINES_NOTE}",
+        ]
+    meetings = [
+        item
+        for item in calendar.active()
+        if meetings_until is None or item.start_at < meetings_until
+    ]
+    shown = {item.event_id for item in meetings}
+    lines: list[str] = []
+    if meetings:
+        lines.append("<b>Встречи</b>")
+        for item in meetings[:8]:
+            lines.append(f"• {meeting_time(item, context)} — {meeting_title(item, context)}")
+        if len(meetings) > 8:
+            lines.append(f"…и еще {len(meetings) - 8}")
+    else:
+        lines.append("Встречи: в этот период встреч нет.")
+    conflicts = [
+        pair
+        for pair in calendar.conflict_pairs()
+        if pair[0].event_id in shown or pair[1].event_id in shown
+    ]
+    if conflicts:
+        lines.append(f"⚠️ Конфликтов расписания: {len(conflicts)}")
+    deadlines = calendar.deadlines()
+    if deadlines:
+        lines.append("<b>Ближайшие дедлайны</b>")
+        for item in deadlines[:5]:
+            lines.append(f"• {meeting_time(item, context)} — {meeting_title(item, context)}")
+    else:
+        lines.append("Ближайших дедлайнов в календаре нет.")
     return lines
+
+
+def _ai_lines(item: CalendarOccurrence, context: RenderContext) -> list[str]:
+    lines: list[str] = []
+    if context.content_mode is ContentMode.MINIMAL:
+        return lines
+    if item.ai_summary:
+        lines.append(h(short(item.ai_summary)))
+    if context.content_mode is ContentMode.EXTENDED and item.location:
+        lines.append(f"Место: {h(short(item.location, 120))}")
+    if item.next_step:
+        lines.append(f"Что сделать: {h(short(item.next_step, 200))}")
+    return lines
+
+
+def _calendar_link(item: CalendarOccurrence, context: RenderContext) -> str:
+    path = f"/sources/{item.source_id}" if item.source_id else "/calendar"
+    return link(context.url(path), "Открыть в веб-приложении")
+
+
+def render_upcoming_meeting(
+    item: CalendarOccurrence, context: RenderContext, now: datetime, rescheduled: bool = False
+) -> str:
+    minutes = max(1, round((item.start_at - now).total_seconds() / 60))
+    note = " (время изменено)" if rescheduled else ""
+    lines = [
+        f"📅 <b>Встреча через {minutes} мин</b>{note}",
+        f"{meeting_time(item, context)} · {meeting_title(item, context)}",
+        *_ai_lines(item, context),
+        _calendar_link(item, context),
+    ]
+    return clip("\n".join(lines))
+
+
+def render_deadline(
+    item: CalendarOccurrence, context: RenderContext, rescheduled: bool = False
+) -> str:
+    note = " (срок изменен)" if rescheduled else ""
+    lines = [
+        f"⏰ <b>Приближается дедлайн</b>{note}",
+        f"{meeting_time(item, context)} · {meeting_title(item, context)}",
+        *_ai_lines(item, context),
+        _calendar_link(item, context),
+    ]
+    return clip("\n".join(lines))
+
+
+def render_conflict(
+    first: CalendarOccurrence, second: CalendarOccurrence, context: RenderContext
+) -> str:
+    lines = [
+        "⚠️ <b>Конфликт расписания</b>",
+        f"• {meeting_time(first, context)} — {meeting_title(first, context)}",
+        f"• {meeting_time(second, context)} — {meeting_title(second, context)}",
+        link(context.url("/calendar"), "Открыть календарь"),
+    ]
+    return clip("\n".join(lines))
+
+
+def render_outdated_calendar_notice(cancelled: bool, context: RenderContext) -> str:
+    """Replaces an already delivered reminder whose event changed (via editMessageText)."""
+    if cancelled:
+        lines = [
+            "❌ <b>Событие отменено или удалено из календаря</b>",
+            "Напоминание больше не актуально.",
+        ]
+    else:
+        lines = [
+            "↪️ <b>Время события изменилось</b>",
+            "Это напоминание устарело, актуальное придет отдельно.",
+        ]
+    lines.append(link(context.url("/calendar"), "Открыть календарь"))
+    return "\n".join(lines)
+
+
+def render_important_meeting(item: EventItem, context: RenderContext) -> str:
+    lines = [
+        "🗓 <b>Важная встреча</b>",
+        f"<b>{item.score}/100</b> · {h(format_local_time(item.source_timestamp, context.timezone))}",
+    ]
+    if context.content_mode is not ContentMode.MINIMAL:
+        lines.append(f"Встреча: {h(short(item.title, 200))}")
+        lines.append(h(short(item.summary)))
+        if context.content_mode is ContentMode.EXTENDED:
+            lines.append(f"Почему важно: {h(short(item.importance_reason))}")
+        lines.append(f"Что сделать: {h(short(item.next_step, 200))}")
+    lines.append(link(context.url(f"/sources/{item.source_id}"), "Открыть в веб-приложении"))
+    return clip("\n".join(lines))
 
 
 def render_digest(data: DigestData, context: RenderContext, title: str | None = None) -> str:
@@ -185,8 +313,9 @@ def render_digest(data: DigestData, context: RenderContext, title: str | None = 
         names = ", ".join(sorted({provider_label(problem.provider) for problem in data.problems}))
         lines.append(f"⚠️ Требуют внимания интеграции: {h(names)}")
     lines.append("")
-    lines.extend(render_agenda(data.agenda, context))
-    lines.append(DEADLINES_UNAVAILABLE)
+    lines.extend(render_agenda(data.calendar, context, data.meetings_until))
+    if data.calendar.available:
+        lines.append(EMAIL_DEADLINES_NOTE)
     lines.append("")
     lines.append(link(context.url("/"), "Открыть AI Executive Co-pilot"))
     return clip("\n".join(lines))

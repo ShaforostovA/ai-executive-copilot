@@ -157,3 +157,8 @@ async def add_connection(
         )
         await session.commit()
     return connection_id
+
+
+def calendar_unavailable(text: str) -> bool:
+    """Honest calendar placeholder: RC4 not merged (RC5 branch) or not connected (after merge)."""
+    return "Календарь RC4 еще не объединен" in text or "Яндекс Календарь не подключен" in text
