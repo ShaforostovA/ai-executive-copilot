@@ -1,0 +1,5 @@
+# LOCAL DEMO ONLY. Host PostgreSQL port differs from the regular development profile.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:55432:5432"

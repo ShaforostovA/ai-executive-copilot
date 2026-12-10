@@ -2,7 +2,7 @@
 
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
 
-> Состояние на 07.12.2026: локальный MVP foundation и публичный staging работают; Yandex/GigaChat пока подтверждены только mock-тестами. Полноценный UI подключения интеграций, автоматическая синхронизация и внешняя ссылка на письмо еще не реализованы. Подробности: [CURRENT_STATE](docs/CURRENT_STATE.md).
+> RC3 выпущен (`v0.1.0-rc3`), почтовый vertical slice подтвержден локальными live/mock испытаниями. VPS deployment временно отложен. Ведется локальная RC4 Calendar разработка; Claude параллельно работает над RC5 Telegram/notifications. Подробности: [CURRENT_STATE](docs/CURRENT_STATE.md).
 
 ## Основной стек и границы
 
@@ -14,6 +14,16 @@ B2B SaaS-ассистент руководителя. Основной репо�
 - Celery/Redis, Qdrant, Telegram-бот, AI-чат и стенографист — последующие этапы, не работающие компоненты текущего MVP.
 
 ## Первый локальный запуск
+
+Быстрый demo Windows с mock providers и persistent PostgreSQL:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Start-LocalDemo.ps1
+```
+
+Откройте `http://127.0.0.1:5173`. Synthetic login и остановка: [LOCAL_DEMO](docs/LOCAL_DEMO.md).
+
+Ручной development запуск:
 
 1. Прочитайте [AGENTS.md](AGENTS.md) и [TEAM_WORKFLOW](docs/TEAM_WORKFLOW.md).
 2. Скопируйте `.env.example` в `.env` и задайте независимый локальный PostgreSQL password и synthetic seed password (не production secrets).
@@ -37,8 +47,8 @@ backend/.venv/Scripts/python.exe -m pytest -q backend/tests --ignore=backend/tes
 
 - Только GitLab: все `push`, Issues, Merge Requests и CI — там.
 - `main` — защищенная ветка; без прямых push и force push.
-- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>` — backend/integrations/DB/infra.
-- Claude Code: `feat/claude/<topic>`, `fix/claude/<topic>` — frontend/UI/E2E.
+- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>` — RC4 Calendar full-stack/mail/Dashboard.
+- Claude Code: `feat/claude/<topic>`, `fix/claude/<topic>` — RC5 Telegram/notifications.
 - API изменяется только после согласования по [API_CONTRACT](docs/API_CONTRACT.md).
 - Merge Request содержит задачу, проверки и ограничения; merge контролирует владелец.
 - Не записывайте в репозиторий ключи API, пользовательские данные, cookies, sessions, `.env`, логи и дампы.

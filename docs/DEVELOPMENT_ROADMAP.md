@@ -83,9 +83,28 @@ MR !24 устраняет техническую причину повторно
 - только после отдельного разрешения — release tag и offline VPS deployment;
 - production scheduler остается выключенным.
 
-## 7. После Yandex MVP
+## 7. RC4 Calendar — локальная разработка без VPS blocker
 
-Отдельными discovery/MR: Календарь, Telegram, Qdrant, AI-чат и стенографист. Не начинать их ценой незавершенной надежности и acceptance основного сценария.
+RC3 `v0.1.0-rc3` выпущен на `14d3f535071639507a0cc4f9c66c126df541e6f0`; artifacts сохранены, тег не изменяется. VPS deployment отложен и не блокирует RC4.
+
+Независимые MR:
+
+1. Local demo launcher и roadmap;
+2. Calendar architecture + read-only Yandex CalDAV provider;
+3. PostgreSQL sync/scheduler с уникальным migration revision и GitLab Issue dependencies;
+4. Frontend calendar day/week/upcoming/conflicts;
+5. AI semantic analysis + общий mail/calendar Dashboard;
+6. Full regression, RC4 docs и live acceptance protocol без real calls.
+
+Детерминированные conflicts/workload/deadlines вычисляются кодом без AI budget. Mock calendar не считается live integration. Production auto sync остается disabled.
+
+## 8. RC5 Telegram — Claude Code
+
+Claude Code параллельно отвечает за Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Kimi не реализует этот scope и не объединяет Claude MR. Общие API/PostgreSQL/Alembic/scheduler/source-event changes фиксируются в Issues с уникальными migration IDs. После RC4 предоставляется фактический calendar notification contract для Claude.
+
+## 9. После RC4/RC5
+
+Qdrant, AI-чат и стенографист — последующие discovery/MR после завершения и acceptance текущих модулей.
 
 ## 8. Definition of Done
 

@@ -20,9 +20,11 @@ AI Executive Co-pilot — B2B SaaS-ассистент руководителя. 
 
 ## 2. Приоритеты продукта
 
-1. **MVP vertical slice:** Yandex Mail + GigaChat + Dashboard + автоматическая синхронизация.
-2. **После подтверждения MVP:** Календарь, Telegram, Qdrant/семантический поиск, AI-чат, стенографист.
-3. **Не относится к текущему MVP:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
+1. **RC3 почтовый MVP:** выпущен, VPS deployment отложен и не блокирует разработку.
+2. **RC4:** read-only Yandex Calendar CalDAV, общий mail/calendar Dashboard и локальное demo.
+3. **RC5:** Claude Code — Telegram transport/notifications.
+4. **После RC4/RC5:** Qdrant/семантический поиск, AI-чат, стенографист.
+5. **Не относится к текущему этапу:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
 
 Redis и Qdrant объявлены в dev Compose, Celery/aiogram упомянуты в первоначальном стеке, но рабочих worker/scheduler/bot/vector-search компонентов в коде сейчас нет. Их наличие в документации не означает готовность.
 
@@ -89,4 +91,4 @@ Dashboard объединяет сохраненные AnalysisResult и SourceMe
 
 ## 7. Командная модель
 
-Kimi ведет backend/интеграции/БД/infrastructure; Claude Code — frontend/UI/E2E. Общий API заранее фиксируется в `docs/API_CONTRACT.md`. Каждый работает в своей feature-ветке, создает MR только в GitLab и не выполняет merge самостоятельно. Подробности — `docs/TEAM_WORKFLOW.md`.
+Kimi ведет RC4 Calendar full-stack/mail/Dashboard; Claude Code — RC5 Telegram/notifications. Общий API, PostgreSQL/Alembic и scheduler dependencies заранее фиксируются в `docs/API_CONTRACT.md` и GitLab Issues. Каждый работает в своей feature-ветке; Kimi не изменяет и не объединяет Claude MR. Подробности — `docs/TEAM_WORKFLOW.md`.
