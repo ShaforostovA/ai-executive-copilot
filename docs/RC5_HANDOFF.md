@@ -86,15 +86,16 @@ E2E_DEMO_PASSWORD=ci_frontend_only npm run test:e2e   # backend: mock_vertical_s
 
 - `rc5_20261210_0001` (down_revision `20261126_0002`): `telegram_link_tokens`, `telegram_links`, `notification_settings`, `notification_state`, `notification_outbox`, `telegram_bot_state`, `telegram_mock_messages`. Только новые таблицы.
 - `rc5_20261210_0002` (down_revision `rc5_20261210_0001`): `notification_settings.meeting_lead_minutes SMALLINT NOT NULL DEFAULT 15` + check 5–240. Таблицы RC4 и существующие миграции не меняются.
-- RC4 `20261210_0003` ответвлена от `20261126_0002`. После merge обоих в `main` — 2 heads; тот, кто вливается вторым, добавляет пустую merge revision (проверено пробным merge):
+- RC4 `20261210_0003` ответвлена от `20261126_0002`. Согласованный граф (10.12.2026):
 
 ```
-cd backend
-alembic merge -m "merge RC4 calendar and RC5 telegram" --rev-id 20261210_0004_merge_rc4_rc5 20261210_0003 rc5_20261210_0002
-alembic heads   # 1 head: 20261210_0004_merge_rc4_rc5
+20261126_0002 (RC3) ─┬─ 20261210_0003 (RC4)                              ─┐
+                     └─ rc5_20261210_0001 ── rc5_20261210_0002 (RC5)      ─┴─ merge revision (Kimi) = единственный head
 ```
 
-Файл merge revision не коммитится в ветки RC5 заранее: без `20261210_0003` Alembic не построит граф.
+Merge revision создает **Kimi** в интеграционной ветке после публикации всех изменений RC5, с `down_revision = ("20261210_0003", "rc5_20261210_0002")` и пустыми `upgrade/downgrade`. Ветки RC5 (этапы 1–8) и RC8 новых миграций сверх `rc5_20261210_0002` не содержат и merge revision не содержат.
+
+Пробные merge Claude (локально, не публиковались) подтвердили: один head, `downgrade base`/`upgrade head` проходят.
 
 ## 5. API (additive)
 
@@ -110,7 +111,7 @@ alembic heads   # 1 head: 20261210_0004_merge_rc4_rc5
 
 ## 7. Зависимости от RC4 и следующие шаги
 
-1. **Порядок merge RC4/RC5** — решение владельца и Kimi (Issue «RC4 + RC5: порядок merge…»). Рекомендуемый порядок: RC4 (!33) → цепочка RC5 → пустая merge revision `20261210_0004_merge_rc4_rc5` вторым вливающимся. Ветки RC4 и RC5 не объединялись; пробные merge — только локально.
+1. **Порядок merge RC4/RC5** — решение владельца и Kimi (Issue «RC4 + RC5: порядок merge…»). Порядок: RC4 (!33) → цепочка RC5; объединение миграций выполняет Kimi (граф — §4). Ветки RC4 и RC5 не объединялись; пробные merge — только локально.
 2. **Контракт RC4**, на который опирается RC5: `CalendarService.events(principal, start, end)` читает только `self.session` и требует непустой диапазон; поля `CalendarEventView`; `deadline_event_ids`; исключение `CANCELLED`; удаление `CalendarEventRecord`/`SourceMessage` при отмене и `AnalysisResult` при изменении; `Connection.provider == "yandex_calendar"`. Регрессию поймает `test_rc5_rc4_adapter_postgres.py` (включая перенос и удаление события). Предложение — публичная функция чтения (Issue «RC4 → RC5: публичное чтение событий»).
 3. **Вопросы к RC4** (из ревью): `events()` не фильтрует `calendar_calendars.selected`; all-day события считаются конфликтами (RC5 их игнорирует); совместный Playwright на общей БД с лимитом 3 AI-запроса/мин дает 3 failed и на чистой ветке RC4 — нужна изоляция БД между проектами или лимит в E2E (`docs/RC4_RC5_JOINT_ACCEPTANCE.md` §5).
 4. **Дедлайны из писем**: в `analysis_results` нет срока (Issue про `deadline_at`).

@@ -32,15 +32,12 @@ git merge --no-ff origin/feat/claude/rc5-review-hardening
 
 Любой другой конфликт — **STOP**, передать Kimi и Claude.
 
-Merge revision Alembic (пустая):
+Merge revision Alembic (пустая) создает **Kimi** в интеграционной ветке; ветки RC5 ее не содержат. Проверка:
 
 ```bash
 cd backend
-alembic merge -m "merge RC4 calendar and RC5 telegram" \
-  --rev-id 20261210_0004_merge_rc4_rc5 20261210_0003 rc5_20261210_0002
-alembic heads          # ровно одна строка: 20261210_0004_merge_rc4_rc5 (head)
-grep -c "def upgrade" alembic/versions/20261210_0004_merge_rc4_rc5_*.py   # 1, тело pass
-git add -A && git commit -m "chore: merge RC4 and RC5 migration heads"
+alembic heads          # ровно одна строка: <merge revision Kimi> (head)
+alembic history -r 20261126_0002:head   # обе ветки 20261210_0003 и rc5_20261210_0001 → rc5_20261210_0002 сходятся в merge revision
 ```
 
 **PASS:** один head; файл merge revision содержит только `pass` в `upgrade/downgrade`.
@@ -59,7 +56,7 @@ cd backend
 alembic upgrade 20261126_0002                 # состояние RC3
 python scripts/seed_demo_data.py              # synthetic почтовые данные
 $PSQL "$FP"                                    # (A) отпечаток RC3
-alembic upgrade head && alembic current        # 20261210_0004_merge_rc4_rc5 (head) (mergepoint)
+alembic upgrade head && alembic current        # <merge revision Kimi> (head) (mergepoint)
 $PSQL "$FP"                                    # (B) == (A)
 alembic downgrade 20261126_0002 && $PSQL "$FP" # (C) == (A); таблиц calendar_* и notification_* нет
 alembic upgrade head
