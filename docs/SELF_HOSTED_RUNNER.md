@@ -18,7 +18,7 @@
 | Job | Executor image/services | Особые требования |
 |---|---|---|
 | backend lint/unit | `python:3.13-slim` | Python pip cache; no Docker CLI |
-| backend PostgreSQL | `python:3.13-slim` + `postgres:17-alpine` service | Docker executor service network/alias `postgres` |
+| backend PostgreSQL | `python:3.13-slim` + `postgres:17-alpine` service | Docker executor service network/alias `postgres`; запускаются **все** `backend/tests/integration`, включая RC4/RC5 |
 | frontend lint/type/unit/build | `node:22-alpine` | npm cache; no Docker CLI |
 | frontend E2E | `python:3.13-slim` + PostgreSQL service | Node 22.16 download, Playwright Chromium system dependencies, shm 256 MiB |
 | secret detection | `registry.gitlab.com/security-products/secrets:7` | Сохранен без отключения; artifact upload |

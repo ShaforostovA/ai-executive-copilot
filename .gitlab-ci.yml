@@ -120,7 +120,7 @@ backend:test:postgresql:
           raise SystemExit("Disposable PostgreSQL service did not become ready.")
       PY
   script:
-    - pytest -q backend/tests/integration/test_postgresql_auth.py
+    - pytest -q backend/tests/integration
 
 frontend:lint:
   extends: .frontend_job
