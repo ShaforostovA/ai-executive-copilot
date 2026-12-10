@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     yandex_auto_sync_max_concurrent: int = Field(default=2, ge=1, le=4)
     yandex_auto_sync_retry_base_seconds: float = Field(default=30.0, gt=0, le=3600)
     yandex_auto_sync_retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
+    calendar_caldav_base_url: AnyHttpUrl = "https://caldav.yandex.ru"
+    calendar_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    calendar_default_timezone: str = "Europe/Moscow"
 
     gigachat_enabled: bool = False
     gigachat_credentials: SecretStr | None = None
@@ -80,7 +83,7 @@ class Settings(BaseSettings):
     def empty_ca_bundle_uses_default(cls, value: str | None) -> str | None:
         return None if value == "" else value
 
-    @field_validator("gigachat_oauth_url", "gigachat_chat_url")
+    @field_validator("gigachat_oauth_url", "gigachat_chat_url", "calendar_caldav_base_url")
     @classmethod
     def require_https(cls, value: AnyHttpUrl) -> AnyHttpUrl:
         if value.scheme != "https":

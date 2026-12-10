@@ -2,7 +2,7 @@
 
 Дата: 10.12.2026.
 
-База: `origin/main@14d3f535071639507a0cc4f9c66c126df541e6f0` (`v0.1.0-rc3`) плюс `feat/kimi/local-demo-rc4`.
+База: `origin/main@7cfb7826a17631f8d04a9848702295e4a173b688` (после MR !27) плюс `feat/kimi/calendar-provider`.
 
 VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет RC4 Calendar, Claude — RC5 Telegram/notifications через собственные ветки и GitLab Issues для общих API/DB/scheduler dependencies. Текущий этап: Windows launcher `Start-LocalDemo.ps1`/`Stop-LocalDemo.ps1`, `docs/LOCAL_DEMO.md`, persistent PostgreSQL и mock providers без внешних API.
 
@@ -121,7 +121,13 @@ Standalone smoke обязательно требует limit. Новый run и�
 
 Audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Playwright + 4 live skipped**, Ruff/ESLint/TypeScript/build/audit, Docker builds, TLS trust, image env checks, migrations и Compose PASS. RC2↔RC3 Alembic schema не изменилась. Production auto sync=false, memory override 2.25 GiB. Реальные API/VPS/release tag не использовались.
 
-## 10. Как продолжить
+## 10. RC4 Calendar provider
+
+`docs/architecture/YANDEX_CALENDAR.md` и Issue #6 фиксируют official Yandex CalDAV, read-only PROPFIND/REPORT, RFC 4791/5545/6578. Реализованы CalendarProvider, YandexCalDAVClient, MockCalendarProvider, typed models/errors, TZID/UTC/all-day, RRULE/EXDATE/RECURRENCE-ID и sync-token deletion/fallback. Добавлены locked `icalendar`/`python-dateutil`.
+
+Provider contract: **6 passed** на MockTransport, без реального Yandex. Live home discovery/CalDAV responses остаются NOT TESTED. Следующий MR: PostgreSQL persistence, routes, manual/scheduled sync и migration `20261210_0003_rc4_calendar.py`.
+
+## 11. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

@@ -90,7 +90,7 @@ RC3 `v0.1.0-rc3` выпущен на `14d3f535071639507a0cc4f9c66c126df541e6f0`;
 Независимые MR:
 
 1. Local demo launcher и roadmap;
-2. Calendar architecture + read-only Yandex CalDAV provider;
+2. Calendar architecture + read-only Yandex CalDAV provider — реализовано в `feat/kimi/calendar-provider`, 6 provider contract tests, Issue #6;
 3. PostgreSQL sync/scheduler с уникальным migration revision и GitLab Issue dependencies;
 4. Frontend calendar day/week/upcoming/conflicts;
 5. AI semantic analysis + общий mail/calendar Dashboard;
