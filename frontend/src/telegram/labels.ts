@@ -28,6 +28,7 @@ export const DELIVERY_STATUS_LABELS: Record<string, { label: string; tone: "ok" 
 export const DELIVERY_ERROR_LABELS: Record<string, string> = {
   rate_limited: "лимит Telegram, повтор позже",
   source_changed: "событие изменено или отменено",
+  source_unavailable: "календарь временно недоступен, повтор позже",
   expired: "событие уже началось",
   network: "сетевая ошибка",
   telegram_unavailable: "Telegram недоступен",

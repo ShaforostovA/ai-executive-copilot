@@ -343,6 +343,25 @@ class TelegramLinkService:
         await self.session.commit()
         return changed
 
+    async def revoke_link(self, link_id: UUID, *, reason: str, now: datetime | None = None) -> bool:
+        """Revoke exactly this link if it is still ACTIVE (e.g. the bot was blocked in that chat).
+
+        A newer link the owner created meanwhile is left untouched, and so is its queue.
+        """
+        now = now or datetime.now(UTC)
+        revoked = (
+            await self.session.execute(
+                update(TelegramLink)
+                .where(TelegramLink.id == link_id, TelegramLink.status == LinkStatus.ACTIVE.value)
+                .values(status=LinkStatus.REVOKED.value, closed_at=now, close_reason=reason[:32])
+                .returning(TelegramLink.organization_id, TelegramLink.owner_id)
+            )
+        ).first()
+        if revoked is not None:
+            await self._cancel_outbox(revoked.organization_id, revoked.owner_id, now)
+        await self.session.commit()
+        return revoked is not None
+
     async def active_link_for_telegram_user(self, telegram_user_id: int) -> TelegramLink | None:
         return (
             await self.session.execute(

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import Uuid, and_, func, literal, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.database.models import AnalysisResult, Connection, SourceMessage
@@ -17,6 +17,7 @@ from copilot_api.notifications.calendar_feed import (
     CALENDAR_PROVIDER,
     CalendarFeed,
     CalendarOccurrence,
+    CalendarSnapshot,
 )
 from copilot_api.notifications.categories import (
     CALENDAR_CATEGORIES,
@@ -45,6 +46,7 @@ PROBLEM_STATUSES = ("ERROR", "DEGRADED")
 # Analyses whose transaction committed slightly after a newer one are still picked up; the
 # outbox dedup key prevents double enqueueing.
 WATERMARK_LOOKBACK = timedelta(minutes=2)
+_ZERO_UUID = UUID(int=0)
 
 
 @dataclass(frozen=True)
@@ -265,51 +267,86 @@ class AnalysisNotificationSource:
         self.batch_size = batch_size
 
     async def produce(self, session: AsyncSession, owner: LinkedOwner, now: datetime) -> int:
-        start_at = owner.watermark_at or now
-        query = (
-            _owner_query(owner.organization_id, owner.owner_id)
-            .where(AnalysisResult.created_at > start_at - WATERMARK_LOOKBACK)
-            .where(AnalysisResult.created_at >= (owner.linked_at or start_at))
-            .order_by(AnalysisResult.created_at, AnalysisResult.id)
-            .limit(self.batch_size)
-        )
-        rows = (await session.execute(query)).all()
         if owner.watermark_at is None:
             await self._advance(session, owner, now, None)
             await session.commit()
             return 0
-        enqueued = 0
-        last: tuple[datetime, UUID] | None = None
-        for analysis, source in rows:
-            last = (analysis.created_at, analysis.id)
-            category = analysis_category(analysis.score, source.source_type)
-            if not category_allowed(owner.settings, category, analysis.score):
-                continue
-            if category is NotificationCategory.IMPORTANT_MEETING:
-                if source.source_timestamp <= now:
-                    continue  # past meetings are not announced
-                # A changed event gets a new analysis id (RC4 contract), an unchanged one does not.
-                key = f"important_meeting:{source.id}:{analysis.id}"
-            else:
-                key = f"analysis:{analysis.id}"
-            created = await enqueue(
-                session,
-                owner.organization_id,
-                owner.owner_id,
-                category,
-                key,
-                {
-                    "analysis_id": str(analysis.id),
-                    "source_id": str(source.id),
-                    "score": analysis.score,
-                },
-                now,
+        floor = owner.linked_at or owner.watermark_at
+        position = tuple_(AnalysisResult.created_at, AnalysisResult.id)
+        watermark = tuple_(
+            literal(owner.watermark_at), literal(owner.watermark_id or _ZERO_UUID, Uuid)
+        )
+        # New rows strictly after the watermark: these move the watermark forward.
+        fresh = (
+            await session.execute(
+                _owner_query(owner.organization_id, owner.owner_id)
+                .where(position > watermark, AnalysisResult.created_at >= floor)
+                .order_by(AnalysisResult.created_at, AnalysisResult.id)
+                .limit(self.batch_size)
             )
-            enqueued += int(created is not None)
-        if last is not None:
-            await self._advance(session, owner, last[0], last[1])
+        ).all()
+        # Late commits just behind the watermark that have no outbox row yet. Kept separate so
+        # a burst of already handled rows can never fill the batch and stall the watermark.
+        handled = select(NotificationOutbox.id).where(
+            NotificationOutbox.organization_id == owner.organization_id,
+            NotificationOutbox.owner_id == owner.owner_id,
+            NotificationOutbox.dedup_key.in_(
+                (
+                    func.concat("analysis:", AnalysisResult.id),
+                    func.concat("important_meeting:", SourceMessage.id, ":", AnalysisResult.id),
+                )
+            ),
+        )
+        late = (
+            await session.execute(
+                _owner_query(owner.organization_id, owner.owner_id)
+                .where(
+                    position <= watermark,
+                    AnalysisResult.created_at > owner.watermark_at - WATERMARK_LOOKBACK,
+                    AnalysisResult.created_at >= floor,
+                    ~handled.exists(),
+                )
+                .order_by(AnalysisResult.created_at, AnalysisResult.id)
+                .limit(self.batch_size)
+            )
+        ).all()
+        enqueued = 0
+        for analysis, source in [*late, *fresh]:
+            enqueued += await self._enqueue(session, owner, analysis, source, now)
+        if fresh:
+            last = fresh[-1][0]
+            await self._advance(session, owner, last.created_at, last.id)
         await session.commit()
         return enqueued
+
+    @staticmethod
+    async def _enqueue(
+        session: AsyncSession,
+        owner: LinkedOwner,
+        analysis: AnalysisResult,
+        source: SourceMessage,
+        now: datetime,
+    ) -> int:
+        category = analysis_category(analysis.score, source.source_type)
+        if not category_allowed(owner.settings, category, analysis.score):
+            return 0
+        if category is NotificationCategory.IMPORTANT_MEETING:
+            if source.source_timestamp <= now:
+                return 0  # past meetings are not announced
+            # A changed event gets a new analysis id (RC4 contract), an unchanged one does not.
+            key = f"important_meeting:{source.id}:{analysis.id}"
+        else:
+            key = f"analysis:{analysis.id}"
+        created = await enqueue(
+            session,
+            owner.organization_id,
+            owner.owner_id,
+            category,
+            key,
+            {"analysis_id": str(analysis.id), "source_id": str(source.id), "score": analysis.score},
+            now,
+        )
+        return int(created is not None)
 
     @staticmethod
     async def _advance(
@@ -507,11 +544,14 @@ async def reconcile_calendar_queue(
         .scalars()
         .all()
     )
+    if not rows:
+        return 0
+    snapshot = await calendar_window(session, feed, owner.organization_id, owner.owner_id, now)
     closed = 0
     for row in rows:
-        reason = await calendar_notification_problem(session, feed, row, now)
-        if reason is None:
-            continue
+        reason = await calendar_notification_problem(session, feed, row, now, snapshot)
+        if reason is None or reason is DeliveryError.SOURCE_UNAVAILABLE:
+            continue  # still valid, or the calendar cannot be read right now: keep queued
         status = (
             DeliveryStatus.SKIPPED if reason is DeliveryError.EXPIRED else DeliveryStatus.CANCELLED
         )
@@ -535,9 +575,17 @@ class SentCalendarChange:
 
 
 async def changed_sent_calendar_notifications(
-    session: AsyncSession, feed: CalendarFeed, owner: LinkedOwner, now: datetime
+    session: AsyncSession,
+    feed: CalendarFeed,
+    owner: LinkedOwner,
+    now: datetime,
+    sent_since: datetime,
 ) -> list[SentCalendarChange]:
-    """Delivered reminders/deadlines for future events that were since moved or cancelled."""
+    """Delivered reminders/deadlines for future events that were since moved or cancelled.
+
+    Only messages delivered through the current link (`sent_since` = its `linked_at`) qualify:
+    Telegram message IDs are per chat, so an older chat's ID must never be edited in a new one.
+    """
     rows = (
         (
             await session.execute(
@@ -549,7 +597,7 @@ async def changed_sent_calendar_notifications(
                         [NotificationCategory.MEETING.value, NotificationCategory.DEADLINE.value]
                     ),
                     NotificationOutbox.telegram_message_id.is_not(None),
-                    NotificationOutbox.sent_at >= now - CALENDAR_HORIZON,
+                    NotificationOutbox.sent_at >= max(now - CALENDAR_HORIZON, sent_since),
                     NotificationOutbox.payload["start_at"].astext.is_not(None),
                     NotificationOutbox.payload["outdated"].astext.is_(None),
                 )
@@ -561,13 +609,7 @@ async def changed_sent_calendar_notifications(
     rows = [row for row in rows if datetime.fromisoformat(row.payload["start_at"]) > now]
     if not rows:
         return []
-    snapshot = await feed.snapshot(
-        session,
-        owner.organization_id,
-        owner.owner_id,
-        now - CALENDAR_HORIZON_PADDING,
-        now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
-    )
+    snapshot = await calendar_window(session, feed, owner.organization_id, owner.owner_id, now)
     if not snapshot.available:
         return []  # cannot tell; never claim a cancellation without data
     changes: list[SentCalendarChange] = []
@@ -590,20 +632,56 @@ async def changed_sent_calendar_notifications(
     return changes
 
 
+async def claim_outdated(session: AsyncSession, notification_id: UUID, now: datetime) -> bool:
+    """Atomically reserve one edit of a delivered reminder (safe with several workers)."""
+    claimed = (
+        await session.execute(
+            update(NotificationOutbox)
+            .where(
+                NotificationOutbox.id == notification_id,
+                NotificationOutbox.payload["outdated"].astext.is_(None),
+            )
+            .values(
+                payload=NotificationOutbox.payload.op("||")(
+                    func.jsonb_build_object("outdated", "editing")
+                ),
+                updated_at=now,
+            )
+            .returning(NotificationOutbox.id)
+        )
+    ).first()
+    await session.commit()
+    return claimed is not None
+
+
 async def mark_outdated(
-    session: AsyncSession, notification_id: UUID, outcome: str, now: datetime
+    session: AsyncSession, notification_id: UUID, outcome: str | None, now: datetime
 ) -> None:
+    """Record the edit outcome; `None` releases the reservation so the edit is retried."""
+    payload = (
+        NotificationOutbox.payload.op("-")("outdated")
+        if outcome is None
+        else NotificationOutbox.payload.op("||")(func.jsonb_build_object("outdated", outcome))
+    )
     await session.execute(
         update(NotificationOutbox)
         .where(NotificationOutbox.id == notification_id)
-        .values(
-            payload=NotificationOutbox.payload.op("||")(
-                func.jsonb_build_object("outdated", outcome)
-            ),
-            updated_at=now,
-        )
+        .values(payload=payload, updated_at=now)
     )
     await session.commit()
+
+
+async def calendar_window(
+    session: AsyncSession, feed: CalendarFeed, organization_id: UUID, owner_id: UUID, now: datetime
+) -> CalendarSnapshot:
+    """The window used to re-validate queued or delivered calendar notifications."""
+    return await feed.snapshot(
+        session,
+        organization_id,
+        owner_id,
+        now - CALENDAR_HORIZON_PADDING,
+        now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
+    )
 
 
 async def calendar_notification_problem(
@@ -611,6 +689,7 @@ async def calendar_notification_problem(
     feed: CalendarFeed,
     row: NotificationOutbox,
     now: datetime,
+    snapshot: CalendarSnapshot | None = None,
 ) -> DeliveryError | None:
     """None when the queued calendar notification is still accurate, else the reason."""
     category = NotificationCategory(row.category)
@@ -630,15 +709,13 @@ async def calendar_notification_problem(
         if found is None:
             return DeliveryError.SOURCE_CHANGED
         return DeliveryError.EXPIRED if found[0] <= now else None
-    snapshot = await feed.snapshot(
-        session,
-        row.organization_id,
-        row.owner_id,
-        now - CALENDAR_HORIZON_PADDING,
-        now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
-    )
+    if snapshot is None:
+        snapshot = await calendar_window(session, feed, row.organization_id, row.owner_id, now)
     if not snapshot.available:
-        return DeliveryError.SOURCE_CHANGED
+        # Disconnected calendar: the reminder is void. Read failure: try again later.
+        return (
+            DeliveryError.SOURCE_UNAVAILABLE if snapshot.transient else DeliveryError.SOURCE_CHANGED
+        )
     if category is NotificationCategory.SCHEDULE_CONFLICT:
         ids = [UUID(value) for value in payload.get("event_ids", [])]
         items = [snapshot.get(value) for value in ids]

@@ -144,3 +144,15 @@ def test_calendar_categories_follow_settings() -> None:
     enabled = NotificationSettings(min_score=70)
     assert category_allowed(enabled, NotificationCategory.IMPORTANT_MEETING, 75)
     assert not category_allowed(enabled, NotificationCategory.IMPORTANT_MEETING, 60)
+
+
+def test_all_day_events_are_not_schedule_conflicts() -> None:
+    start = datetime(2026, 12, 11, 5, 0, tzinfo=UTC)
+    vacation = calendar_event(start - timedelta(hours=5), minutes=24 * 60, all_day=True, uid="v")
+    meeting = calendar_event(start, uid="m")
+    payload = calendar_response(vacation, meeting)
+    # RC4 reports all-day overlaps as conflicts; emulate that explicitly.
+    payload["events"][0]["conflict_event_ids"] = [meeting["event_id"]]
+    payload["events"][1]["conflict_event_ids"] = [vacation["event_id"]]
+    snapshot = parse_contract_payload(payload)
+    assert snapshot.conflict_pairs() == []

@@ -78,6 +78,9 @@ class CalendarSnapshot:
     daily_load: tuple[DailyLoad, ...] = ()
     schedule_summary: str | None = None
     reason: str | None = None
+    # True when the calendar could not be read right now (database error, RC4 failure); queued
+    # reminders are then retried instead of cancelled.
+    transient: bool = False
     _index: dict[UUID, CalendarOccurrence] = field(default_factory=dict, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -93,20 +96,31 @@ class CalendarSnapshot:
         return [item for item in self.active() if item.event_id in self.deadline_event_ids]
 
     def conflict_pairs(self) -> list[tuple[CalendarOccurrence, CalendarOccurrence]]:
-        """Each conflicting pair once, in canonical order of event IDs."""
+        """Each conflicting pair once, in canonical order of event IDs.
+
+        All-day events (vacations, birthdays) are not treated as conflicts: RC4 reports them as
+        overlapping every meeting of the day, which would only produce noise.
+        """
         pairs: dict[tuple[str, str], tuple[CalendarOccurrence, CalendarOccurrence]] = {}
         for item in self.active():
+            if item.all_day:
+                continue
             for other_id in item.conflict_event_ids:
                 other = self.get(other_id)
-                if other is None or other_id == item.event_id or other.status == "CANCELLED":
+                if (
+                    other is None
+                    or other_id == item.event_id
+                    or other.all_day
+                    or other.status == "CANCELLED"
+                ):
                     continue
                 first, second = sorted((item, other), key=lambda value: str(value.event_id))
                 pairs[(str(first.event_id), str(second.event_id))] = (first, second)
         return [pairs[key] for key in sorted(pairs)]
 
 
-def unavailable(reason: str) -> CalendarSnapshot:
-    return CalendarSnapshot(available=False, reason=reason)
+def unavailable(reason: str, *, transient: bool = False) -> CalendarSnapshot:
+    return CalendarSnapshot(available=False, reason=reason, transient=transient)
 
 
 def _uuid(value: Any) -> UUID:
@@ -273,7 +287,7 @@ class RC4CalendarFeed:
             response = await self._events(reader, principal, start, end)
         except Exception as error:  # noqa: BLE001 - calendar problems must not stop notifications
             logger.warning("Calendar snapshot failed: %s", type(error).__name__)
-            return unavailable("Календарь временно недоступен.")
+            return unavailable("Календарь временно недоступен.", transient=True)
         return parse_contract_payload(response.model_dump(mode="json"))
 
 

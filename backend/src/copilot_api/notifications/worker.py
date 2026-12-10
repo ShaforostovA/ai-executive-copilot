@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from copilot_api.notifications.calendar_feed import (
     CALENDAR_HORIZON_PADDING,
     CalendarFeed,
+    CalendarSnapshot,
     default_calendar_feed,
 )
 from copilot_api.notifications.categories import (
@@ -27,7 +28,7 @@ from copilot_api.notifications.categories import (
     NotificationCategory,
 )
 from copilot_api.notifications.digest import DigestService
-from copilot_api.notifications.outbox import claim_batch, finish
+from copilot_api.notifications.outbox import SendGuard, claim_batch, finish, hold_for_send
 from copilot_api.notifications.rendering import (
     RenderContext,
     render_conflict,
@@ -55,6 +56,7 @@ from copilot_api.notifications.sources import (
     LinkedOwner,
     calendar_notification_problem,
     changed_sent_calendar_notifications,
+    claim_outdated,
     linked_owners,
     mark_outdated,
     reconcile_calendar_queue,
@@ -69,7 +71,6 @@ from copilot_api.telegram.transport import (
     TelegramForbidden,
     TelegramNetworkError,
     TelegramRetryAfter,
-    TelegramServerError,
     TelegramTransport,
 )
 
@@ -77,6 +78,12 @@ logger = logging.getLogger(__name__)
 Clock = Callable[[], datetime]
 # Categories that bypass quiet hours and mute: only the explicit user-initiated test.
 _IMMEDIATE = {NotificationCategory.TEST}
+# Categories rendered from a calendar snapshot (read once per delivery).
+_SNAPSHOT_CATEGORIES = {
+    NotificationCategory.MEETING,
+    NotificationCategory.DEADLINE,
+    NotificationCategory.SCHEDULE_CONFLICT,
+}
 
 
 def backoff_delay(
@@ -160,6 +167,7 @@ class NotificationDispatcher:
                 lease=timedelta(seconds=self.settings.lease_seconds),
                 now=self.clock(),
                 notification_id=notification_id,
+                max_attempts=self.settings.max_attempts,
             )
         await asyncio.gather(*(self._guarded(row) for row in rows))
         return len(rows)
@@ -172,18 +180,26 @@ class NotificationDispatcher:
                 raise
             except Exception as error:  # noqa: BLE001 - the worker must survive one bad row
                 logger.error("Notification delivery crashed: %s", type(error).__name__)
-                await self._finish(
-                    row.id,
-                    DeliveryStatus.RETRY,
-                    attempted=True,
-                    next_attempt_at=self.clock()
-                    + timedelta(seconds=self.settings.retry_max_seconds),
-                    error=DeliveryError.UNKNOWN,
+                await self._retry_or_fail(
+                    row, DeliveryError.UNKNOWN, self.settings.retry_max_seconds
                 )
 
-    async def _finish(self, notification_id: UUID, status: DeliveryStatus, **kwargs) -> None:
+    async def _finish(self, row: NotificationOutbox, status: DeliveryStatus, **kwargs) -> None:
         async with self.session_factory() as session:
-            await finish(session, notification_id, status, now=self.clock(), **kwargs)
+            await finish(
+                session, row.id, status, now=self.clock(), lease_until=row.lease_until, **kwargs
+            )
+
+    async def _calendar_snapshot(
+        self, session: AsyncSession, row: NotificationOutbox, now: datetime
+    ) -> CalendarSnapshot:
+        return await self.calendar.snapshot(
+            session,
+            row.organization_id,
+            row.owner_id,
+            now - CALENDAR_HORIZON_PADDING,
+            now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
+        )
 
     async def deliver(self, row: NotificationOutbox) -> None:
         now = self.clock()
@@ -193,106 +209,123 @@ class NotificationDispatcher:
                 row.organization_id, row.owner_id
             )
             if link is None:
-                await finish(
-                    session,
-                    row.id,
-                    DeliveryStatus.CANCELLED,
-                    now=now,
-                    error=DeliveryError.NOT_LINKED,
-                )
+                await self._finish(row, DeliveryStatus.CANCELLED, error=DeliveryError.NOT_LINKED)
                 return
+            link_id, chat_id = link.id, link.chat_id
             settings = await NotificationSettingsService(session).get(
                 row.organization_id, row.owner_id
             )
             score = row.payload.get("score")
             if not category_allowed(settings, category, score if isinstance(score, int) else None):
-                await finish(
-                    session,
-                    row.id,
-                    DeliveryStatus.SKIPPED,
-                    now=now,
-                    error=DeliveryError.DISABLED_BY_SETTINGS,
+                await self._finish(
+                    row, DeliveryStatus.SKIPPED, error=DeliveryError.DISABLED_BY_SETTINGS
                 )
                 return
+            snapshot = None
+            if category in _SNAPSHOT_CATEGORIES:
+                snapshot = await self._calendar_snapshot(session, row, now)
             if category in CALENDAR_CATEGORIES:
-                problem = await calendar_notification_problem(session, self.calendar, row, now)
+                problem = await calendar_notification_problem(
+                    session, self.calendar, row, now, snapshot
+                )
+                if problem is DeliveryError.SOURCE_UNAVAILABLE:
+                    await self._retry_or_fail(row, problem, self._backoff(row.attempts + 1))
+                    return
                 if problem is not None:
                     status = (
                         DeliveryStatus.SKIPPED
                         if problem is DeliveryError.EXPIRED
                         else DeliveryStatus.CANCELLED
                     )
-                    await finish(session, row.id, status, now=now, error=problem)
+                    await self._finish(row, status, error=problem)
                     return
             if category not in _IMMEDIATE:
                 until = deferral_until(settings, now)
                 if until is not None:
-                    await finish(
-                        session, row.id, DeliveryStatus.DEFERRED, now=now, next_attempt_at=until
-                    )
+                    await self._finish(row, DeliveryStatus.DEFERRED, next_attempt_at=until)
                     return
             context = RenderContext(
                 content_mode=ContentMode(settings.content_mode),
                 timezone=settings.timezone,
                 web_url=self.settings.web_url(""),
             )
-            text = await self._render(session, row, category, context, settings)
-            chat_id = link.chat_id
+            text = await self._render(session, row, category, context, snapshot)
             if text is None:
                 # Source data disappeared or the problem was resolved before delivery.
-                await finish(session, row.id, DeliveryStatus.SKIPPED, now=now)
+                await self._finish(row, DeliveryStatus.SKIPPED)
                 return
         await self.limiter.acquire(chat_id)
-        try:
-            sent = await self.transport.send_message(chat_id, text)
-        except TelegramRetryAfter as error:
+        failure: TelegramError | None = None
+        sent = None
+        async with self.session_factory() as session, session.begin():
+            guard = await hold_for_send(session, row.id, row.lease_until, link_id, chat_id)
+            if guard is SendGuard.OK:
+                try:
+                    sent = await self.transport.send_message(chat_id, text)
+                except TelegramError as error:
+                    failure = error
+        if guard is SendGuard.LEASE_LOST:
+            return  # another worker took the row over after our lease expired
+        if guard is SendGuard.LINK_CHANGED:
+            await self._finish(row, DeliveryStatus.CANCELLED, error=DeliveryError.NOT_LINKED)
+            return
+        if failure is None:
+            await self._finish(
+                row, DeliveryStatus.SENT, attempted=True, telegram_message_id=sent.message_id
+            )
+            return
+        await self._handle_send_failure(row, failure, link_id)
+
+    async def _handle_send_failure(
+        self, row: NotificationOutbox, error: TelegramError, link_id: UUID
+    ) -> None:
+        if isinstance(error, TelegramRetryAfter):
             self.limiter.pause(error.retry_after)
             # Telegram did not accept the message: do not count towards max attempts.
             await self._finish(
-                row.id,
+                row,
                 DeliveryStatus.RETRY,
                 error=DeliveryError.RATE_LIMITED,
                 next_attempt_at=self.clock() + timedelta(seconds=error.retry_after),
             )
-        except TelegramForbidden:
+        elif isinstance(error, TelegramForbidden):
             async with self.session_factory() as session:
-                await TelegramLinkService(session).unlink(
-                    row.organization_id, row.owner_id, reason="blocked"
+                # Only the link that was used; a newer relink by the owner stays intact.
+                await TelegramLinkService(session).revoke_link(
+                    link_id, reason="blocked", now=self.clock()
                 )
             await self._finish(
-                row.id, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.FORBIDDEN
+                row, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.FORBIDDEN
             )
-        except (TelegramBadRequest, TelegramConflict):
+        elif isinstance(error, (TelegramBadRequest, TelegramConflict)):
             await self._finish(
-                row.id, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.BAD_REQUEST
+                row, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.BAD_REQUEST
             )
-        except TelegramNetworkError as error:
+        elif isinstance(error, TelegramNetworkError):
             delay = (
                 self.settings.ambiguous_retry_seconds
                 if error.ambiguous
                 else self._backoff(row.attempts + 1)
             )
             await self._retry_or_fail(row, DeliveryError.NETWORK, delay)
-        except (TelegramServerError, TelegramError):
+        else:
             await self._retry_or_fail(
                 row, DeliveryError.TELEGRAM_UNAVAILABLE, self._backoff(row.attempts + 1)
-            )
-        else:
-            await self._finish(
-                row.id, DeliveryStatus.SENT, attempted=True, telegram_message_id=sent.message_id
             )
 
     async def update_outdated_calendar_messages(
         self, session: AsyncSession, owner: LinkedOwner, now: datetime
     ) -> int:
         """Edit delivered reminders whose event was moved or cancelled (no extra messages)."""
-        changes = await changed_sent_calendar_notifications(session, self.calendar, owner, now)
-        if not changes:
-            return 0
         link = await TelegramLinkService(session).active_link_for_owner(
             owner.organization_id, owner.owner_id
         )
-        if link is None:
+        if link is None or link.linked_at is None:
+            return 0
+        changes = await changed_sent_calendar_notifications(
+            session, self.calendar, owner, now, link.linked_at
+        )
+        if not changes:
             return 0
         context = RenderContext(
             content_mode=ContentMode(owner.settings.content_mode),
@@ -301,7 +334,9 @@ class NotificationDispatcher:
         )
         edited = 0
         for change in changes:
-            outcome = "cancelled" if change.cancelled else "rescheduled"
+            if not await claim_outdated(session, change.notification_id, now):
+                continue  # another worker is editing it
+            outcome: str | None = "cancelled" if change.cancelled else "rescheduled"
             await self.limiter.acquire(link.chat_id)
             try:
                 await self.transport.edit_message_text(
@@ -310,12 +345,13 @@ class NotificationDispatcher:
                     render_outdated_calendar_notice(change.cancelled, context),
                 )
             except TelegramBadRequest:
-                outcome += ":not_editable"  # message deleted by the user or too old
+                outcome = f"{outcome}:not_editable"  # message deleted by the user or too old
             except TelegramRetryAfter as error:
                 self.limiter.pause(error.retry_after)
+                await mark_outdated(session, change.notification_id, None, now)
                 break
             except TelegramError:
-                continue  # try again on the next cycle
+                outcome = None  # release the reservation, try again on the next cycle
             else:
                 edited += 1
             await mark_outdated(session, change.notification_id, outcome, now)
@@ -330,10 +366,10 @@ class NotificationDispatcher:
         self, row: NotificationOutbox, error: DeliveryError, delay: float
     ) -> None:
         if row.attempts + 1 >= self.settings.max_attempts:
-            await self._finish(row.id, DeliveryStatus.FAILED, attempted=True, error=error)
+            await self._finish(row, DeliveryStatus.FAILED, attempted=True, error=error)
             return
         await self._finish(
-            row.id,
+            row,
             DeliveryStatus.RETRY,
             attempted=True,
             error=error,
@@ -346,7 +382,7 @@ class NotificationDispatcher:
         row: NotificationOutbox,
         category: NotificationCategory,
         context: RenderContext,
-        settings,
+        snapshot: CalendarSnapshot | None = None,
     ) -> str | None:
         payload = row.payload
         if category is NotificationCategory.TEST:
@@ -377,13 +413,8 @@ class NotificationDispatcher:
             NotificationCategory.SCHEDULE_CONFLICT,
         ):
             now = self.clock()
-            snapshot = await self.calendar.snapshot(
-                session,
-                row.organization_id,
-                row.owner_id,
-                now - CALENDAR_HORIZON_PADDING,
-                now + CALENDAR_HORIZON + CALENDAR_HORIZON_PADDING,
-            )
+            if snapshot is None:
+                snapshot = await self._calendar_snapshot(session, row, now)
             if category is NotificationCategory.SCHEDULE_CONFLICT:
                 first, second = (snapshot.get(UUID(value)) for value in payload["event_ids"])
                 return render_conflict(first, second, context) if first and second else None
@@ -395,6 +426,9 @@ class NotificationDispatcher:
                 return render_upcoming_meeting(item, context, now, rescheduled)
             return render_deadline(item, context, rescheduled)
         if category in (NotificationCategory.MORNING_DIGEST, NotificationCategory.EVENING_SUMMARY):
+            settings = await NotificationSettingsService(session).get(
+                row.organization_id, row.owner_id
+            )
             data = await DigestService(session, self.calendar).build(
                 row.organization_id, row.owner_id, settings, str(payload.get("kind")), self.clock()
             )
@@ -428,13 +462,24 @@ class NotificationWorker:
             owners = await linked_owners(session)
         produced = 0
         for owner in owners:
-            async with self.session_factory() as session:
-                produced += await self.analysis_source.produce(session, owner, now)
-                produced += await self.integration_source.produce(session, owner, now)
-                produced += await self.digest_scheduler.produce(session, owner, now)
-                produced += await self.calendar_source.produce(session, owner, now)
-                await reconcile_calendar_queue(session, self.dispatcher.calendar, owner, now)
-                await self.dispatcher.update_outdated_calendar_messages(session, owner, now)
+            # One owner's broken data or calendar must not stop notifications for everyone else.
+            try:
+                produced += await self._produce_for(owner, now)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # noqa: BLE001 - log the type only, never the data
+                logger.error("Notification producer failed for one owner: %s", type(error).__name__)
+        return produced
+
+    async def _produce_for(self, owner: LinkedOwner, now: datetime) -> int:
+        produced = 0
+        async with self.session_factory() as session:
+            produced += await self.analysis_source.produce(session, owner, now)
+            produced += await self.integration_source.produce(session, owner, now)
+            produced += await self.digest_scheduler.produce(session, owner, now)
+            produced += await self.calendar_source.produce(session, owner, now)
+            await reconcile_calendar_queue(session, self.dispatcher.calendar, owner, now)
+            await self.dispatcher.update_outdated_calendar_messages(session, owner, now)
         return produced
 
     async def run_cycle(self) -> tuple[int, int]:

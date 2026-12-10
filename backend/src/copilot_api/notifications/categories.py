@@ -47,6 +47,7 @@ class DeliveryError(StrEnum):
     NOT_LINKED = "not_linked"
     DISABLED_BY_SETTINGS = "disabled_by_settings"
     SOURCE_CHANGED = "source_changed"
+    SOURCE_UNAVAILABLE = "source_unavailable"
     EXPIRED = "expired"
     UNKNOWN = "unknown"
 
