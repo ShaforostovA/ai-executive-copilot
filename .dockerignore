@@ -20,3 +20,4 @@ frontend/playwright-report
 backups
 .release-smoke
 .live-acceptance
+.local-demo

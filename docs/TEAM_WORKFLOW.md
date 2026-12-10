@@ -1,6 +1,6 @@
 # Рабочий процесс разработки
 
-Актуализировано: 09.12.2026. Kimi временно ведет полный цикл backend/frontend/infra/docs; Claude Code неактивен, но его ветки и результаты сохраняются. Обязательные правила — `AGENTS.md`.
+Актуализировано: 10.12.2026. Kimi ведет RC4 Calendar full-stack; Claude Code параллельно ведет RC5 Telegram/notifications. Общие API/DB/scheduler изменения согласуются через GitLab Issues. Обязательные правила — `AGENTS.md`. VPS deployment отложен и не блокирует локальную разработку.
 
 ## 1. Репозитории и разрешения
 
@@ -77,6 +77,10 @@ npm.cmd ci --prefix frontend
 ```
 
 Использовать только committed `package-lock.json`; не выполнять `npm audit fix` в чужом feature MR.
+
+### Быстрый local demo Windows
+
+Готовый launcher: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Start-LocalDemo.ps1`. URL `http://127.0.0.1:5173`, synthetic login и остановка описаны в `docs/LOCAL_DEMO.md`. Используются только mock providers; PostgreSQL volume сохраняется.
 
 ### Development services
 

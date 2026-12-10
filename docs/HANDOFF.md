@@ -1,8 +1,10 @@
 # Handoff — единый агент разработки
 
-Дата: 09.12.2026.
+Дата: 10.12.2026.
 
-База: `origin/main@c95c5f16c8f58311ca35bc801fa03604261e152e` плюс `feat/kimi/rc3-release-preparation`.
+База: `origin/main@14d3f535071639507a0cc4f9c66c126df541e6f0` (`v0.1.0-rc3`) плюс `feat/kimi/local-demo-rc4`.
+
+VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет RC4 Calendar, Claude — RC5 Telegram/notifications через собственные ветки и GitLab Issues для общих API/DB/scheduler dependencies. Текущий этап: Windows launcher `Start-LocalDemo.ps1`/`Stop-LocalDemo.ps1`, `docs/LOCAL_DEMO.md`, persistent PostgreSQL и mock providers без внешних API.
 
 ## 1. Организация разработки
 

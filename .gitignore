@@ -39,6 +39,7 @@ Thumbs.db
 logs/
 .release-smoke/
 .live-acceptance/
+.local-demo/
 # sensitive VPS diagnostics
 vps-diagnostic.txt
 vps-diagnostic-*.txt

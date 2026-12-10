@@ -1,8 +1,8 @@
-# Claude Code — статус участия
+# Claude Code — RC5 Telegram и notifications
 
-С 09.12.2026 Claude Code временно не участвует в разработке. Текущий единственный агент — Kimi K3 Pro, который продолжает существующую реализацию без переписывания.
+Claude Code вернулся и параллельно ведет RC5: Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Kimi одновременно ведет RC4 Calendar и общий mail/calendar Dashboard. Не переписывать существующую реализацию другого агента.
 
-Перед любом будущем возобновлении работы сначала прочитай обязательный [AGENTS.md](AGENTS.md), затем:
+Сначала прочитай обязательный [AGENTS.md](AGENTS.md), затем:
 
 1. `docs/PROJECT_CONTEXT.md` и `docs/CURRENT_STATE.md`;
 2. `docs/API_CONTRACT.md`;
@@ -14,13 +14,12 @@
 - MR !13: typed frontend client, страница интеграций Yandex, connect/sync/revoke, Dashboard refresh, source view, unit и Playwright tests.
 - MR !14: обновление `cross-spawn`/`minimatch`, чистый `npm audit`.
 
-Эти изменения являются базой для продолжения, а не кодом для удаления или полного переписывания.
-
-## При повторном подключении
+## Правила RC5
 
 - Работай в новых ветках `feat/claude/<topic>` или `fix/claude/<topic>` от актуального `origin/main`.
-- Не изменяй ветки Kimi и не используй force push/direct push в main/GitHub.
-- Проверь новые additive API fields/endpoints и фактический HANDOFF; не предполагай, что прежний frontend contract актуален.
-- Согласуй пересечения с текущими задачами через GitLab Issues/MR.
-- Выполняй frontend lint/typecheck/Vitest/Playwright/build/audit и общий CI перед merge.
-- Merge допускается только владельцем или при явном отдельном разрешении после review и зеленого CI.
+- Не изменяй ветки Kimi, не используй force push/direct push в main/GitHub.
+- Общие API, PostgreSQL models, Alembic migrations, scheduler и source event structure заранее фиксируй в GitLab Issues с dependencies на Calendar.
+- Используй уникальные migration revision IDs и сохраняй additive/backward-compatible API.
+- Не изменяй VPS и не вызывай реальные внешние API без отдельного разрешения.
+- Выполняй backend/frontend lint, unit/PostgreSQL/Playwright/build/audit и общий CI перед merge.
+- Merge выполняется владельцем или при явном отдельном разрешении после review и зеленого CI. Kimi не объединяет Claude MR.
