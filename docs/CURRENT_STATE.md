@@ -2,7 +2,9 @@
 
 Дата актуализации: 10.12.2026.
 
-База: `origin/main@14d3f535071639507a0cc4f9c66c126df541e6f0` (`v0.1.0-rc3`) плюс `feat/kimi/local-demo-rc4`.
+База: `origin/main@7cfb7826a17631f8d04a9848702295e4a173b688` плюс `feat/kimi/self-hosted-runner`.
+
+Shared Runner quota исчерпана. Подготовлены project-only Ubuntu 24.04 Docker Runner config, `docs/SELF_HOSTED_RUNNER.md` и CI caching/auto-cancel/rules:changes. Main/tags сохраняют полный regression; no ci.skip. MR !28–!31 не объединяются до успешного CI. Token не запрашивался, VPS не изменялся.
 
 VPS deployment отложен и не блокирует локальную RC4 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4; Claude вернулся к RC5 Telegram/notifications. Текущая ветка добавляет Windows local demo launcher с PostgreSQL persistence и mock providers. Launcher проверен полным restart и **18 Playwright passed + 4 live skipped** на `http://127.0.0.1:5173`; внешние API не вызывались.
 

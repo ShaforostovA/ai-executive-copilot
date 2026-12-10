@@ -5,7 +5,12 @@ stages:
   - validate
   - test
 
+default:
+  interruptible: true
+
 workflow:
+  auto_cancel:
+    on_new_commit: interruptible
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -14,27 +19,82 @@ workflow:
       when: never
     - if: '$CI_COMMIT_BRANCH'
 
+.backend_rules: &backend_rules
+  - if: '$CI_COMMIT_TAG'
+  - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH'
+    changes:
+      - backend/**/*
+      - .gitlab-ci.yml
+
+.frontend_rules: &frontend_rules
+  - if: '$CI_COMMIT_TAG'
+  - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH'
+    changes:
+      - frontend/**/*
+      - .gitlab-ci.yml
+
+.e2e_rules: &e2e_rules
+  - if: '$CI_COMMIT_TAG'
+  - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH'
+    changes:
+      - backend/**/*
+      - frontend/**/*
+      - infra/**/*
+      - .gitlab-ci.yml
+      - .env.example
+
 .backend_job:
   image: python:3.13-slim
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    when: always
+    key:
+      files:
+        - backend/requirements.lock
+      prefix: backend-pip
+    paths:
+      - .cache/pip
   before_script:
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
+
+.frontend_job:
+  image: node:22-alpine
+  variables:
+    NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  cache:
+    when: always
+    key:
+      files:
+        - frontend/package-lock.json
+      prefix: frontend-npm
+    paths:
+      - .npm
+  before_script:
+    - npm ci --prefix frontend
 
 backend:lint:
   extends: .backend_job
   stage: validate
+  rules: *backend_rules
   script:
     - python -m compileall -q backend/src backend/tests
     - ruff check backend
+    - ruff format --check backend
 
 backend:test:
   extends: .backend_job
   stage: test
+  rules: *backend_rules
   script:
     - pytest -q backend/tests --ignore=backend/tests/integration
 
 backend:test:postgresql:
+  extends: .backend_job
   stage: test
-  image: python:3.13-slim
   services:
     - name: postgres:17-alpine
   variables:
@@ -42,6 +102,7 @@ backend:test:postgresql:
     POSTGRES_DB: copilot_test
     POSTGRES_PASSWORD: ci_postgres_only
     COPILOT_TEST_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test
+  rules: *backend_rules
   before_script:
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
     - |
@@ -61,36 +122,33 @@ backend:test:postgresql:
   script:
     - pytest -q backend/tests/integration/test_postgresql_auth.py
 
-.frontend_job:
-  image: node:22-alpine
-  before_script:
-    - npm ci --prefix frontend
-
 frontend:lint:
   extends: .frontend_job
   stage: validate
+  rules: *frontend_rules
   script:
     - npm run lint --prefix frontend
 
 frontend:typecheck:
   extends: .frontend_job
   stage: validate
+  rules: *frontend_rules
   script:
     - npm run typecheck --prefix frontend
 
 frontend:test:
   extends: .frontend_job
   stage: test
+  rules: *frontend_rules
   script:
     - npm test --prefix frontend
 
 frontend:build:
   extends: .frontend_job
   stage: test
+  rules: *frontend_rules
   script:
     - npm run build --prefix frontend
-
-# Deploy job, secrets и registry — отдельная задача после подготовки VPS.
 
 frontend:e2e:
   stage: test
@@ -110,6 +168,32 @@ frontend:e2e:
     COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS: 100
     COPILOT_ALLOWED_ORIGINS: http://127.0.0.1:5173
     COPILOT_GIGACHAT_ENABLED: "false"
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+    NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+    PLAYWRIGHT_BROWSERS_PATH: "$CI_PROJECT_DIR/.cache/ms-playwright"
+  cache:
+    - when: always
+      key:
+        files:
+          - backend/requirements.lock
+        prefix: backend-pip
+      paths:
+        - .cache/pip
+    - when: always
+      key:
+        files:
+          - frontend/package-lock.json
+        prefix: frontend-npm
+      paths:
+        - .npm
+    - when: always
+      key:
+        files:
+          - frontend/package-lock.json
+        prefix: playwright-chromium
+      paths:
+        - .cache/ms-playwright
+  rules: *e2e_rules
   before_script:
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
     - apt-get update && apt-get install -y --no-install-recommends curl xz-utils

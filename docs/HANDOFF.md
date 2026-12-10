@@ -121,7 +121,13 @@ Standalone smoke обязательно требует limit. Новый run и�
 
 Audit: **77 backend unit + 28 integration = 105**, **78 frontend unit**, **18 Playwright + 4 live skipped**, Ruff/ESLint/TypeScript/build/audit, Docker builds, TLS trust, image env checks, migrations и Compose PASS. RC2↔RC3 Alembic schema не изменилась. Production auto sync=false, memory override 2.25 GiB. Реальные API/VPS/release tag не использовались.
 
-## 10. Как продолжить
+## 10. Self-hosted CI runner
+
+`docs/SELF_HOSTED_RUNNER.md` и `infra/gitlab-runner/config.toml.example` описывают отдельную Ubuntu VM, project-only Docker executor, privileged=false, resource limits, PostgreSQL service и Playwright. Docker socket доступен только Runner container, не jobs; host files/SSH/production secrets не монтируются. Registration token вводится владельцем интерактивно.
+
+CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:changes для MR/branches и полный suite для main/tags. Secret detection/E2E сохранены, ci.skip запрещен. MR !28–!31 не объединяются до успешного CI. Владелец регистрирует Runner по runbook.
+
+## 11. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.
