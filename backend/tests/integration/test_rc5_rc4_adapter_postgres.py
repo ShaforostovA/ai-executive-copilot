@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4, uuid5
 
 import pytest
+from sqlalchemy import delete, update
 
 pytest.importorskip("copilot_api.services.calendar")
 
@@ -131,3 +132,24 @@ async def test_rc4_feed_reads_owner_scoped_events(session_factory) -> None:
     texts = "\n".join(message.text for message in transport.sent)
     assert "Конфиденциальное описание" not in texts and "/calendars/" not in texts
     assert await worker.run_cycle() == (0, 0)
+
+    # RC4 sync moves the deadline event and deletes the cancelled meeting (RC4 deletes the
+    # CalendarEventRecord and its SourceMessage for CANCELLED/removed events).
+    async with session_factory() as session:
+        moved_start = now + timedelta(hours=50)
+        await session.execute(
+            update(models.CalendarEventRecord)
+            .where(models.CalendarEventRecord.id == deadline)
+            .values(start_at=moved_start, end_at=moved_start + timedelta(minutes=60))
+        )
+        await session.execute(
+            delete(models.CalendarEventRecord).where(models.CalendarEventRecord.id == meeting)
+        )
+        await session.commit()
+    await worker.run_cycle()
+    edits = [item.text for item in transport.edited]
+    assert any("отменено" in text for text in edits)  # delivered meeting reminder
+    assert any("изменилось" in text for text in edits)  # delivered deadline reminder
+    assert "(срок изменен)" in transport.sent[-1].text
+    deadlines = await rows(session_factory, "DEADLINE")
+    assert len(deadlines) == 2 and all(row.status == "SENT" for row in deadlines)
