@@ -151,7 +151,15 @@ Calendar events API содержит optional score/summary/reason/action, deter
 
 Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend Vitest + 20 Playwright + 4 live skipped**. Повторный sync не вызывает AI; одно измененное событие — один новый анализ. Реальные API не вызывались. Финальный API для Claude notifications зафиксирован в API_CONTRACT и Issue #6.
 
-## 14. Как продолжить
+## 14. RC4 final candidate
+
+Локальный RC4 включает read-only CalDAV provider, persistence/selection/manual+scheduled sync, timezone/RRULE/update/delete handling, frontend day/week/upcoming/conflicts, AI new/changed analysis и общий mail/calendar Dashboard. `docs/CALENDAR_LIVE_ACCEPTANCE.md` содержит точный protocol для будущего owner-approved live run; текущий Yandex NOT TESTED.
+
+Локальный regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 Vitest**, **20 Playwright + 4 live skipped**; итого **223 passed**. Ruff/ESLint/TypeScript/build/audit и Docker/Compose проверяются на финальном diff. Реальные API/VPS не используются.
+
+`docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md` — актуальный handoff Claude для Telegram notifications, только план/контракт без реализации. MR !28–!32 остаются unmerged до восстановления CI. RC3 сохранен, RC4 tag не создан.
+
+## 15. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

@@ -94,7 +94,9 @@ RC3 `v0.1.0-rc3` выпущен на `14d3f535071639507a0cc4f9c66c126df541e6f0`;
 3. PostgreSQL sync/scheduler — `20261210_0003_rc4_calendar.py`, Issue #6, manual/auto sync, updates/deletions, 85 unit + 32 PostgreSQL integration;
 4. Frontend calendar day/week/upcoming/conflicts — `feat/kimi/calendar-frontend`, 84 Vitest + 20 Playwright + 4 live skipped;
 5. AI semantic analysis + общий mail/calendar Dashboard — `feat/kimi/calendar-ai-dashboard`, 85 backend unit + 33 PostgreSQL integration, 85 Vitest + 20 Playwright;
-6. Full regression, RC4 docs и live acceptance protocol без real calls.
+6. Full regression, RC4 docs и live acceptance protocol — `feat/kimi/rc4-final-regression`, 223 local tests passed, live Yandex NOT TESTED. Отдельно: self-hosted project runner и CI optimization без потери обязательных проверок; merge только после реально успешного CI.
+
+RC5 handoff для Claude: `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`, только план/фактический Calendar API без реализации Telegram.
 
 Детерминированные conflicts/workload/deadlines вычисляются кодом без AI budget. Mock calendar не считается live integration. Production auto sync остается disabled.
 

@@ -504,6 +504,8 @@ Typed client реализует auth/dashboard/source, `integrations`, Yandex `s
 
 RC4 frontend реализует typed Calendar client и все endpoints §10. Отдельная страница `/calendar` показывает day/week, upcoming, search/calendar filters, conflicts, daily load, meeting details и optional AI fields. Integration UI поддерживает Calendar connect/verify/selection/sync/revoke/scheduler. Просмотр events не вызывает CalDAV; source_id ведет на существующий internal source. Secrets не сохраняются в browser storage.
 
+Для Claude RC5 notification integration фактические calendar fields/source_id и idempotency guidance зафиксированы в `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`. Live protocol — `docs/CALENDAR_LIVE_ACCEPTANCE.md`.
+
 ## 12. Порядок изменения контракта
 
 1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.

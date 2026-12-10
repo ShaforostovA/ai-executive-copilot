@@ -2,7 +2,11 @@
 
 Дата актуализации: 10.12.2026.
 
-База: MR !30 commit `bbff769` плюс `feat/kimi/calendar-ai-dashboard`. Shared Runner quota исчерпана; MR !28–!30 не объединяются до успешного CI. Подготавливается отдельный self-hosted project runner без host Docker socket в jobs.
+База: MR !31 commit `9a19d56` плюс `feat/kimi/rc4-final-regression`. Shared Runner quota исчерпана; MR !28–!32 не объединяются до успешного CI.
+
+**Локальный RC4 candidate собран:** read-only Yandex CalDAV, selected calendars, PostgreSQL sync/scheduler, timezones/RRULE/deletions, calendar day/week UI, conflicts/workload/deadlines, AI new/changed analysis и общий mail/calendar Dashboard. Local demo launcher подтверждает end-to-end без внешних API. Полный локальный suite: **118 backend + 85 frontend unit + 20 Playwright passed + 4 live skipped = 223 passed**.
+
+`docs/CALENDAR_LIVE_ACCEPTANCE.md` задает live protocol, статус реального Yandex — NOT TESTED. `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md` передает Claude фактический notification payload без реализации RC5. RC3 tag/artifacts не изменяются, RC4 tag не создается, VPS не изменяется.
 
 Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 
