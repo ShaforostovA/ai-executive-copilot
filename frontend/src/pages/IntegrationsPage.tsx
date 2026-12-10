@@ -19,6 +19,7 @@ import { SyncStatusMessage } from "../components/SyncStatusMessage";
 import { YANDEX_FOLDER, YandexConnectForm } from "../components/YandexConnectForm";
 import type { IntegrationStatus, YandexSchedulerStatus } from "../types";
 import { YANDEX_PROVIDER } from "../types";
+import { TelegramIntegrationCard } from "../telegram/TelegramIntegrationCard";
 
 /** Legacy fallback for responses without credentials_configured; server state takes precedence. */
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
@@ -350,6 +351,8 @@ export function IntegrationsPage() {
           />
         ) : null}
       </article>
+
+      <TelegramIntegrationCard />
 
       {others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">

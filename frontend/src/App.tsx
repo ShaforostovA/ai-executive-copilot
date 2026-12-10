@@ -5,6 +5,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SourcePage } from "./pages/SourcePage";
+import { NotificationsPage } from "./telegram/NotificationsPage";
 
 function ProtectedLayout() {
   const auth = useAuth();
@@ -24,6 +25,7 @@ function ProtectedLayout() {
         <nav className="main-nav" aria-label="Основная навигация">
           <NavLink to="/" end>Приоритеты</NavLink>
           <NavLink to="/integrations">Интеграции</NavLink>
+          <NavLink to="/notifications">Уведомления</NavLink>
         </nav>
         <div className="account-area">
           <span>{auth.user.email}</span>
@@ -44,6 +46,7 @@ export function App() {
       <Route element={<ProtectedLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/sources/:sourceId" element={<SourcePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
