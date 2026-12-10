@@ -159,7 +159,13 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md` — актуальный handoff Claude для Telegram notifications, только план/контракт без реализации. MR !28–!32 остаются unmerged до восстановления CI. RC3 сохранен, RC4 tag не создан.
 
-## 15. Как продолжить
+## 15. RC4+RC5 integration
+
+`docs/RC4_RC5_INTEGRATION.md` содержит граф MR, merge order, conflicts и фактические результаты. Локальная integration branch объединяет RC4 final и RC5 `a8822dd` без изменения Claude веток. Добавлена Alembic merge `20261210_0004` с двумя родителями; RC3→head→base PASS с сохранением user.
+
+Результаты: **114 backend unit + 61 PostgreSQL integration = 175**, **100 Vitest**, **26 Playwright + 4 live skipped**, всего **301 passed**. Docker/Compose/audit PASS. Финальная ветка Claude calendar notifications отсутствует на remote, поэтому ее новые flows остаются NOT TESTED. Merge Claude запрещен без отдельного разрешения. CI quota блокирует все merges.
+
+## 16. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

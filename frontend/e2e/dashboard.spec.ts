@@ -64,7 +64,9 @@ test("real backend with mock providers completes the Yandex vertical slice", asy
   await page.getByRole("link", { name: "Перейти к приоритетам" }).click();
   await expect(page.getByRole("heading", { name: "Mock invoice approval 1" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mock invoice approval 2" })).toBeVisible();
-  await page.getByRole("link", { name: "Открыть источник" }).first().click();
+  await page.locator(".attention-card")
+    .filter({ has: page.getByRole("heading", { name: "Mock invoice approval 1" }) })
+    .getByRole("link", { name: "Открыть источник" }).click();
   await expect(page.getByText("Synthetic local E2E message; no real mailbox is connected."))
     .toBeVisible();
   await expect(page.getByText("Ссылка на оригинал недоступна")).toBeVisible();
