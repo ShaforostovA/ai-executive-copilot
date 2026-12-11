@@ -1,11 +1,12 @@
-"""TranscriptionProvider boundary: speech-to-text with optional speaker separation.
+"""TranscriptionProvider boundary: speech-to-text with timestamps and cooperative cancellation.
 
-Implementations (planned): mock (this stage), cloud SaluteSpeech / Yandex SpeechKit (async API),
-remote faster-whisper worker on a separate host. The application talks only to this interface,
-so the engine can move off the VPS without changing jobs, storage or the API.
+Implementations: mock (tests, demo), local faster-whisper (`whisper.py`, optional dependency, only
+inside the transcription worker), later cloud SaluteSpeech / SpeechKit and a remote compute node.
+The FastAPI process never calls a provider: it only stores the upload and queues a job.
 """
 
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -16,13 +17,61 @@ from copilot_api.transcription.audio import AudioFormat
 class TranscriptionError(Exception):
     """Base class. Messages must never contain audio content, transcript text or credentials."""
 
+    code = "unknown"
+
 
 class TranscriptionUnavailableError(TranscriptionError):
-    """Temporary: engine down, quota, network. The job is retried with backoff."""
+    """Temporary: engine not installed/loaded, out of memory, quota, network. Retried later."""
+
+    code = "engine_unavailable"
 
 
 class TranscriptionRejectedError(TranscriptionError):
-    """Permanent: unsupported audio, too long, corrupted file. The job fails without retry."""
+    """Permanent: unsupported or corrupted audio, unsupported language. No retry."""
+
+    code = "unsupported_format"
+
+
+class TranscriptionTooLongError(TranscriptionRejectedError):
+    code = "too_long"
+
+
+class NoAudioError(TranscriptionRejectedError):
+    code = "no_audio"
+
+
+class TranscriptionCancelledError(TranscriptionError):
+    """The owner cancelled the job or the worker is shutting down / hit its timeout."""
+
+    code = "cancelled"
+
+
+class CancellationToken:
+    """Thread-safe flag checked between units of work (segments, chunks, ffmpeg polling).
+
+    Works from asyncio code and from the thread that runs a blocking engine such as
+    faster-whisper; a cancelled job stops at the next check and cleans up its temp files.
+    """
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+        self.reason: str | None = None
+
+    def cancel(self, reason: str = "cancelled") -> None:
+        self.reason = reason
+        self._event.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._event.is_set()
+
+    def raise_if_cancelled(self) -> None:
+        if self._event.is_set():
+            raise TranscriptionCancelledError(self.reason or "cancelled")
+
+
+# Progress callback: fraction of the current step in [0, 1]. Must be cheap and non-blocking.
+ProgressCallback = Callable[[float], None]
 
 
 @dataclass(frozen=True)
@@ -86,18 +135,25 @@ class ProviderCapabilities:
 
 @dataclass(frozen=True)
 class TranscriptionRequest:
-    audio_path: Path  # normalized audio prepared by the worker (16 kHz mono FLAC/Opus)
+    audio_path: Path  # normalized audio prepared by the worker (16 kHz mono)
     audio_format: AudioFormat
     language: str = "ru"
     diarize: bool = True
     expected_speakers: int | None = None
     vocabulary: tuple[str, ...] = ()  # names/terms hints where the engine supports them
+    duration_ms: int | None = None  # from ffprobe; providers use it to clamp timestamps
 
 
 class TranscriptionProvider(Protocol):
     name: str
     capabilities: ProviderCapabilities
 
-    async def transcribe(self, request: TranscriptionRequest) -> Transcript:
-        """Blocking-free: long engines run in a worker process, never in the API event loop."""
+    async def transcribe(
+        self,
+        request: TranscriptionRequest,
+        *,
+        cancel: CancellationToken | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> Transcript:
+        """Must check `cancel` regularly and raise TranscriptionCancelledError when it is set."""
         ...

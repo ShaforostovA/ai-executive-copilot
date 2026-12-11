@@ -28,7 +28,9 @@ def test_wer_and_cer() -> None:
         0.2
     )
     # One wrong ending is a whole word for WER but a single character for CER.
-    assert char_error_rate(reference, "запуск переносим на пятнадцатого декабря") == pytest.approx(2 / 35)
+    assert char_error_rate(reference, "запуск переносим на пятнадцатого декабря") == pytest.approx(
+        2 / 35
+    )
     assert word_error_rate("", "") == 0.0 and word_error_rate("", "лишнее") == 1.0
 
 

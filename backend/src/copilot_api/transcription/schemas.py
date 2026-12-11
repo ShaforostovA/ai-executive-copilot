@@ -36,6 +36,7 @@ class RecordingError(StrEnum):
     NO_AUDIO = "no_audio"
     ENGINE_UNAVAILABLE = "engine_unavailable"
     AI_LIMIT = "ai_limit"
+    TIMEOUT = "timeout"
     UNKNOWN = "unknown"
 
 

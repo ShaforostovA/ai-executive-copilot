@@ -83,7 +83,7 @@
 }
 ```
 
-Статусы: `UPLOADED → PROCESSING → ANALYZING → READY`; иначе `FAILED` (поле `error`: `unsupported_format`, `too_long`, `no_audio`, `engine_unavailable`, `ai_limit`, `unknown`) или `CANCELLED`.
+Статусы: `UPLOADED → PROCESSING → ANALYZING → READY`; иначе `FAILED` (поле `error`: `unsupported_format`, `too_long`, `no_audio`, `engine_unavailable`, `timeout`, `ai_limit`, `unknown`) или `CANCELLED`.
 
 Этапы `stage`: `QUEUED`, `PROBING`, `TRANSCODING`, `TRANSCRIBING`, `DIARIZING`, `EXTRACTING_MINUTES`, `DONE`.
 

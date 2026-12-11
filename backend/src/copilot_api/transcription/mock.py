@@ -9,6 +9,8 @@ import hashlib
 
 from copilot_api.transcription.audio import HEAD_BYTES, AudioFormat, detect_format
 from copilot_api.transcription.provider import (
+    CancellationToken,
+    ProgressCallback,
     ProviderCapabilities,
     Transcript,
     TranscriptionRejectedError,
@@ -53,7 +55,15 @@ class MockTranscriptionProvider:
         self.fail_with = fail_with
         self.calls: list[str] = []  # SHA-256 of processed files, never the audio itself
 
-    async def transcribe(self, request: TranscriptionRequest) -> Transcript:
+    async def transcribe(
+        self,
+        request: TranscriptionRequest,
+        *,
+        cancel: CancellationToken | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> Transcript:
+        if cancel is not None:
+            cancel.raise_if_cancelled()
         if self.fail_with is not None:
             raise self.fail_with
         try:
@@ -69,20 +79,30 @@ class MockTranscriptionProvider:
         if request.language not in self.capabilities.languages:
             raise TranscriptionRejectedError("Language is not supported by the mock provider.")
         self.calls.append(digest.hexdigest())
-        segments = tuple(
-            TranscriptSegment(
-                start_ms=start,
-                end_ms=end,
-                text=text,
-                speaker=speaker if request.diarize else None,
-                confidence=0.95,
+        # The DEMO script is cut to the audio length, so chunks of a long file get partial
+        # scripts and the pipeline's merge logic is exercised with realistic timestamps.
+        duration = request.duration_ms or DEMO_DURATION_MS
+        segments: list[TranscriptSegment] = []
+        for index, (start, end, speaker, text) in enumerate(DEMO_SCRIPT):
+            if cancel is not None:
+                cancel.raise_if_cancelled()
+            if end > duration:
+                break
+            segments.append(
+                TranscriptSegment(
+                    start_ms=start,
+                    end_ms=end,
+                    text=text,
+                    speaker=speaker if request.diarize else None,
+                    confidence=0.95,
+                )
             )
-            for start, end, speaker, text in DEMO_SCRIPT
-        )
+            if progress is not None:
+                progress((index + 1) / len(DEMO_SCRIPT))
         return Transcript(
             language=request.language,
-            duration_ms=DEMO_DURATION_MS,
-            segments=segments,
+            duration_ms=duration,
+            segments=tuple(segments),
             provider=self.name,
             model="mock-demo-v1",
             diarized=request.diarize,

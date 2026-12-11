@@ -1,0 +1,10 @@
+# Optional dependencies of the RC8 transcription worker with a LOCAL speech model.
+# Not part of requirements.lock: the API image and the default worker (mock / cloud provider)
+# do not need them. Install only into a dedicated worker image or an external compute node:
+#
+#   pip install -r requirements.lock -r requirements-transcription.txt
+#
+# Model weights are not downloaded at runtime by default; put CTranslate2 weights into
+# COPILOT_TRANSCRIPTION_WHISPER_MODEL_DIR (image build step or mounted volume).
+# System packages for the worker image: ffmpeg (ffprobe included).
+faster-whisper>=1.1,<2
