@@ -38,6 +38,7 @@ const defaults: NotificationSettings = {
   quiet_start: "22:00",
   quiet_end: "08:00",
   min_score: 60,
+  meeting_lead_minutes: 15,
   content_mode: "MINIMAL",
   muted_until: null,
 };
@@ -56,8 +57,8 @@ beforeEach(() => {
     ],
     categories: [
       { category: "URGENT_EMAIL", available: true, reason: null },
-      { category: "MEETING", available: false, reason: "Календарь еще не подключен к уведомлениям. (RC4)" },
-      { category: "DEADLINE", available: false, reason: "Анализ писем пока не выделяет дедлайны." },
+      { category: "MEETING", available: false, reason: "Календарь RC4 еще не объединен с уведомлениями RC5." },
+      { category: "DEADLINE", available: false, reason: "Яндекс Календарь не подключен." },
     ],
     test_delivery: true,
   });
@@ -69,6 +70,10 @@ beforeEach(() => {
     {
       notification_id: "n2", category: "IMPORTANT_EVENT", status: "RETRY", attempts: 2,
       created_at: "2026-12-10T09:05:00Z", sent_at: null, next_attempt_at: "2026-12-10T09:10:00Z", last_error: "rate_limited",
+    },
+    {
+      notification_id: "n3", category: "MEETING", status: "CANCELLED", attempts: 0,
+      created_at: "2026-12-10T09:06:00Z", sent_at: null, next_attempt_at: null, last_error: "source_changed",
     },
   ]);
   tg.linkStatus.mockResolvedValue(linkActive);
@@ -85,8 +90,9 @@ describe("NotificationsPage", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Уведомления", level: 1 })).toBeInTheDocument();
     expect(screen.getByLabelText("Часовой пояс")).toHaveValue("Europe/Moscow");
-    expect(screen.getByText(/Пока недоступно: Календарь еще не подключен/)).toBeInTheDocument();
-    expect(screen.getByText(/Пока недоступно: Анализ писем пока не выделяет дедлайны/)).toBeInTheDocument();
+    expect(screen.getByText(/Пока недоступно: Календарь RC4 еще не объединен/)).toBeInTheDocument();
+    expect(screen.getByText(/Пока недоступно: Яндекс Календарь не подключен/)).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText(/событие изменено или отменено/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Минимальный/ })).toBeChecked();
     expect(screen.getByRole("button", { name: "Сохранить настройки" })).toBeDisabled();
     const table = screen.getByRole("table");
@@ -117,6 +123,23 @@ describe("NotificationsPage", () => {
       content_mode: "STANDARD",
     });
     expect(screen.getByRole("button", { name: "Сохранить настройки" })).toBeDisabled();
+  });
+
+  it("validates the meeting reminder lead time", async () => {
+    const user = userEvent.setup();
+    api.saveSettings.mockImplementation(async (input) => ({ ...input, muted_until: null }));
+    renderPage();
+    const lead = await screen.findByLabelText("Напоминать о встрече за, минут");
+    expect(lead).toHaveValue(15);
+    await user.clear(lead);
+    expect(screen.getByRole("alert")).toHaveTextContent("от 5 до 240");
+    expect(screen.getByRole("button", { name: "Сохранить настройки" })).toBeDisabled();
+    await user.type(lead, "30");
+    await user.click(screen.getByRole("button", { name: "Сохранить настройки" }));
+    expect(await screen.findByText("Настройки сохранены.")).toBeInTheDocument();
+    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ meeting_lead_minutes: 30 }));
+    await user.click(screen.getByRole("checkbox", { name: /Встречи и конфликты/ }));
+    expect(screen.getByLabelText("Напоминать о встрече за, минут")).toBeDisabled();
   });
 
   it("blocks an empty quiet window and reports validation errors", async () => {

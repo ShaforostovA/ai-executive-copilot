@@ -58,6 +58,7 @@ from copilot_api.schemas.dashboard import AttentionItem, SourceDetail
 from copilot_api.schemas.workflow import SyntheticAnalysisRequest
 from copilot_api.services.auth import AuthService
 from copilot_api.services.calendar import CalendarIntegrationError, CalendarService
+from copilot_api.services.calendar_read import read_calendar_events
 from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
 from copilot_api.services.dependencies import get_analysis_provider
 from copilot_api.services.maintenance import cleanup_expired_sessions
@@ -1763,6 +1764,20 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
         await db_session.execute(select(func.count()).select_from(IntegrationCredential))
     ).scalar_one() == 0
     assert all(not item.selected for item in await service.list_calendars(principal))
+    history = await service.events(
+        principal,
+        datetime.now(UTC) - timedelta(days=1),
+        datetime.now(UTC) + timedelta(days=60),
+    )
+    assert history.events
+    selected_history = await read_calendar_events(
+        db_session,
+        principal,
+        datetime.now(UTC) - timedelta(days=1),
+        datetime.now(UTC) + timedelta(days=60),
+        selected_only=True,
+    )
+    assert selected_history.events == []
     with pytest.raises(CalendarIntegrationError):
         await service.sync(principal)
 

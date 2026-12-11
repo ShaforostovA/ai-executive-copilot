@@ -10,12 +10,15 @@
 
 1. **Expire pending links** — просроченные `PENDING` → `EXPIRED`.
 2. **Producers** для каждого владельца с `ACTIVE` привязкой:
-   - `AnalysisNotificationSource` — новые `analysis_results` после водяного знака `(created_at, id)`, но не раньше `linked_at`; повторный просмотр последних 2 минут ловит поздно закоммиченные анализы, дубли отсекает `dedup_key = analysis:<id>`. `score ≥ 80` → `URGENT_EMAIL`, иначе `IMPORTANT_EVENT`; настройки категорий и `min_score` проверяются уже при постановке.
+   - `AnalysisNotificationSource` — новые `analysis_results` после водяного знака `(created_at, id)`, но не раньше `linked_at`; повторный просмотр последних 2 минут ловит поздно закоммиченные анализы, дубли отсекает `dedup_key = analysis:<id>`. Для писем `score ≥ 80` → `URGENT_EMAIL`, иначе `IMPORTANT_EVENT`; анализ события календаря (`source_type = yandex_calendar`) → `IMPORTANT_MEETING` (только будущие события, ключ `important_meeting:<source_id>:<analysis_id>`); настройки категорий и `min_score` проверяются уже при постановке.
    - `IntegrationErrorSource` — `connections.status IN (ERROR, DEGRADED)` → `integration:<connection>:<status>:<локальная дата>`.
    - `DigestScheduler` — утренний дайджест/вечерняя сводка в окне `[время, время + 3 ч)` локального часового пояса, ключ `digest:<kind>:<дата>`.
+   - `CalendarNotificationSource` — окно `now … now + 72 ч` из `CalendarFeed` (RC4 `CalendarService.events` или fixtures): `MEETING` за `meeting_lead_minutes`, `SCHEDULE_CONFLICT` по паре, `DEADLINE` по `deadline_event_ids`. Ключи содержат occurrence и версию (start/end) — см. `docs/RC5_HANDOFF.md` §2.1.
+   - `reconcile_calendar_queue` — queued календарные строки, чье событие перенесено, отменено или уже началось, → `CANCELLED source_changed` / `SKIPPED expired` (условный `UPDATE … WHERE status IN (PENDING, DEFERRED, RETRY)`, захваченные dispatcher'ом строки не трогаются).
+   - `update_outdated_calendar_messages` — уже доставленные `MEETING`/`DEADLINE` о будущих событиях, которые перенесены или отменены, редактируются через `editMessageText` один раз (`payload.outdated`). При недоступном календаре ничего не редактируется.
 3. **Dispatcher** — захват до `DISPATCH_BATCH_SIZE` (50) строк, параллельно не более `MAX_CONCURRENCY` (4).
 
-Producers не вызывают Telegram и GigaChat и не меняют таблицы почты/календаря.
+Producers не вызывают GigaChat и не меняют таблицы почты/календаря; Telegram вызывается только для правки уже доставленных календарных напоминаний. `CalendarSyncScheduler` RC4 не используется.
 
 ## 2. Статусы и переходы
 
@@ -29,6 +32,8 @@ PENDING ──claim──> SENDING ──ok──> SENT
    │                  ├─ 400/409 ──> FAILED bad_request
    │                  ├─ 403 (бот заблокирован) ──> FAILED forbidden + unlink + отмена очереди
    │                  ├─ категория выключена / оценка ниже min_score ──> SKIPPED
+   │                  ├─ событие календаря изменено/отменено ──> CANCELLED source_changed
+   │                  ├─ событие уже началось ──> SKIPPED expired
    │                  └─ нет активной привязки ──> CANCELLED not_linked
    └── unlink / смена владельца Telegram ──> CANCELLED
 ```

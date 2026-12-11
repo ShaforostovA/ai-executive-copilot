@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from rc5_support import (  # noqa: F401
     add_analysis,
     add_connection,
+    calendar_unavailable,
     create_owner,
     database_url,
     rc5_migrated,
@@ -396,7 +397,7 @@ async def test_morning_digest_is_scheduled_once_and_deterministic(session_factor
     assert await worker.run_cycle() == (1, 1)
     text = transport.sent[0].text
     assert "Утренний дайджест" in text and "Новых событий: 1 (Срочно: 1)." in text
-    assert "Календарь еще не подключен" in text
+    assert calendar_unavailable(text)
     assert await worker.run_cycle() == (0, 0)
 
 
@@ -437,7 +438,7 @@ async def test_settings_and_delivery_api(session_factory, rc5_migrated) -> None:
         caps = client.get("/api/v1/notifications/capabilities").json()
         assert {"id": "Asia/Yekaterinburg", "label": "Екатеринбург (UTC+5)"} in caps["timezones"]
         meeting = next(c for c in caps["categories"] if c["category"] == "MEETING")
-        assert meeting["available"] is False and "RC4" in meeting["reason"]
+        assert meeting["available"] is False and calendar_unavailable(meeting["reason"])
 
         assert client.post("/api/v1/notifications/test").status_code == 409
         await link_owner(session_factory, owner)

@@ -73,6 +73,7 @@
   "quiet_start": "22:00",
   "quiet_end": "08:00",
   "min_score": 60,
+  "meeting_lead_minutes": 15,
   "content_mode": "MINIMAL",
   "muted_until": null
 }
@@ -86,7 +87,8 @@
 
 - времена `HH:MM`, 00:00–23:59; `quiet_start != quiet_end` при `quiet_hours_enabled`;
 - `timezone` — из `GET /notifications/capabilities`;
-- `min_score` 0–100; `content_mode`: `MINIMAL | STANDARD | EXTENDED`.
+- `min_score` 0–100 (также для `IMPORTANT_MEETING`); `content_mode`: `MINIMAL | STANDARD | EXTENDED`.
+- `meeting_lead_minutes` 5–240 (по умолчанию 15) — за сколько минут напоминать о встрече (этап 7, миграция `rc5_20261210_0002`).
 
 ### `POST /notifications/mute` → 200 `NotificationSettings`
 
@@ -103,12 +105,14 @@
   "timezones": [{"id": "Europe/Moscow", "label": "Москва (UTC+3)"}],
   "categories": [
     {"category": "URGENT_EMAIL", "available": true, "reason": null},
-    {"category": "MEETING", "available": false, "reason": "Календарь еще не подключен к уведомлениям (RC4)."},
-    {"category": "DEADLINE", "available": false, "reason": "Анализ писем пока не выделяет дедлайны."}
+    {"category": "MEETING", "available": false, "reason": "Яндекс Календарь не подключен."},
+    {"category": "DEADLINE", "available": false, "reason": "Яндекс Календарь не подключен."}
   ],
   "test_delivery": true
 }
 ```
+
+Доступность календарных категорий (`IMPORTANT_MEETING`, `MEETING`, `SCHEDULE_CONFLICT`, `DEADLINE`) вычисляется для текущего пользователя: «Календарь RC4 еще не объединен с уведомлениями RC5.» (RC4 не в сборке), «Яндекс Календарь не подключен.», «Календарь временно недоступен.» или `available: true`.
 
 `test_delivery = true`, когда разрешена тестовая отправка (есть активная привязка не требуется для флага; проверяется при вызове).
 
@@ -133,9 +137,9 @@
 ]
 ```
 
-- `category`: `URGENT_EMAIL | IMPORTANT_EVENT | DEADLINE | MEETING | SCHEDULE_CONFLICT | MORNING_DIGEST | EVENING_SUMMARY | INTEGRATION_ERROR | TEST`.
+- `category`: `URGENT_EMAIL | IMPORTANT_EVENT | DEADLINE | IMPORTANT_MEETING | MEETING | SCHEDULE_CONFLICT | MORNING_DIGEST | EVENING_SUMMARY | INTEGRATION_ERROR | TEST`.
 - `status`: `PENDING | DEFERRED | SENDING | RETRY | SENT | FAILED | CANCELLED | SKIPPED`.
-- `last_error`: безопасный код `rate_limited | network | telegram_unavailable | forbidden | bad_request | not_linked | disabled_by_settings | unknown` или `null`.
+- `last_error`: безопасный код `rate_limited | network | telegram_unavailable | forbidden | bad_request | not_linked | disabled_by_settings | source_changed | expired | unknown` или `null`. `source_changed` — событие календаря изменено/отменено до отправки; `expired` — событие уже началось.
 
 ### `POST /notifications/test` → 202
 
@@ -175,10 +179,10 @@
 |---|---|
 | `/start <token>` | привязка (pending до подтверждения в вебе) |
 | `/help` | справка |
-| `/status` | состояние привязки, интеграций, mute и режима содержимого |
+| `/status` | состояние привязки, интеграций, календарных уведомлений, mute и режима содержимого |
 | `/important` | до 5 событий с наибольшей оценкой ≥ `min_score` |
 | `/summary` | детерминированная сводка: количество по важности, срочные, проблемы интеграций |
-| `/today` | события, полученные сегодня в часовом поясе пользователя; календарь — честно «недоступен» до RC4 |
+| `/today` | письма с анализом за сегодня, встречи сегодня, конфликты и дедлайны календаря (72 ч); без календаря — честная причина |
 | `/settings` | текущие настройки + кнопки режима содержимого и категорий |
 | `/mute` | кнопки: 1 ч, 4 ч, до утра, снять |
 | `/unlink` | подтверждение кнопками, затем отзыв привязки |

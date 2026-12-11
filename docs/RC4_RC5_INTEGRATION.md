@@ -1,66 +1,82 @@
-# RC4 + RC5 integration status
+# RC4 + RC5 final integration status
 
-Дата: 10.12.2026. Это статус отдельной локальной integration branch, не разрешение на merge Claude MR.
+Дата: 11.12.2026. Отдельная локальная integration branch, не разрешение на merge Claude MR.
 
-## 1. Граф зависимостей
+## 1. Фактические SHAs
+
+- RC4 final: `220f017eab2b099b41ca4f74c31d273e38d8fb7c`.
+- RC5 review hardening: `4f89418f72dce3a9ced46cc9a152acf1aed5939b` (включает `9edc129` и documentation update).
+- CI infrastructure: `77c8bd6` (все `backend/tests/integration`).
+- RC6 architecture: `67bcff1`.
+- Integration base: `integration/kimi/rc4-rc5`, обычный merge RC4 final + RC5 hardening, без изменения веток Claude.
+
+## 2. Граф и безопасный merge order
 
 ```text
-main / RC3 + local demo (!27)
-└── !28 Calendar provider
-    └── !29 Calendar persistence/sync/scheduler
-        └── !30 Calendar frontend
-            └── !31 Calendar AI + общий Dashboard
-                └── !33 RC4 final regression/docs
-
-!32 Self-hosted runner + CI optimization — независимая infrastructure ветка,
-но обязательна для восстановления проверяемого merge pipeline.
-
-Claude stacked RC5:
-2d4b03d architecture → d467a37 linking → 9a8c4b9 outbox →
-7611755 bot → a80d945 frontend → a8822dd docs/regression
+!32 CI runner
+└── RC4: !28 → !29 → !30 → !31 → !33
+    └── RC5: !35 → !36 → !37 → !38 → !39 → !40 → !41
+        └── integration MR с !42 + merge revision 20261210_0004
+            └── !34 RC6 semantic architecture
 ```
 
-Предпочтительный merge order: зарегистрировать runner → полный CI !32 → merge !32 → последовательно !28, !29, !30, !31, !33 с полным CI → синхронизировать финальную RC5 ветку обычным merge → повторить joint regression → merge RC5 только после отдельного разрешения владельца.
+Нельзя объединять !42 отдельно без merge revision: после !41 `main` содержит обе migration ветви и получил бы два heads. После !41 нужен отдельный согласованный integration MR, включающий !42 и merge revision `20261210_0004`, либо сам !42 должен содержать эту revision при merge. Так сохраняются авторство и все commits, но main всегда имеет один Alembic head.
 
-Если RC4 и RC5 публикуются как merge commits без squash, уже включенные commits не дублируются в diff. После каждого merge следующая зависимая ветка синхронизируется обычным `merge origin/main`, без force push/rebase опубликованной истории.
-
-## 2. Фактическое локальное объединение
-
-Integration branch `integration/kimi/rc4-rc5` основана на RC4 final `220f017` и содержит обычный merge последней доступной RC5 `a8822ddca0a12dfc0953c5ffb52e8e4529d5ba28`.
-
-**Финальная ветка `feat/claude/rc5-calendar-notifications` и commit `1748297` на момент проверки отсутствуют на GitLab.** Поэтому новые calendar notification flows из финальной RC5 ветки пока NOT TESTED. Доступная RC5 содержит `UnavailableCalendarSource` и не претендует на календарную интеграцию.
-
-Конфликты и решения:
-
-- `backend/src/copilot_api/routers/__init__.py`: оставлены Calendar + Telegram + Notifications routers.
-- `frontend/src/pages/IntegrationsPage.tsx`: сохранены `YandexCalendarIntegration` и `TelegramIntegrationCard`.
-- `frontend/e2e/dashboard.spec.ts`: mail source выбирается по заголовку карточки, а не `.first()` после объединения Dashboard с календарем.
-- `App.tsx`/`api.ts`: объединились автоматически, сохранены Calendar и Notifications.
+После каждого stacked MR следующий синхронизируется обычным `merge origin/main`, без force push. Полный regression выполняется и для integration MR. Каждый merge требует успешного обязательного CI.
 
 ## 3. Alembic
 
-До merge: `20261210_0003` (RC4) и `rc5_20261210_0001` (RC5) имеют общего родителя `20261126_0002`.
+```text
+20261126_0002 (RC3)
+├── 20261210_0003 (RC4 calendar)
+└── rc5_20261210_0001 → rc5_20261210_0002 (RC5 meeting lead time)
+          \__________________________20261210_0004 (merge)
+```
 
-После появления обеих ветвей добавлена пустая merge revision `20261210_0004` с `down_revision=(20261210_0003, rc5_20261210_0001)`. Новых tables/columns в merge revision нет. `alembic heads` возвращает только `20261210_0004`.
+Merge revision пустая и не меняет опубликованные RC4/RC5 migrations. Ее родители — `20261210_0003` и `rc5_20261210_0002`.
 
-Проверено на PostgreSQL 17: schema RC3 `20261126_0002` + существующий synthetic user → upgrade merged head с сохранением user → downgrade base. Это не production migration/restore.
+Проверено на одноразовых PostgreSQL 17 databases:
 
-## 4. Совместные результаты
+- clean upgrade head;
+- RC3 `20261126_0002` + synthetic user/source/analysis → head;
+- RC4 `20261210_0003` + synthetic user/source/analysis → head;
+- RC5 `rc5_20261210_0002` + synthetic user/source/analysis → head;
+- downgrade base → upgrade head;
+- `alembic heads` возвращает только `20261210_0004`.
 
-- Backend unit: **114 passed**.
-- Все PostgreSQL integration files: **61 passed**, включая RC4 calendar и доступные RC5 linking/outbox/bot flows.
-- Backend всего: **175 passed**.
-- Frontend Vitest: **100 passed**.
-- Playwright desktop/mobile: **26 passed + 4 live skipped**.
-- Итого: **301 passed**.
-- Ruff/format/compileall/pip check, ESLint/TypeScript, Vite/PWA build — PASS.
-- Backend/frontend Docker builds и production+VPS+Telegram Compose config — PASS.
-- `npm audit` — 0 vulnerabilities.
-- Tenant isolation, AI budget, notification idempotency/worker behavior покрыты существующими tests. Mock Telegram delivery не считается live Telegram.
+User/source/analysis сохранены во всех upgrade paths. Production migration/restore не выполнялись.
 
-## 5. Блокеры
+## 4. Функциональная интеграция
 
-- Shared Runner quota: RC4/RC5 MR pipelines failed с `ci_quota_exceeded`; никакой MR не объединен без success.
-- Требуется project runner по `docs/SELF_HOSTED_RUNNER.md`. `backend:test:postgresql` теперь запускает весь `backend/tests/integration`.
-- Нужна публикация `feat/claude/rc5-calendar-notifications`; затем обычный merge ее в integration branch и повторный полный suite.
-- Реальные Yandex/GigaChat/Telegram/VPS не вызывались. Release tags и production deployment не выполнялись.
+- Calendar/Notifications routers и Calendar/Telegram cards сохранены.
+- Dashboard source selection не зависит от порядка карточек.
+- RC5 calendar feed использует новый стабильный `read_calendar_events` API, а не конструктор CalendarService.
+- `selected_only=True` исключает deselected calendars из уведомлений; default Dashboard history сохраняется.
+- `now` делает deadline checks детерминированными.
+- Issue #11 design для email deadlines: `docs/DEADLINE_EXTRACTION.md`.
+- Issue #12 public read contract: `docs/CALENDAR_PUBLIC_READ_API.md`.
+
+## 5. Полный regression
+
+| Проверка | Результат |
+|---|---:|
+| Backend unit | **124 passed + 1 intentional duplicate skip** |
+| Все PostgreSQL integration files | **86 passed** |
+| Backend всего | **210 passed** |
+| Frontend Vitest | **101 passed** |
+| Playwright desktop/mobile | **26 passed + 4 live skipped** |
+| **Итого** | **337 passed** |
+| Targeted RC4 adapter/calendar/review | **26 passed** |
+| Ruff/format/compileall/pip check | PASS |
+| ESLint/TypeScript/production build | PASS |
+| Docker builds / Compose | PASS |
+| npm audit | 0 vulnerabilities |
+
+Calendar adapter действительно выполняется и использует RC4 tables. Покрыты mail/calendar notifications, upcoming/reschedule/cancel, changed notifications, conflicts, deadline categories, morning/evening digests, retry/backoff, concurrency, dedup, unlink, privacy, tenant isolation, AI budget и детерминированные digests без AI calls.
+
+## 6. Блокеры
+
+- Shared Runner quota: MR pipelines имеют `ci_quota_exceeded`; project runner еще не зарегистрирован. Ни один MR не объединен без success.
+- Требуется project runner по `docs/SELF_HOSTED_RUNNER.md` и последовательный запуск pipelines по графу выше.
+- Реальные Yandex/GigaChat/Telegram/VPS не использовались. Release tags/deployment не выполнялись.
+- Email structured deadlines (#11) — только design, реализация отдельным MR после стабилизации.

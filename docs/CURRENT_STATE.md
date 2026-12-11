@@ -1,10 +1,10 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 10.12.2026.
+Дата актуализации: 11.12.2026.
 
 База: MR !31 commit `9a19d56` плюс `feat/kimi/rc4-final-regression`. Shared Runner quota исчерпана; MR !28–!32 не объединяются до успешного CI.
 
-Отдельная `integration/kimi/rc4-rc5` содержит RC4 + последнюю доступную RC5 `a8822dd`, merge revision `20261210_0004` и **301 local test passed**. Подробный граф — `docs/RC4_RC5_INTEGRATION.md`. Финальная `feat/claude/rc5-calendar-notifications` пока не опубликована; ее calendar notification flows NOT TESTED.
+Обновленная `integration/kimi/rc4-rc5` содержит RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`, merge revision `20261210_0004` с родителями `20261210_0003` и `rc5_20261210_0002`, а **337 local tests passed**. Граф — `docs/RC4_RC5_INTEGRATION.md`. !42 нельзя объединять без merge revision.
 
 **Локальный RC4 candidate собран:** read-only Yandex CalDAV, selected calendars, PostgreSQL sync/scheduler, timezones/RRULE/deletions, calendar day/week UI, conflicts/workload/deadlines, AI new/changed analysis и общий mail/calendar Dashboard. Local demo launcher подтверждает end-to-end без внешних API. Полный локальный suite: **118 backend + 85 frontend unit + 20 Playwright passed + 4 live skipped = 223 passed**.
 

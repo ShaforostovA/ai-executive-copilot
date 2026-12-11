@@ -17,10 +17,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from copilot_api.core.request_guards import SlidingWindowRateLimiter
+from copilot_api.notifications.calendar_feed import CalendarFeed, default_calendar_feed
 from copilot_api.notifications.categories import ContentMode, local_now
 from copilot_api.notifications.digest import DigestService, local_day_bounds
 from copilot_api.notifications.rendering import (
-    DEADLINES_UNAVAILABLE,
     RenderContext,
     content_mode_label,
     event_block,
@@ -35,11 +35,7 @@ from copilot_api.notifications.settings_service import (
     NotificationSettingsService,
     NotificationSettingsUpdate,
 )
-from copilot_api.notifications.sources import (
-    CalendarAgendaSource,
-    EventReader,
-    UnavailableCalendarSource,
-)
+from copilot_api.notifications.sources import EventReader
 from copilot_api.telegram.linking import TelegramLinkService
 from copilot_api.telegram.messages import (
     HELP_TEXT,
@@ -100,13 +96,13 @@ class BotService:
         transport: TelegramTransport,
         settings: TelegramSettings,
         *,
-        calendar: CalendarAgendaSource | None = None,
+        calendar: CalendarFeed | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.session_factory = session_factory
         self.transport = transport
         self.settings = settings
-        self.calendar = calendar or UnavailableCalendarSource()
+        self.calendar = calendar or default_calendar_feed()
         self.clock = clock
         self.start_limiter = SlidingWindowRateLimiter(
             settings.start_attempts_per_window, settings.start_attempt_window_seconds
@@ -232,8 +228,11 @@ class BotService:
                 lines.append(f"{h(provider_label(connection.provider))}: {h(label)}{synced}")
         else:
             lines.append("Интеграции: не подключены")
-        if isinstance(self.calendar, UnavailableCalendarSource):
-            lines.append("Календарь: " + h(self.calendar.reason))
+        calendar = await self.calendar.snapshot(
+            session, link_record.organization_id, link_record.owner_id, now, now
+        )
+        if not calendar.available:
+            lines.append("Календарные уведомления: " + h(calendar.reason or "недоступны"))
         if settings.muted_until and settings.muted_until > now:
             lines.append(
                 f"Уведомления: выключены до {local_now(settings.timezone, settings.muted_until):%d.%m %H:%M}"
@@ -276,12 +275,16 @@ class BotService:
             lines.extend(event_block(item, context, numbered=i) for i, item in enumerate(items, 1))
         else:
             lines.append("Сегодня новых проанализированных писем нет.")
-        agenda = await self.calendar.agenda(
-            link_record.organization_id, link_record.owner_id, start, end
+        # Deadlines are flagged by RC4 up to 72 hours ahead; meetings are shown for today only.
+        calendar = await self.calendar.snapshot(
+            session,
+            link_record.organization_id,
+            link_record.owner_id,
+            start,
+            max(end, now + timedelta(hours=72)),
         )
         lines.append("")
-        lines.extend(render_agenda(agenda, context))
-        lines.append(DEADLINES_UNAVAILABLE)
+        lines.extend(render_agenda(calendar, context, meetings_until=end))
         return Reply("\n".join(lines))
 
     def _settings_keyboard(self, settings: NotificationSettings) -> InlineKeyboard:

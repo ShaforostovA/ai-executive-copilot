@@ -161,9 +161,9 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 ## 15. RC4+RC5 integration
 
-`docs/RC4_RC5_INTEGRATION.md` содержит граф MR, merge order, conflicts и фактические результаты. Локальная integration branch объединяет RC4 final и RC5 `a8822dd` без изменения Claude веток. Добавлена Alembic merge `20261210_0004` с двумя родителями; RC3→head→base PASS с сохранением user.
+`docs/RC4_RC5_INTEGRATION.md` содержит актуальный граф MR, migration graph, conflicts и результаты. Локальная integration branch объединяет RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`. Добавлена Alembic merge `20261210_0004` с двумя родителями; clean/RC3/RC4/RC5/downgrade/upgrade PASS с сохранением user/source/analysis.
 
-Результаты: **114 backend unit + 61 PostgreSQL integration = 175**, **100 Vitest**, **26 Playwright + 4 live skipped**, всего **301 passed**. Docker/Compose/audit PASS. Финальная ветка Claude calendar notifications отсутствует на remote, поэтому ее новые flows остаются NOT TESTED. Merge Claude запрещен без отдельного разрешения. CI quota блокирует все merges.
+Результаты: **124 backend unit + 86 PostgreSQL integration = 210**, **101 Vitest**, **26 Playwright + 4 live skipped**, всего **337 passed**. Docker/Compose/audit PASS. RC4 adapter выполняется. Добавлен стабильный read_calendar_events API и selected_only для уведомлений. #11 deadline design подготовлен в `docs/DEADLINE_EXTRACTION.md`. Merge Claude запрещен без отдельного разрешения; !42 требует merge revision в integration MR. CI quota блокирует все merges.
 
 ## 16. Как продолжить
 

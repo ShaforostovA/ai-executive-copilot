@@ -7,6 +7,7 @@ class NotificationCategory(StrEnum):
     URGENT_EMAIL = "URGENT_EMAIL"
     IMPORTANT_EVENT = "IMPORTANT_EVENT"
     DEADLINE = "DEADLINE"
+    IMPORTANT_MEETING = "IMPORTANT_MEETING"
     MEETING = "MEETING"
     SCHEDULE_CONFLICT = "SCHEDULE_CONFLICT"
     MORNING_DIGEST = "MORNING_DIGEST"
@@ -45,10 +46,21 @@ class DeliveryError(StrEnum):
     BAD_REQUEST = "bad_request"
     NOT_LINKED = "not_linked"
     DISABLED_BY_SETTINGS = "disabled_by_settings"
+    SOURCE_CHANGED = "source_changed"
+    SOURCE_UNAVAILABLE = "source_unavailable"
+    EXPIRED = "expired"
     UNKNOWN = "unknown"
 
 
 URGENT_SCORE = 80
+CALENDAR_CATEGORIES = frozenset(
+    {
+        NotificationCategory.IMPORTANT_MEETING,
+        NotificationCategory.MEETING,
+        NotificationCategory.SCHEDULE_CONFLICT,
+        NotificationCategory.DEADLINE,
+    }
+)
 EMAIL_SOURCE_TYPES = frozenset({"yandex_email", "email", "synthetic"})
 
 # Russian time zones have had fixed offsets since 2014. The table is a fallback for platforms

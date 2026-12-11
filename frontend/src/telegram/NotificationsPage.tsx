@@ -32,15 +32,15 @@ const CATEGORY_FIELDS: Array<{
 }> = [
   { field: "urgent_enabled", label: "Срочные письма", hint: "Оценка важности от 80", categories: ["URGENT_EMAIL"] },
   { field: "email_enabled", label: "Важные письма", hint: "Не ниже минимальной оценки", categories: ["IMPORTANT_EVENT"] },
-  { field: "meetings_enabled", label: "Встречи и конфликты расписания", hint: "Из календаря", categories: ["MEETING", "SCHEDULE_CONFLICT"] },
-  { field: "deadlines_enabled", label: "Напоминания о дедлайнах", hint: "Сроки из писем", categories: ["DEADLINE"] },
+  { field: "meetings_enabled", label: "Встречи и конфликты расписания", hint: "Яндекс Календарь: напоминания, важные встречи, пересечения", categories: ["MEETING", "IMPORTANT_MEETING", "SCHEDULE_CONFLICT"] },
+  { field: "deadlines_enabled", label: "Напоминания о дедлайнах", hint: "События календаря со сроком в ближайшие 72 часа", categories: ["DEADLINE"] },
   { field: "integration_errors_enabled", label: "Ошибки интеграций", hint: "Не чаще раза в день на интеграцию", categories: ["INTEGRATION_ERROR"] },
 ];
 
 const CONTENT_MODES: Array<{ value: ContentMode; label: string; hint: string }> = [
-  { value: "MINIMAL", label: "Минимальный", hint: "Категория, оценка, время и ссылка. Без содержания писем." },
-  { value: "STANDARD", label: "Стандартный", hint: "Добавляет AI-резюме и предложенное действие." },
-  { value: "EXTENDED", label: "Расширенный", hint: "Также тема письма и причина важности. Полный текст не отправляется никогда." },
+  { value: "MINIMAL", label: "Минимальный", hint: "Категория, оценка, время и ссылка. Без содержания писем и названий встреч." },
+  { value: "STANDARD", label: "Стандартный", hint: "Добавляет AI-резюме, предложенное действие и названия встреч." },
+  { value: "EXTENDED", label: "Расширенный", hint: "Также тема письма, причина важности и место встречи. Полный текст письма и описание встречи не отправляются никогда." },
 ];
 
 const MUTE_OPTIONS = [
@@ -197,6 +197,8 @@ export function NotificationsPage() {
 
   const linked = link?.status === "ACTIVE";
   const disabled = busy !== null;
+  const leadInvalid =
+    !Number.isInteger(form.meeting_lead_minutes) || form.meeting_lead_minutes < 5 || form.meeting_lead_minutes > 240;
 
   return (
     <div className="notifications-page">
@@ -262,6 +264,15 @@ export function NotificationsPage() {
               </label>
             );
           })}
+          <div className="field">
+            <label htmlFor="meeting-lead">Напоминать о встрече за, минут</label>
+            <input id="meeting-lead" type="number" min={5} max={240} step={5} value={form.meeting_lead_minutes}
+              onChange={(event) => update("meeting_lead_minutes", event.target.valueAsNumber)}
+              disabled={disabled || !form.meetings_enabled} aria-describedby={leadInvalid ? "meeting-lead-error" : undefined} />
+            {leadInvalid ? (
+              <p className="field-error" id="meeting-lead-error" role="alert">Укажите от 5 до 240 минут.</p>
+            ) : null}
+          </div>
           <div className="field">
             <label htmlFor="min-score">Минимальная оценка важности: {form.min_score}</label>
             <input id="min-score" type="range" min={0} max={100} step={5} value={form.min_score}
@@ -351,7 +362,7 @@ export function NotificationsPage() {
 
         <div className="sticky-actions">
           <button className="button button-primary" type="submit"
-            disabled={disabled || !dirty || (form.quiet_hours_enabled && form.quiet_start === form.quiet_end)}>
+            disabled={disabled || !dirty || leadInvalid || (form.quiet_hours_enabled && form.quiet_start === form.quiet_end)}>
             {busy === "settings" ? "Сохраняем…" : "Сохранить настройки"}
           </button>
           {dirty ? <span className="muted small">Есть несохраненные изменения</span> : null}

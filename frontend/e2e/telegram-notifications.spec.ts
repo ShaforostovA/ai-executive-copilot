@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   quiet_start: "22:00",
   quiet_end: "08:00",
   min_score: 60,
+  meeting_lead_minutes: 15,
   content_mode: "MINIMAL",
   muted_until: null,
 };
@@ -149,8 +150,8 @@ async function mockApi(page: Page, overrides: Partial<State> = {}): Promise<Stat
         ],
         categories: [
           { category: "URGENT_EMAIL", available: true, reason: null },
-          { category: "MEETING", available: false, reason: "Календарь еще не подключен к уведомлениям. (RC4)" },
-          { category: "DEADLINE", available: false, reason: "Анализ писем пока не выделяет дедлайны." },
+          { category: "MEETING", available: false, reason: "Календарь RC4 еще не объединен с уведомлениями RC5." },
+          { category: "DEADLINE", available: false, reason: "Яндекс Календарь не подключен." },
         ],
         test_delivery: true,
       });
@@ -219,7 +220,7 @@ test("notification settings, mute and delivery history", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Уведомления" }).click();
   await expect(page.getByRole("heading", { name: "Уведомления", level: 1 })).toBeVisible();
-  await expect(page.getByText(/Пока недоступно: Календарь еще не подключен/)).toBeVisible();
+  await expect(page.getByText(/Пока недоступно: Календарь RC4 еще не объединен/)).toBeVisible();
   await expect(page.getByRole("table")).toContainText("лимит Telegram, повтор позже");
   await expectNoHorizontalOverflow(page);
 

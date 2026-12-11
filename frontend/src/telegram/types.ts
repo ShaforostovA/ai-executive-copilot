@@ -38,6 +38,8 @@ export interface NotificationSettingsInput {
   quiet_start: string;
   quiet_end: string;
   min_score: number;
+  /** Upcoming-meeting reminder lead time, 5–240 minutes. */
+  meeting_lead_minutes: number;
   content_mode: ContentMode;
 }
 
@@ -49,6 +51,7 @@ export type NotificationCategory =
   | "URGENT_EMAIL"
   | "IMPORTANT_EVENT"
   | "DEADLINE"
+  | "IMPORTANT_MEETING"
   | "MEETING"
   | "SCHEDULE_CONFLICT"
   | "MORNING_DIGEST"

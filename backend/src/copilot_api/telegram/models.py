@@ -107,6 +107,7 @@ class NotificationSettingsRecord(Base):
     quiet_start: Mapped[time] = mapped_column(Time)
     quiet_end: Mapped[time] = mapped_column(Time)
     min_score: Mapped[int] = mapped_column(SmallInteger)
+    meeting_lead_minutes: Mapped[int] = mapped_column(SmallInteger, default=15)
     content_mode: Mapped[str] = mapped_column(String(16))
     muted_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

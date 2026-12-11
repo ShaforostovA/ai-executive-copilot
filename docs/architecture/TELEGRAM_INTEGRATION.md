@@ -72,11 +72,12 @@ Long polling не требует публичного HTTPS endpoint, работ
 | `IMPORTANT_EVENT` важное событие | score ≥ `min_score`, не срочное | реализовано |
 | `INTEGRATION_ERROR` ошибка интеграции | `connections.status IN (ERROR, DEGRADED)` | реализовано (одно уведомление в сутки на connection/status) |
 | `MORNING_DIGEST` / `EVENING_SUMMARY` | `DigestService`, детерминированно | реализовано |
-| `DEADLINE` приближающийся дедлайн | нет поля дедлайна в анализе | интерфейс есть, данных нет → Issue |
-| `MEETING` предстоящая встреча, `SCHEDULE_CONFLICT` конфликт | `CalendarAgendaSource` | интерфейс + честное «календарь недоступен» до RC4 |
+| `DEADLINE` приближающийся дедлайн | `deadline_event_ids` RC4 (календарь, 72 ч); в письмах срока нет → Issue | реализовано для календаря (этап 7) |
+| `IMPORTANT_MEETING` важная встреча | AI-анализ события календаря, score ≥ `min_score` | реализовано (этап 7) |
+| `MEETING` предстоящая встреча, `SCHEDULE_CONFLICT` конфликт | `CalendarFeed` (контракт RC4 `CalendarEventsResponse`) | реализовано (этап 7); без RC4 — честное «недоступно» |
 | `TEST` тестовое | кнопка в веб-интерфейсе | реализовано |
 
-После RC4 добавляется `CalendarAgendaSource`-адаптер к `calendar_events` и календарные источники — без изменения outbox.
+Этап 7: `CalendarFeed` читает RC4 через `CalendarService.events` (только после merge RC4), в тестах — fixtures в форме контракта. Outbox не менялся; детали ключей, обновления и отмены — `docs/RC5_HANDOFF.md` §2.1.
 
 ### R7. Настройки и приватность
 
@@ -92,7 +93,7 @@ Long polling не требует публичного HTTPS endpoint, работ
 
 ### R8. Дайджесты детерминированные
 
-`DigestService` строит утренний дайджест и вечернюю сводку из сохраненных `analysis_results`, `connections` и `CalendarAgendaSource` без вызовов GigaChat. Планировщик в worker раз в минуту проверяет владельцев с включенным дайджестом и локальным временем ≥ `morning_time` и ставит `digest:morning:<локальная дата>` (дедупликация по дате). AI-резюмирование дайджеста не реализовано; при необходимости будет отдельной функцией с существующим `AIRequest` budget.
+`DigestService` строит утренний дайджест и вечернюю сводку из сохраненных `analysis_results`, `connections` и `CalendarFeed` (встречи, конфликты, дедлайны) без вызовов GigaChat. Планировщик в worker раз в минуту проверяет владельцев с включенным дайджестом и локальным временем ≥ `morning_time` и ставит `digest:morning:<локальная дата>` (дедупликация по дате). AI-резюмирование дайджеста не реализовано; при необходимости будет отдельной функцией с существующим `AIRequest` budget.
 
 «Необработанных» событий в модели нет, поэтому дайджест показывает новые события за период (с прошлого дайджеста, но не более 24 часов).
 
@@ -117,7 +118,8 @@ copilot_api/telegram/
 copilot_api/notifications/
   categories.py      категории, режимы содержимого, временные зоны
   settings_service.py настройки уведомлений
-  sources.py         NotificationSource: analyses, integration errors; CalendarAgendaSource
+  sources.py         NotificationSource: analyses, integration errors, calendar; reconciliation
+  calendar_feed.py   CalendarFeed: RC4 adapter, fixtures, unavailable
   outbox.py          постановка, захват, статусы, история
   rendering.py       тексты сообщений (HTML escape, лимит 4096)
   digest.py          DigestService
@@ -149,7 +151,7 @@ copilot_api/routers/telegram.py, notifications.py   веб API
 - `frontend/src/App.tsx` — маршрут `/notifications` и пункт навигации; `frontend/src/pages/IntegrationsPage.tsx` — одна строка с `<TelegramIntegrationCard />`;
 - `.gitlab-ci.yml` — **не меняется**; запуск новых PostgreSQL tests в CI предлагается через Issue Kimi (сейчас CI запускает только `test_postgresql_auth.py`).
 
-Миграции: RC4 `20261210_0003` и RC5 `rc5_20261210_0001` обе ответвлены от `20261126_0002`. После объединения обоих MR потребуется merge migration (`alembic merge`), порядок согласуется с владельцем.
+Миграции: RC4 `20261210_0003` и RC5 `rc5_20261210_0001` (→ `rc5_20261210_0002`) ответвлены от `20261126_0002`. После объединения обоих MR потребуется merge migration (`alembic merge`), порядок согласуется с владельцем.
 
 ## 6. Отклоненные альтернативы
 

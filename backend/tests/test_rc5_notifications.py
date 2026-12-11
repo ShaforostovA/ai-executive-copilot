@@ -5,7 +5,9 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
+from rc5_calendar_fixtures import calendar_event, calendar_response
 
+from copilot_api.notifications.calendar_feed import CalendarSnapshot, parse_contract_payload
 from copilot_api.notifications.categories import ContentMode, NotificationCategory
 from copilot_api.notifications.rendering import (
     DigestData,
@@ -22,7 +24,7 @@ from copilot_api.notifications.settings_service import (
     deferral_until,
     quiet_window_end,
 )
-from copilot_api.notifications.sources import Agenda, EventItem, Meeting
+from copilot_api.notifications.sources import EventItem
 from copilot_api.notifications.worker import TelegramRateLimiter, backoff_delay
 
 BODY = "SECRET-BODY-never-in-telegram"
@@ -89,33 +91,39 @@ def test_digest_is_honest_about_calendar_and_deadlines() -> None:
         counts={"critical": 1, "high": 2, "medium": 0, "low": 3},
         top=[item(), item(70)],
         problems=[],
-        agenda=Agenda(available=False, reason="Календарь еще не подключен к уведомлениям."),
+        calendar=CalendarSnapshot(available=False, reason="Календарь RC4 еще не объединен."),
     )
     text = render_digest(data, context(ContentMode.STANDARD))
     assert text.startswith("☀️ <b>Утренний дайджест</b>")
     assert "Новых событий: 6 (Срочно: 1, Высокий: 2, Низкий: 3)." in text
     assert "Срочных писем: 1." in text
-    assert "Календарь еще не подключен" in text and "Дедлайны:" in text
+    assert "Календарь RC4 еще не объединен" in text and "Дедлайны:" in text
     assert "встреча" not in text.lower().replace("встречи:", "")
     empty = render_digest(
-        DigestData("evening", "за сегодня", {"critical": 0}, [], [], Agenda(available=True)),
+        DigestData("evening", "за сегодня", {"critical": 0}, [], [], CalendarSnapshot(True)),
         context(ContentMode.MINIMAL),
     )
     assert "Новых проанализированных событий нет." in empty
-    assert "Встречи: на сегодня встреч нет." in empty
+    assert "Встречи: в этот период встреч нет." in empty
+    assert "Ближайших дедлайнов в календаре нет." in empty
 
 
 def test_agenda_titles_hidden_in_minimal_mode() -> None:
-    meeting = Meeting(
-        "Совет директоров",
-        datetime(2026, 12, 10, 5, 0, tzinfo=UTC),
-        datetime(2026, 12, 10, 6, 0, tzinfo=UTC),
+    start = datetime(2026, 12, 10, 5, 0, tzinfo=UTC)
+    first = calendar_event(start)
+    second = calendar_event(start + timedelta(minutes=30), summary="Звонок с банком", uid="b")
+    snapshot = parse_contract_payload(
+        calendar_response(first, second, deadline_event_ids=(second["event_id"],))
     )
-    data = DigestData("morning", "p", {}, [], [], Agenda(True, (meeting,), ((meeting, meeting),)))
+    data = DigestData("morning", "p", {}, [], [], snapshot)
     minimal = render_digest(data, context(ContentMode.MINIMAL))
-    assert "10:00 — встреча" in minimal and "Совет" not in minimal
+    assert "10.12 10:00–11:00 — встреча" in minimal and "Совет" not in minimal
     assert "Конфликтов расписания: 1" in minimal
-    assert "Совет директоров" in render_digest(data, context(ContentMode.STANDARD))
+    assert "Ближайшие дедлайны" in minimal
+    standard = render_digest(data, context(ContentMode.STANDARD))
+    assert "Совет директоров" in standard
+    for text in (minimal, standard, render_digest(data, context(ContentMode.EXTENDED))):
+        assert "Конфиденциальная повестка" not in text  # descriptions never leave the server
 
 
 def test_test_message_mentions_mode() -> None:

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
@@ -5,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from copilot_api.notifications.calendar_feed import CalendarFeed, default_calendar_feed
 from copilot_api.notifications.categories import (
+    CALENDAR_CATEGORIES,
     TIMEZONES,
     DeliveryStatus,
     NotificationCategory,
@@ -18,7 +21,6 @@ from copilot_api.notifications.settings_service import (
     NotificationSettingsService,
     NotificationSettingsUpdate,
 )
-from copilot_api.notifications.sources import UnavailableCalendarSource
 from copilot_api.notifications.worker import NotificationDispatcher
 from copilot_api.schemas.auth import Principal
 from copilot_api.services.dependencies import get_current_principal, get_db_session
@@ -59,11 +61,16 @@ class TestDeliveryResponse(BaseModel):
     status: DeliveryStatus
 
 
-_UNAVAILABLE = {
-    NotificationCategory.MEETING: UnavailableCalendarSource.reason + " (RC4)",
-    NotificationCategory.SCHEDULE_CONFLICT: UnavailableCalendarSource.reason + " (RC4)",
-    NotificationCategory.DEADLINE: "Анализ писем пока не выделяет дедлайны.",
-}
+def get_calendar_feed(request: Request) -> CalendarFeed:
+    """RC4 calendar reader; tests and demos may override it via app.state.calendar_feed."""
+    feed = getattr(request.app.state, "calendar_feed", None)
+    if feed is None:
+        feed = default_calendar_feed()
+        request.app.state.calendar_feed = feed
+    return feed
+
+
+CalendarFeedDependency = Annotated[CalendarFeed, Depends(get_calendar_feed)]
 
 
 @router.get("/settings", response_model=NotificationSettings)
@@ -109,15 +116,22 @@ async def unmute(
 @router.get("/capabilities", response_model=Capabilities)
 async def capabilities(
     principal: PrincipalDependency,
+    session: SessionDependency,
     telegram: SettingsDependency,
+    calendar: CalendarFeedDependency,
 ) -> Capabilities:
+    now = datetime.now(UTC)
+    snapshot = await calendar.snapshot(
+        session, principal.organization_id, principal.user_id, now, now
+    )
+    calendar_reason = None if snapshot.available else snapshot.reason or "Календарь недоступен."
     return Capabilities(
         timezones=[TimezoneOption(id=name, label=timezone_label(name)) for name in TIMEZONES],
         categories=[
             CategoryAvailability(
                 category=category,
-                available=category not in _UNAVAILABLE,
-                reason=_UNAVAILABLE.get(category),
+                available=category not in CALENDAR_CATEGORIES or calendar_reason is None,
+                reason=calendar_reason if category in CALENDAR_CATEGORIES else None,
             )
             for category in NotificationCategory
             if category is not NotificationCategory.TEST
@@ -173,6 +187,7 @@ async def send_test(
             request.app.state.session_factory,
             MockTelegramTransport(request.app.state.session_factory),
             telegram,
+            calendar=get_calendar_feed(request),
         )
         await dispatcher.run_once(notification_id)
     status = await get_status(session, notification_id)

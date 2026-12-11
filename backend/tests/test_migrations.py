@@ -16,4 +16,4 @@ def test_rc4_rc5_merge_has_both_parents() -> None:
     merge = scripts.get_revision("20261210_0004")
 
     assert merge is not None
-    assert merge.down_revision == ("20261210_0003", "rc5_20261210_0001")
+    assert merge.down_revision == ("20261210_0003", "rc5_20261210_0002")

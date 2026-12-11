@@ -7,6 +7,7 @@ import pytest
 from rc5_support import (  # noqa: F401
     add_analysis,
     add_connection,
+    calendar_unavailable,
     create_owner,
     database_url,
     rc5_migrated,
@@ -117,14 +118,14 @@ async def test_commands_use_saved_data_with_owner_isolation(session_factory) -> 
     assert "Synthetic summary" not in important  # MINIMAL by default
 
     status = await last_text(bot, transport, "/status")
-    assert "Яндекс Почта: ошибка" in status and "Календарь еще не подключен" in status
+    assert "Яндекс Почта: ошибка" in status and calendar_unavailable(status)
 
     summary = await last_text(bot, transport, "/summary")
     assert "Сводка" in summary and "Новых событий: 3" in summary
     assert "Требуют внимания интеграции: Яндекс Почта" in summary
 
     today = await last_text(bot, transport, "/today")
-    assert "Писем с анализом: 3" in today and "Календарь еще не подключен" in today
+    assert "Писем с анализом: 3" in today and calendar_unavailable(today)
     assert "Дедлайны" in today
 
     assert "Неизвестная команда" in await last_text(bot, transport, "/foo")
