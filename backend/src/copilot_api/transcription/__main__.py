@@ -4,9 +4,13 @@
     python -m copilot_api.transcription transcribe FILE [--provider mock|faster_whisper]
         [--language ru] [--meeting-date 2026-12-10] [--no-diarize] [--no-minutes]
 
+    python -m copilot_api.transcription worker        # RC8.2: PostgreSQL queue consumer
+    python -m copilot_api.transcription maintenance   # one retention pass (cron / manual)
+
 `transcribe` runs one synthetic or permitted test file through the full pipeline locally and
 prints JSON (transcript + minutes). It is the smoke test for a worker image or an external
-compute node; the queue-driven `worker` command arrives with the database queue in RC8.2.
+compute node. `worker` consumes the PostgreSQL queue (one job at a time, each in a killable
+child process) and runs the retention maintenance between jobs.
 """
 
 import argparse
@@ -134,6 +138,115 @@ async def cmd_transcribe(args: argparse.Namespace, settings: TranscriptionSettin
     return 0
 
 
+def _queue_runtime(settings: TranscriptionSettings):  # noqa: ANN202
+    from copilot_api.core.config import Settings
+    from copilot_api.infrastructure.database.engine import (
+        create_database_engine,
+        create_session_factory,
+    )
+    from copilot_api.transcription.storage import AudioStorage
+
+    core = Settings()
+    settings.ensure_allowed_for_environment(core.environment)
+    engine = create_database_engine(core)
+    storage = AudioStorage(settings.storage_dir, settings.storage_min_free_percent)
+    storage.ensure_layout()
+    return engine, create_session_factory(engine), storage
+
+
+async def cmd_worker(settings: TranscriptionSettings) -> int:
+    import logging
+    import shutil
+
+    from copilot_api.transcription.queue import PostgresJobSource, QueueConfig, run_maintenance
+    from copilot_api.transcription.runtime import (
+        ServiceConfig,
+        SubprocessPipeline,
+        build_pipeline,
+        maintenance_ages,
+        run_service,
+        worker_id,
+    )
+    from copilot_api.transcription.worker import TranscriptionWorker, WorkerConfig
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if not settings.enabled:
+        print("COPILOT_TRANSCRIPTION_PROVIDER is disabled; nothing to do.", file=sys.stderr)
+        return 78
+    for binary in (settings.ffmpeg_path, settings.ffprobe_path):
+        if shutil.which(binary) is None:
+            print(f"{binary} is not installed.", file=sys.stderr)
+            return 78
+    engine, factory, storage = _queue_runtime(settings)
+    work_root = settings.work_dir
+    work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    source = PostgresJobSource(
+        factory,
+        storage,
+        QueueConfig(
+            worker_id=worker_id(),
+            provider=settings.provider,
+            lease_seconds=settings.lease_seconds,
+            retry_base_seconds=settings.retry_base_seconds,
+            retry_max_seconds=settings.retry_max_seconds,
+            failed_audio_retention_hours=settings.failed_audio_retention_hours,
+            playback_retention_hours=settings.playback_retention_hours,
+        ),
+    )
+    pipeline = (
+        SubprocessPipeline(settings, work_root)
+        if settings.isolation == "subprocess"
+        else build_pipeline(settings, work_root)
+    )
+    timeout = settings.job_timeout_minutes * 60
+    worker = TranscriptionWorker(
+        source,
+        pipeline,  # type: ignore[arg-type]  # same run() contract
+        WorkerConfig(
+            job_timeout_seconds=timeout,
+            cancel_poll_seconds=settings.heartbeat_seconds,
+            idle_sleep_seconds=settings.poll_seconds,
+            max_attempts=settings.max_attempts,
+        ),
+    )
+    abandon, orphan = maintenance_ages(settings)
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stop.set)
+    try:
+        await run_service(
+            worker,
+            stop,
+            maintenance=lambda: run_maintenance(
+                factory, storage, upload_abandon=abandon, orphan_age=orphan
+            ),
+            config=ServiceConfig(heartbeat_file=work_root / "worker-heartbeat"),
+            idle_seconds=settings.poll_seconds,
+            work_root=work_root,
+            job_timeout_seconds=timeout,
+        )
+    finally:
+        await engine.dispose()
+    return 0
+
+
+async def cmd_maintenance(settings: TranscriptionSettings) -> int:
+    from dataclasses import asdict as as_plain
+
+    from copilot_api.transcription.queue import run_maintenance
+    from copilot_api.transcription.runtime import maintenance_ages
+
+    engine, factory, storage = _queue_runtime(settings)
+    abandon, orphan = maintenance_ages(settings)
+    try:
+        report = await run_maintenance(factory, storage, upload_abandon=abandon, orphan_age=orphan)
+    finally:
+        await engine.dispose()
+    print(json.dumps(as_plain(report)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m copilot_api.transcription")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -145,10 +258,16 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--meeting-date")
     run.add_argument("--no-diarize", action="store_true")
     run.add_argument("--no-minutes", action="store_true")
+    sub.add_parser("worker", help="consume the PostgreSQL transcription queue (RC8.2)")
+    sub.add_parser("maintenance", help="one retention / cleanup pass")
     args = parser.parse_args(argv)
     settings = TranscriptionSettings()
     if args.command == "hardware":
         return cmd_hardware(settings)
+    if args.command == "worker":
+        return asyncio.run(cmd_worker(settings))
+    if args.command == "maintenance":
+        return asyncio.run(cmd_maintenance(settings))
     return asyncio.run(cmd_transcribe(args, settings))
 
 
