@@ -169,7 +169,7 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 `docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует optional Qdrant payload multitenancy, PostgreSQL source of truth, managed GigaChat/local embedding options, incremental indexing/update/delete/rebuild и resource limits. TLS validation не отключается.
 
-Ветка `feat/kimi/rc6-semantic-providers` основана на `integration/kimi/rc4-rc5@9678fe2` + architecture `67bcff1`. Добавлены GigaChat Embeddings и Qdrant adapters, persistent cross-process budget, stable RC8 segment/item IDs, batch/dimension validation, retry/backoff, bounded concurrency, mocks и metrics. Реальные external APIs не используются. Production Qdrant, общие models/migrations/API и indexing worker отсутствуют.
+Ветка `feat/kimi/rc6-semantic-providers` основана на `integration/kimi/rc4-rc5@9678fe2` + architecture `67bcff1`. Draft MR **!45** опубликован на stacked integration target; implementation commit `df24b241d586d18f9f866f570e1db8952d1bee23`. Добавлены GigaChat Embeddings и Qdrant adapters, persistent cross-process budget, stable RC8 segment/item IDs, batch/dimension validation, retry/backoff, bounded concurrency, mocks и metrics. Реальные external APIs не используются. Production Qdrant, общие models/migrations/API и indexing worker отсутствуют.
 
 `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md` фиксирует source contract и migration order RC8 schema → RC6 outbox. `docs/RC8_SEMANTIC_HANDOFF.md` содержит review и следующий technical assignment для Claude. `docs/architecture/RC7_DIALOGUE_ASSISTANT.md` задает RAG citations, fresh PostgreSQL reads, prompt-injection isolation, history/context и budgets.
 

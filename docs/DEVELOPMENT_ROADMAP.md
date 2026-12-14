@@ -106,7 +106,7 @@ Claude Code параллельно отвечает за Telegram transport, acc
 
 ## 9. RC6 Semantic memory — isolated provider candidate
 
-`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. Ветка `feat/kimi/rc6-semantic-providers` основана на проверенном RC4+RC5 integration и включает !34 architecture без изменения `main`.
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. Draft MR **!45** (`feat/kimi/rc6-semantic-providers`) основан на проверенном RC4+RC5 integration и включает !34 architecture без изменения `main`; после integration merge MR retarget на main, merge только после green CI.
 
 Реализованы GigaChat Embeddings adapter, persistent/in-memory embedding budget, Qdrant collection/index/Query/Scroll adapter, stable segment-aware IDs, bounded retry/concurrency, mocks и metrics. Mock HTTP и disposable Qdrant tests подтверждают contracts/tenant isolation; real GigaChat Embeddings не вызывались. Production Qdrant, PostgreSQL mappers/outbox/worker и public search API отсутствуют.
 

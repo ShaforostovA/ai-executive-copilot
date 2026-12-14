@@ -4,6 +4,8 @@
 
 База текущей RC6 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768` плюс RC6 architecture `67bcff1`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
 
+Опубликован Draft MR **!45** `feat/kimi/rc6-semantic-providers` → `integration/kimi/rc4-rc5`; implementation commit `df24b241d586d18f9f866f570e1db8952d1bee23`. MR pipeline `3194333180` и push pipeline `3194331347` завершились до запуска jobs с `ci_quota_exceeded`; это не test failure. Merge запрещен до green CI и retarget на актуальный main после RC4+RC5.
+
 Обновленная `integration/kimi/rc4-rc5` содержит RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`, merge revision `20261210_0004` с родителями `20261210_0003` и `rc5_20261210_0002`, а **337 local tests passed**. Граф — `docs/RC4_RC5_INTEGRATION.md`. !42 нельзя объединять без merge revision.
 
 **Локальный RC4 candidate собран:** read-only Yandex CalDAV, selected calendars, PostgreSQL sync/scheduler, timezones/RRULE/deletions, calendar day/week UI, conflicts/workload/deadlines, AI new/changed analysis и общий mail/calendar Dashboard. Local demo launcher подтверждает end-to-end без внешних API. Полный локальный suite: **118 backend + 85 frontend unit + 20 Playwright passed + 4 live skipped = 223 passed**.
