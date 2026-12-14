@@ -132,3 +132,18 @@
 3. Решения Kimi по вопросам `RC8_2_IMPLEMENTATION_PLAN.md` §14: загрузка, Compose-сервис, ffmpeg в CI, маршрут `/meetings`, UUID сегментов.
 4. Реальный замер faster-whisper требует весов на диске и оборудования владельца (CPU и GPU). Скачивание моделей и запуск на GPU в среде Claude не выполнялись.
 5. Docker-образ worker'а не собирался: в среде Claude нет Docker.
+
+## 7. RC8.2 — persistence, очередь, worker, API, frontend (14.12.2026)
+
+Ветка `feat/claude/rc8-persistence` от `integration/kimi/rc4-rc5@9678fe2`. Решения Kimi — Issue #13. Ядро RC8.1 влито merge-коммитом. Draft MR → `integration/kimi/rc4-rc5`.
+
+- **Миграция:** `rc8_20261214_0001` (`down_revision = 20261210_0004`) — итоговый единственный head. Контракт для RC6/RC7 — `docs/RC8_PERSISTENCE_CONTRACT.md`.
+- **Схема:** 9 таблиц. Составные FK `(recording_id, organization_id, owner_id)` на всех дочерних таблицах. Цитаты протокола — только на сегменты своей встречи, с каскадом при повторной транскрипции.
+- **Очередь:** `PostgresJobSource` — SKIP LOCKED, lease token + generation (fencing) с проверкой `lease_until > now()` по часам БД, heartbeat, backoff с jitter, восстановление и `worker_crashed` после исчерпания попыток, проверка согласия (`consent_mismatch`).
+- **Worker:** `python -m copilot_api.transcription worker`. Каждая задача — дочерний процесс в своей сессии; его группа убивается при отмене, потере lease, таймауте и удалении записи. Обслуживание retention: `maintenance`. Мы не обещаем прервать faster-whisper изнутри: обработку останавливает kill процесса.
+- **Хранилище:** потоковая загрузка с подсчетом фактических байтов, проверка сигнатуры, атомарный rename, уборка осиротевших файлов. Политики аудио выбираются до согласия: удалить сразу, хранить N ч для прослушивания или свой срок; для `FAILED` — 72 ч на ручной retry.
+- **API:** `/api/v1/meetings` — `docs/MEETING_TRANSCRIPTION_API_CONTRACT.md`. Есть Range-аудио, правка расшифровки с сохранением ID, имена спикеров, проверка протокола (ИИ / вручную, предложено / подтверждено / отклонено), экспорт MD/TXT, cancel/retry/retranscribe/delete.
+- **Frontend:** `/meetings` (маршрут — отдельный коммит). Плеер с переходом по таймкодам, редактирование, адаптивная верстка. Mock STT всегда помечен.
+- **GigaChat-протокол (подготовка RC8.4):** `transcription/gigachat_minutes.py` — через существующий `GigaChatProvider` и общий бюджет `ai_requests`, map-reduce по фрагментам. В worker не подключен; тесты только с MockTransport.
+- **Compose:** optional `infra/compose.transcription.yml` и `backend/Dockerfile.transcription-worker` (ffmpeg 7.1.6, trixie). Не собирались: в среде Claude нет Docker.
+- **Демо и проверки:** `docs/RC8_LOCAL_DEMO.md` — `scripts/rc8_vertical_slice.py` и `e2e/meetings-live.spec.ts`. Оба прошли на живом стенде (desktop + mobile).
