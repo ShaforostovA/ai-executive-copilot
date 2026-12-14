@@ -42,6 +42,7 @@ def build_provider(name: str, settings: TranscriptionSettings):
             WhisperConfig(
                 model=settings.whisper_model,
                 model_dir=settings.whisper_model_dir,
+                model_path=settings.whisper_model_path,
                 device=settings.whisper_device,
                 allow_download=settings.whisper_allow_download,
                 allow_slow_cpu=settings.whisper_allow_slow_cpu,
@@ -70,7 +71,8 @@ def cmd_hardware(settings: TranscriptionSettings) -> int:
 
 async def cmd_transcribe(args: argparse.Namespace, settings: TranscriptionSettings) -> int:
     source = Path(args.file)
-    head = source.open("rb").read(64)
+    with source.open("rb") as handle:
+        head = handle.read(64)
     try:
         validate_upload(source.name, head, source.stat().st_size, settings.limits())
     except AudioValidationError as error:

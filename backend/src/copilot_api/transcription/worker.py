@@ -15,9 +15,15 @@ import logging
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Protocol
 
-from copilot_api.transcription.pipeline import JobSpec, PipelineResult, TranscriptionPipeline
+from copilot_api.transcription.pipeline import (
+    JobSpec,
+    PipelineResult,
+    TranscriptionPipeline,
+    sweep_stale_work_dirs,
+)
 from copilot_api.transcription.provider import (
     CancellationToken,
     TranscriptionCancelledError,
@@ -88,6 +94,8 @@ class WorkerConfig:
     cancel_poll_seconds: float = 5.0
     idle_sleep_seconds: float = 5.0
     max_attempts: int = 3
+    # Work root to sweep for directories orphaned by a killed worker (None: do not sweep).
+    sweep_work_dir: Path | None = None
 
 
 class TranscriptionWorker:
@@ -103,7 +111,11 @@ class TranscriptionWorker:
         self.current: CancellationToken | None = None
 
     async def run_once(self) -> JobOutcome | None:
-        job = await self.source.claim()
+        try:
+            job = await self.source.claim()
+        except Exception as error:  # noqa: BLE001 - back off and try again, do not exit
+            logger.warning("Claiming a transcription job failed: %s", type(error).__name__)
+            return None
         if job is None:
             return None
         spec = job.spec
@@ -142,14 +154,24 @@ class TranscriptionWorker:
             outcome, code = JobOutcome.FAILED, "unknown"
         else:
             await asyncio.gather(*pending, return_exceptions=True)
-            await self.source.complete(spec.job_id, result)
-            return JobOutcome.READY
+            try:
+                await self.source.complete(spec.job_id, result)
+            except Exception as error:  # noqa: BLE001 - e.g. the database is briefly down
+                # The result is lost; the job is handed back and recomputed (writes are
+                # idempotent per job in RC8.2). Never let a storage error stop the worker.
+                logger.error("Saving a transcription result failed: %s", type(error).__name__)
+                outcome, code = JobOutcome.RETRY, "result_store_failed"
+            else:
+                return JobOutcome.READY
         finally:
             watcher.cancel()
             await asyncio.gather(watcher, return_exceptions=True)
             self.current = None
         await asyncio.gather(*pending, return_exceptions=True)
-        await self.source.fail(spec.job_id, outcome, code)
+        try:
+            await self.source.fail(spec.job_id, outcome, code)
+        except Exception as error:  # noqa: BLE001 - the lease expires and the job is reclaimed
+            logger.error("Recording a job outcome failed: %s", type(error).__name__)
         return outcome
 
     async def _watch(self, job_id: str, cancel: CancellationToken) -> None:
@@ -178,6 +200,10 @@ class TranscriptionWorker:
             if self.current is not None:
                 self.current.cancel("shutdown")
 
+        if self.config.sweep_work_dir is not None:
+            sweep_stale_work_dirs(
+                self.config.sweep_work_dir, older_than_seconds=self.config.job_timeout_seconds * 2
+            )
         stopper = asyncio.create_task(cancel_on_stop())
         try:
             while not stop.is_set():

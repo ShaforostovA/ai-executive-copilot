@@ -3,9 +3,12 @@
 Chunks bound memory and make progress/cancellation granular (a 3-hour meeting is 18 chunks of
 10 minutes). Each chunk overlaps its neighbours so words at a cut are heard in full; when
 merging, a segment is kept only by the chunk whose "own" interval contains its midpoint, which
-removes the duplicates produced by the overlap.
+removes the duplicates produced by the overlap. A segment that straddles a cut can still be
+heard partly by both neighbours; the repeated words at the start of the next chunk's first
+segment are trimmed when they exactly repeat the end of the previous kept segment.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -67,20 +70,30 @@ def merge_chunks(
     multiple = len(plans) > 1
     for plan, transcript in zip(plans, transcripts, strict=True):
         last = plan.index == len(plans) - 1
+        first_in_chunk = True
         for segment in transcript.segments:
-            start = min(plan.start_ms + segment.start_ms, duration_ms)
-            end = min(plan.start_ms + segment.end_ms, duration_ms)
+            # An engine may report times past the audio it was given; never outside this cut.
+            limit = min(plan.end_ms, duration_ms)
+            start = min(plan.start_ms + max(0, segment.start_ms), limit)
+            end = max(start, min(plan.start_ms + segment.end_ms, limit))
             middle = (start + end) // 2
             inside = plan.own_from_ms <= middle < plan.own_until_ms or (
                 last and middle == plan.own_until_ms
             )
-            if not inside or not segment.text.strip():
+            text = segment.text.strip()
+            if not inside or not text:
                 continue
+            if first_in_chunk and segments and start < segments[-1].end_ms:
+                text = trim_repeated_prefix(segments[-1].text, text)
+                if not text:
+                    first_in_chunk = False
+                    continue
+            first_in_chunk = False
             segments.append(
                 TranscriptSegment(
                     start_ms=start,
                     end_ms=end,
-                    text=segment.text.strip(),
+                    text=text,
                     # Engine speaker labels are only meaningful inside one chunk.
                     speaker=None if multiple else segment.speaker,
                     confidence=segment.confidence,
@@ -100,3 +113,22 @@ def merge_chunks(
         diarized=not multiple and first.diarized,
         warnings=tuple(warnings),
     )
+
+
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def trim_repeated_prefix(previous: str, current: str, min_words: int = 2) -> str:
+    """Drop the longest run (≥ `min_words`) of words that ends `previous` and starts `current`.
+
+    Comparison ignores case and punctuation; the remainder of `current` keeps its own spelling.
+    """
+    before = [w.lower() for w in _WORD.findall(previous)]
+    matches = list(_WORD.finditer(current))
+    after = [m.group(0).lower() for m in matches]
+    for size in range(min(len(before), len(after)), min_words - 1, -1):
+        if before[-size:] == after[:size]:
+            if size == len(after):
+                return ""
+            return current[matches[size].start() :].strip()
+    return current

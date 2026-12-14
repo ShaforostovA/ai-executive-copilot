@@ -35,7 +35,8 @@ class TranscriptionSettings(BaseSettings):
     whisper_model: Literal["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"] = (
         "small"
     )
-    whisper_model_dir: Path | None = None
+    whisper_model_dir: Path | None = None  # Hugging Face cache layout
+    whisper_model_path: Path | None = None  # or a plain CTranslate2 model directory
     whisper_device: Literal["auto", "cpu", "cuda"] = "auto"
     whisper_allow_download: bool = False
     whisper_allow_slow_cpu: bool = False

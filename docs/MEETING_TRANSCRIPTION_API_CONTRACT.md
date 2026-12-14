@@ -32,6 +32,8 @@
 
 ## 2. Загрузка записи
 
+> RC8.2 предлагает заменить multipart двухшаговой потоковой загрузкой: `POST` метаданных и согласия, затем `PUT …/content` с телом файла. Причина: лимит размера должен проверяться до приема тела. Подробности — `docs/architecture/RC8_2_IMPLEMENTATION_PLAN.md` §6, решение — в Issue #13. До решения ниже остается вариант RC8.0.
+
 `POST /api/v1/meetings/recordings` — `multipart/form-data`: часть `file` + поля `RecordingCreate`:
 
 | Поле | Тип | Обязательно | Примечание |
@@ -83,7 +85,11 @@
 }
 ```
 
-Статусы: `UPLOADED → PROCESSING → ANALYZING → READY`; иначе `FAILED` (поле `error`: `unsupported_format`, `too_long`, `no_audio`, `engine_unavailable`, `timeout`, `ai_limit`, `unknown`) или `CANCELLED`.
+Статусы: `UPLOADED → PROCESSING → ANALYZING → READY`; иначе `FAILED` (поле `error`: `unsupported_format`, `too_long`, `no_audio`, `media_timeout`, `engine_unavailable`, `insufficient_storage`, `timeout`, `ai_limit`, `unknown`) или `CANCELLED`.
+
+Коды ошибок (RC8.1 review): `media_timeout` — ffmpeg/ffprobe не уложились в лимит, файл считается испорченным или враждебным, повтора нет; `insufficient_storage` — на томе worker недостаточно места, задача повторяется позже, в `FAILED` попадает только после исчерпания попыток; `engine_unavailable` при нехватке памяти (в том числе CUDA) тоже повторяется. Внутренний код `result_store_failed` (сбой записи результата) клиенту не показывается: задача возвращается в очередь.
+
+Предупреждения результата (`warnings`, массив строк без текста записи): `chunk_speakers_dropped`, `overlapping_speech`, `diarization_failed`, `diarization_unavailable`, `minutes_failed`, `minutes_invalid`, `asr_hallucinations_filtered` (удалены типичные галлюцинации Whisper: титры субтитров, текст на тишине, циклы повторов), `minutes_items_unsupported` (решения/поручения без опоры на цитируемые фрагменты удалены), `minutes_assignee_unsupported`, `minutes_due_date_adjusted` (дата срока пересчитана из формулировки или очищена).
 
 Этапы `stage`: `QUEUED`, `PROBING`, `TRANSCODING`, `TRANSCRIBING`, `DIARIZING`, `EXTRACTING_MINUTES`, `DONE`.
 

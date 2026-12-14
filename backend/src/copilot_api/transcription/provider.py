@@ -26,6 +26,12 @@ class TranscriptionUnavailableError(TranscriptionError):
     code = "engine_unavailable"
 
 
+class InsufficientStorageError(TranscriptionUnavailableError):
+    """Not enough free disk in the worker's work directory right now; retried later."""
+
+    code = "insufficient_storage"
+
+
 class TranscriptionRejectedError(TranscriptionError):
     """Permanent: unsupported or corrupted audio, unsupported language. No retry."""
 

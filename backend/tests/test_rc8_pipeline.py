@@ -16,7 +16,7 @@ from copilot_api.transcription.audio import UploadLimits
 from copilot_api.transcription.chunking import merge_chunks, plan_chunks
 from copilot_api.transcription.diarization import MockDiarizer, SpeakerTurn, assign_speakers
 from copilot_api.transcription.hardware import detect_hardware, plan_local_engine
-from copilot_api.transcription.media import MediaTools, parse_probe
+from copilot_api.transcription.media import MediaTimeoutError, MediaTools, parse_probe
 from copilot_api.transcription.minutes import (
     ActionItem,
     Decision,
@@ -274,10 +274,13 @@ def test_grounding_removes_unsupported_names_dates_and_sources() -> None:
             ActionItem(text="фантазия", assignee="Петр", source_segments=[42]),
         ],
     )
-    grounded = ground_minutes(model_output, transcript)
+    grounded = ground_minutes(model_output, transcript, MinutesContext(date(2026, 12, 10)))
     assert [(d.text, d.source_segments) for d in grounded.decisions] == [("бюджет утвержден", [0])]
     first, second = grounded.action_items
     assert (first.assignee, first.due_date) == ("Мария", date(2026, 12, 12))  # "Марии" matches
+    # Without the meeting date the year of "до 12.12" is unknown: the wording stays, no date.
+    undated = ground_minutes(model_output, transcript).action_items[0]
+    assert (undated.due_text, undated.due_date) == ("до 12.12", None)
     assert (second.assignee, second.due_date, second.due_text) == (None, None, None)
     assert len(grounded.action_items) == 2
 
@@ -342,8 +345,9 @@ def test_missing_binary_and_cancel_and_timeout(tmp_path) -> None:
     started = time.monotonic()
     with pytest.raises(TranscriptionCancelledError):
         run(cancel_soon())
-    with pytest.raises(TranscriptionUnavailableError, match="timed out"):
+    with pytest.raises(MediaTimeoutError, match="timed out") as timed_out:
         run(tools._run(sleeper, None, timeout=0.5))
+    assert timed_out.value.code == "media_timeout"  # permanent: not retried
     assert time.monotonic() - started < 5  # the process was killed, not awaited for 30 s
 
 

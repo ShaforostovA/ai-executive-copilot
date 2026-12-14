@@ -59,7 +59,12 @@ class MinutesExtractor(Protocol):
     async def extract(self, transcript: Transcript, context: MinutesContext) -> MeetingMinutes: ...
 
 
-_DUE_DATE = re.compile(r"\b(?:до|к)\s+(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?", re.IGNORECASE)
+# "до 15.12", "к 05.01.2027". The month has two digits and nothing numeric follows, so "до 2.5
+# процента" or "до 3,5" is not taken for a date.
+_DUE_DATE = re.compile(
+    r"(?<![\w])(?:до|к)\s+(\d{1,2})\.(\d{2})(?:\.(\d{4}|\d{2}))?(?![\d.,]*\d)(?!\s*(?:%|проц))",
+    re.IGNORECASE,
+)
 _WEEKDAYS = {
     "понедельник": 0,
     "вторник": 1,
@@ -69,11 +74,13 @@ _WEEKDAYS = {
     "суббот": 5,
     "воскресень": 6,
 }
+# Only real case forms of the weekday ("до среды", "к пятнице"): "до среднего уровня" is no date.
 _DUE_WEEKDAY = re.compile(
-    r"\b(?:до|к)\s+(понедельник|вторник|сред|четверг|пятниц|суббот|воскресень)[а-яё]*",
+    r"(?<![\w])(?:до|к)\s+(понедельник|вторник|сред|четверг|пятниц|суббот|воскресень)"
+    r"(?:а|у|ы|е|я|ю)?(?![\w])",
     re.IGNORECASE,
 )
-_DUE_RELATIVE = re.compile(r"\b(завтра|сегодня|послезавтра)\b", re.IGNORECASE)
+_DUE_RELATIVE = re.compile(r"(?<![\w])(завтра|сегодня|послезавтра)(?![\w])", re.IGNORECASE)
 _RELATIVE_DAYS = {"сегодня": 0, "завтра": 1, "послезавтра": 2}
 _EXPLICIT_ACTION = re.compile(r"^поручение:\s*(.+)$", re.IGNORECASE)
 _VOCATIVE = re.compile(r"^([А-ЯЁ][а-яё]{2,}),\s+(.+)$")
@@ -193,21 +200,89 @@ class MockMinutesExtractor:
         )
 
 
+_NAME_ENDINGS = "аяоеиуыюйь"
+_CASE_ENDINGS = "(?:|а|я|у|ю|е|ё|и|ы|ь|й|ой|ей|ою|ею|ом|ем|ём|ым|им|ого|его|ому|ему)"
+
+
 def _name_mentioned(name: str, texts: list[str]) -> bool:
-    """Russian names decline (Мария/Марии/Марию): match the stem at a word start."""
-    stem = name[:-1] if len(name) > 3 else name
-    pattern = re.compile(r"(?<![а-яёa-z])" + re.escape(stem.lower()))
-    return any(pattern.search(text.lower()) for text in texts)
+    """Every word of the name is said in the cited fragments, in some case form.
+
+    Russian names decline (Мария/Марии/Марию, Иван/Ивану/Иваном), so a word matches its stem
+    (without a final vowel/й/ь) plus one of the case endings, as a whole word: "Анна" does not
+    match "аннулировать", "Иван" does not match "Ивашко", "Ян" does not match "Януш".
+    """
+    words = re.findall(r"[^\W\d_]+", name.lower())
+    if not words:
+        return False
+    haystack = " ".join(texts).lower()
+    for word in words:
+        stem = word[:-1] if len(word) > 3 and word[-1] in _NAME_ENDINGS else word
+        pattern = re.compile(r"(?<![\w])" + re.escape(stem) + _CASE_ENDINGS + r"(?![\w])")
+        if pattern.search(haystack) is None:
+            return False
+    return True
 
 
-def ground_minutes(minutes: MeetingMinutes, transcript: Transcript) -> MeetingMinutes:
+_CONTENT_WORD = re.compile(r"[^\W\d_]{4,}")
+_STEM = 5
+MIN_TEXT_SUPPORT = 0.5
+
+
+def text_support(claim: str, texts: list[str]) -> float:
+    """Share of the claim's content words (≥ 4 letters, compared by a 5-letter stem) that occur
+    in the cited fragments. A crude but deterministic guard against invented items: an extractor
+    may paraphrase, but a decision whose words are mostly absent from its sources is dropped.
+    """
+    claimed = {w[:_STEM] for w in _CONTENT_WORD.findall(claim.lower())}
+    if not claimed:
+        return 1.0  # nothing checkable (e.g. "Да."); the source reference itself is required
+    heard = {w[:_STEM] for w in _CONTENT_WORD.findall(" ".join(texts).lower())}
+    return len(claimed & heard) / len(claimed)
+
+
+@dataclass
+class GroundingReport:
+    """What `ground_minutes` removed; counts only, never text (safe for logs and warnings)."""
+
+    decisions_dropped: int = 0
+    actions_dropped: int = 0
+    assignees_removed: int = 0
+    due_dates_removed: int = 0
+    due_dates_corrected: int = 0
+
+    def warnings(self) -> list[str]:
+        result = []
+        if self.decisions_dropped or self.actions_dropped:
+            result.append("minutes_items_unsupported")
+        if self.assignees_removed:
+            result.append("minutes_assignee_unsupported")
+        if self.due_dates_removed or self.due_dates_corrected:
+            result.append("minutes_due_date_adjusted")
+        return result
+
+
+def ground_minutes(
+    minutes: MeetingMinutes, transcript: Transcript, context: MinutesContext | None = None
+) -> MeetingMinutes:
+    return ground_minutes_with_report(minutes, transcript, context)[0]
+
+
+def ground_minutes_with_report(
+    minutes: MeetingMinutes, transcript: Transcript, context: MinutesContext | None = None
+) -> tuple[MeetingMinutes, GroundingReport]:
     """Remove what the recording does not support. Applied to every extractor's output.
 
     * source references outside the transcript are dropped; decisions and action items left
       without any source are removed (they cannot be checked);
+    * a decision or action item whose words are mostly absent from its sources is removed;
     * an assignee is kept only if that name is actually said in the cited fragments;
-    * a deadline is kept only if its wording (`due_text`) occurs in the cited fragments.
+    * a deadline is kept only if its wording (`due_text`) occurs in the cited fragments, and
+      `due_date` is recomputed from that wording and the meeting date by the same deterministic
+      rules as the mock extractor: a model-supplied date is never trusted on its own, and a
+      vague wording ("к концу месяца") keeps `due_text` with an empty `due_date`.
     """
+    context = context or MinutesContext()
+    report = GroundingReport()
     count = len(transcript.segments)
 
     def sources(indexes: list[int]) -> list[int]:
@@ -216,34 +291,44 @@ def ground_minutes(minutes: MeetingMinutes, transcript: Transcript) -> MeetingMi
     def texts(indexes: list[int]) -> list[str]:
         return [transcript.segments[i].text for i in indexes]
 
-    decisions = [
-        decision.model_copy(update={"source_segments": refs})
-        for decision in minutes.decisions
-        if (refs := sources(decision.source_segments))
-    ]
+    decisions = []
+    for decision in minutes.decisions:
+        refs = sources(decision.source_segments)
+        if not refs or text_support(decision.text, texts(refs)) < MIN_TEXT_SUPPORT:
+            report.decisions_dropped += 1
+            continue
+        decisions.append(decision.model_copy(update={"source_segments": refs}))
     actions = []
     for item in minutes.action_items:
         refs = sources(item.source_segments)
-        if not refs:
-            continue
         cited = texts(refs)
-        assignee = (
-            item.assignee if item.assignee and _name_mentioned(item.assignee, cited) else None
-        )
+        if not refs or text_support(item.text, cited) < MIN_TEXT_SUPPORT:
+            report.actions_dropped += 1
+            continue
+        assignee = item.assignee
+        if assignee and not _name_mentioned(assignee, cited):
+            assignee = None
+            report.assignees_removed += 1
         due_text = item.due_text
         if due_text and not any(due_text.lower() in text.lower() for text in cited):
             due_text = None
+        due_date = _resolve_due(due_text, context)[0] if due_text else None
+        if item.due_date is not None and due_date is None:
+            report.due_dates_removed += 1
+        elif item.due_date is not None and due_date != item.due_date:
+            report.due_dates_corrected += 1
         actions.append(
             item.model_copy(
                 update={
                     "source_segments": refs,
                     "assignee": assignee,
                     "due_text": due_text,
-                    "due_date": item.due_date if due_text else None,
+                    "due_date": due_date,
                 }
             )
         )
-    return minutes.model_copy(update={"decisions": decisions, "action_items": actions})
+    grounded = minutes.model_copy(update={"decisions": decisions, "action_items": actions})
+    return grounded, report
 
 
 def format_segment(index: int, start_ms: int, speaker: str | None, text: str) -> str:

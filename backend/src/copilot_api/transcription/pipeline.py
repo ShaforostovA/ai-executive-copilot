@@ -2,30 +2,37 @@
 
 probe → validate → normalize (16 kHz mono FLAC) → chunked transcription → merge → diarization
 → minutes (+ grounding). Temporary files live in a private job directory that is always
-removed. Diarization or minutes failures degrade the result (with a warning) instead of
-throwing away a finished transcript; cancellation stops at the next check.
+removed (and directories orphaned by a killed worker are swept on start). Diarization or
+minutes failures degrade the result (with a warning) instead of throwing away a finished
+transcript; cancellation stops at the next check.
+
+Resource bounds: free disk is checked before normalization (normalized FLAC + one chunk +
+reserve), ffmpeg output is capped by duration and size, and the duration is re-checked on the
+normalized file because container metadata of the upload is untrusted.
 """
 
+import logging
 import shutil
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
 from copilot_api.transcription.audio import AudioFormat, UploadLimits
 from copilot_api.transcription.chunking import merge_chunks, plan_chunks
 from copilot_api.transcription.diarization import SpeakerDiarizer, assign_speakers
-from copilot_api.transcription.media import MediaInfo, MediaTools
+from copilot_api.transcription.media import PCM_BYTES_PER_SECOND, MediaInfo, MediaTools
 from copilot_api.transcription.minutes import (
     MeetingMinutes,
     MinutesContext,
     MinutesExtractor,
-    ground_minutes,
+    ground_minutes_with_report,
 )
 from copilot_api.transcription.provider import (
     CancellationToken,
+    InsufficientStorageError,
     NoAudioError,
     Transcript,
     TranscriptionError,
@@ -34,6 +41,8 @@ from copilot_api.transcription.provider import (
     TranscriptionTooLongError,
 )
 from copilot_api.transcription.schemas import ProcessingStage
+
+logger = logging.getLogger(__name__)
 
 StageProgress = Callable[[ProcessingStage, int], None]  # stage, overall percent 0..100
 
@@ -53,6 +62,12 @@ class PipelineConfig:
     chunk_ms: int = 10 * 60 * 1000
     overlap_ms: int = 2_000
     keep_work_dir: bool = False  # debugging only
+    min_free_disk_mb: int = 256  # kept free on the work volume on top of the job's own files
+
+    def required_disk_bytes(self, duration_ms: int) -> int:
+        """Worst case for one job: normalized FLAC (≤ PCM size) + one chunk + reserve."""
+        audio_seconds = (duration_ms + self.chunk_ms + 2 * self.overlap_ms) / 1000
+        return int(audio_seconds * PCM_BYTES_PER_SECOND) + self.min_free_disk_mb * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -136,9 +151,17 @@ class TranscriptionPipeline:
 
             started = time.monotonic()
             tracker.report(ProcessingStage.TRANSCODING)
+            self._ensure_disk(work, info.duration_ms)
+            max_seconds = self.config.limits.max_duration_seconds
             normalized = await self.media.normalize(
-                job.audio_path, work / "normalized.flac", cancel
+                job.audio_path, work / "normalized.flac", cancel, max_seconds=max_seconds
             )
+            # The upload's header may lie about its length; trust only what ffmpeg wrote.
+            info = replace(
+                info, duration_seconds=(await self.media.probe(normalized, cancel)).duration_seconds
+            )
+            if info.duration_seconds > max_seconds:
+                raise TranscriptionTooLongError("The recording exceeds the duration limit.")
             timings["normalize"] = _elapsed(started)
 
             started = time.monotonic()
@@ -175,7 +198,12 @@ class TranscriptionPipeline:
                     extracted = await self.extractor.extract(
                         transcript, MinutesContext(meeting_date=job.meeting_date, title=job.title)
                     )
-                    minutes = ground_minutes(extracted, transcript)
+                    minutes, report = ground_minutes_with_report(
+                        extracted,
+                        transcript,
+                        MinutesContext(meeting_date=job.meeting_date, title=job.title),
+                    )
+                    warnings.extend(report.warnings())
                 except TranscriptionError as error:
                     if error.code == "cancelled":
                         raise
@@ -199,6 +227,14 @@ class TranscriptionPipeline:
         finally:
             if not self.config.keep_work_dir:
                 shutil.rmtree(work, ignore_errors=True)
+
+    def _ensure_disk(self, work: Path, duration_ms: int) -> None:
+        try:
+            free = shutil.disk_usage(work).free
+        except OSError as error:
+            raise InsufficientStorageError("The work directory is not accessible.") from error
+        if free < self.config.required_disk_bytes(duration_ms):
+            raise InsufficientStorageError("Not enough free disk space for this recording.")
 
     async def _transcribe(
         self,
@@ -249,6 +285,33 @@ class TranscriptionPipeline:
             plans, transcripts, duration_ms=info.duration_ms, language=job.language
         )
         return merged, len(plans)
+
+
+def sweep_stale_work_dirs(work_root: Path, older_than_seconds: float) -> int:
+    """Remove `job-*` directories left by a worker that was killed (OOM, SIGKILL, power loss).
+
+    Call on worker start with a threshold above the job timeout, so a directory of a job that
+    another worker is still running on the same volume is never touched.
+    """
+    if not work_root.is_dir():
+        return 0
+    cutoff = time.time() - older_than_seconds
+    removed = 0
+    for entry in work_root.iterdir():
+        try:
+            if (
+                entry.name.startswith("job-")
+                and entry.is_dir()
+                and not entry.is_symlink()
+                and entry.stat().st_mtime < cutoff
+            ):
+                shutil.rmtree(entry, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    if removed:
+        logger.info("Removed %d stale transcription work directories", removed)
+    return removed
 
 
 def _elapsed(started: float) -> int:
