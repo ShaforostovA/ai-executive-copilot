@@ -2,7 +2,9 @@
 
 Дата актуализации: 14.12.2026.
 
-База текущей RC6 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768` плюс RC6 architecture `67bcff1`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
+База текущей RC6/RC7 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768`, RC6/RC7 candidate и `feat/kimi/self-hosted-runner`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
+
+Подготовлены project-only Ubuntu 24.04 Docker Runner config, `docs/SELF_HOSTED_RUNNER.md` и единая CI configuration с caching/auto-cancel/rules:changes, Qdrant и FFmpeg. Main/tags сохраняют полный regression; no ci.skip. Token не запрашивался, VPS не изменялся.
 
 Опубликован Draft MR **!45** `feat/kimi/rc6-semantic-providers` → `integration/kimi/rc4-rc5`; implementation commit `df24b241d586d18f9f866f570e1db8952d1bee23`. MR pipeline `3194333180` и push pipeline `3194331347` завершились до запуска jobs с `ci_quota_exceeded`; это не test failure. Merge запрещен до green CI и retarget на актуальный main после RC4+RC5.
 

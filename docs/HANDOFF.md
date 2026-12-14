@@ -185,7 +185,13 @@ Russian benchmark — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`: Recall@5 0.625, MR
 
 Финальный regression: **158 backend unit + 88 integration + 105 Vitest + 30 Playwright = 381 passed**. Static/Docker/Compose/audit PASS. CI integration job включает все integration files и Qdrant service; dedicated runner отсутствует. Новых migrations нет, single head `20261210_0004`. Следующие migrations только после согласования RC8 head: indexing outbox, persistent indexing state и conversation history.
 
-## 18. Как продолжить
+## 18. Self-hosted CI runner
+
+`docs/SELF_HOSTED_RUNNER.md` и `infra/gitlab-runner/config.toml.example` описывают отдельную Ubuntu VM, project-only Docker executor, privileged=false, resource limits, PostgreSQL service и Playwright. Docker socket доступен только Runner container, не jobs; host files/SSH/production secrets не монтируются. Registration token вводится владельцем интерактивно.
+
+CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:changes для MR/branches и полный suite для main/tags. Secret detection/E2E сохранены, ci.skip запрещен. MR не объединяются до успешного CI. Владелец регистрирует Runner по runbook. Единая CI configuration также включает Qdrant integration и FFmpeg/FFprobe для RC8 media tests.
+
+## 19. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

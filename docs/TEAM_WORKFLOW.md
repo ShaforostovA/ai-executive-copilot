@@ -123,7 +123,7 @@ docker run --rm -d --name copilot-integration \
   -p 127.0.0.1:55432:5432 postgres:17-alpine
 # Дождаться pg_isready, затем:
 COPILOT_TEST_DATABASE_URL='postgresql+asyncpg://copilot_test:ci_postgres_only@127.0.0.1:55432/copilot_test' \
-  backend/.venv/Scripts/python.exe -m pytest -q backend/tests/integration/test_postgresql_auth.py
+  backend/.venv/Scripts/python.exe -m pytest -q backend/tests/integration
 docker rm -f copilot-integration
 ```
 
