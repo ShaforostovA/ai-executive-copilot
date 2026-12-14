@@ -5,6 +5,10 @@
 #   pip install -r requirements.lock -r requirements-transcription.txt
 #
 # Model weights are not downloaded at runtime by default; put CTranslate2 weights into
-# COPILOT_TRANSCRIPTION_WHISPER_MODEL_DIR (image build step or mounted volume).
-# System packages for the worker image: ffmpeg (ffprobe included).
+# COPILOT_TRANSCRIPTION_WHISPER_MODEL_DIR (Hugging Face cache layout) or point
+# COPILOT_TRANSCRIPTION_WHISPER_MODEL_PATH at a plain CTranslate2 model directory
+# (image build step or mounted volume).
+# System packages for the worker image: ffmpeg (ffprobe included); espeak-ng only for the
+# synthetic benchmark (docs/architecture/MEETING_TRANSCRIPTION_BENCHMARK.md).
+# Verified 14.12.2026: faster-whisper 1.2.1 with ctranslate2 4.9.3.
 faster-whisper>=1.1,<2
