@@ -111,9 +111,13 @@ def _resolve_due(text: str, context: MinutesContext) -> tuple[date | None, str |
         else:
             return None, match.group(0)
         try:
-            return date(resolved_year, month, day), match.group(0)
+            resolved = date(resolved_year, month, day)
         except ValueError:
             return None, match.group(0)
+        if year is None and base is not None and resolved < base:
+            # "до 12.12" said on 14.12 is ambiguous (a slip, or next year): keep the wording only.
+            return None, match.group(0)
+        return resolved, match.group(0)
     match = _DUE_WEEKDAY.search(text)
     if match is not None:
         if base is None:

@@ -37,7 +37,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from copilot_api.infrastructure.database import models as _core_models  # noqa: F401
 from copilot_api.infrastructure.database.base import Base
+
+# `_core_models` registers organizations/users in the shared metadata: the worker process
+# imports only RC8 modules, and the foreign keys must resolve there too.
 
 RECORDING_STATUSES = (
     "UPLOADING",

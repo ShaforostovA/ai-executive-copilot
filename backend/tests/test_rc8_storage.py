@@ -163,3 +163,20 @@ def test_child_crash_is_reported_as_retryable(tmp_path, monkeypatch) -> None:  #
 
 def _crash(*args: object) -> None:  # child process: dies like an OOM kill, no message
     os._exit(137)
+
+
+def test_worker_process_resolves_foreign_keys_without_the_web_app() -> None:
+    """Regression (found by the live vertical slice): the worker imports only RC8 modules;
+    foreign keys to organizations/users must still resolve (NoReferencedTableError)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import copilot_api.transcription.queue\n"
+        "from copilot_api.transcription.models import MeetingRecording\n"
+        "print(sorted(fk.column.table.name for fk in MeetingRecording.__table__.foreign_keys))\n"
+    )
+    output = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60
+    ).stdout
+    assert "organizations" in output and "users" in output
