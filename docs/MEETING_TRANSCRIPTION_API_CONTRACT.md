@@ -1,164 +1,147 @@
-# RC8 — API-контракт AI-стенографиста (предложение)
+# RC8 — API-контракт AI-стенографиста
 
-Статус: **проект**, endpoints не реализованы, router не подключен. Схемы ответов — `backend/src/copilot_api/transcription/schemas.py`, они проверяются тестами `tests/test_rc8_transcription.py`. Общий `docs/API_CONTRACT.md` дополняется только после реализации RC8.2 и согласования с Kimi.
+Статус: **реализовано в RC8.2** (ветка `feat/claude/rc8-persistence`).
+- Router: `backend/src/copilot_api/transcription/router.py`.
+- Схемы: `transcription/api_schemas.py`.
+- Тесты: `tests/integration/test_rc8_api_postgres.py`.
+
+Общий `docs/API_CONTRACT.md` дополняется после согласования с Kimi. Черновик RC8.0 (multipart-загрузка) заменен решением из Issue #13.
 
 Общие правила — как у существующего API:
-- префикс `/api/v1`;
+- префикс `/api/v1/meetings`;
 - серверная сессия (cookie) и проверка Origin/CSRF для изменяющих запросов;
 - владелец берется только из сессии;
-- ошибки — общий формат `docs/API_CONTRACT.md`.
+- ошибки в общем формате `{"error": {"code", "message", "request_id"}}`.
 
-Все ресурсы видны только владельцу записи: чужой `recording_id` → `404`.
+Чужой или несуществующий `recording_id` → `404 not_found` (IDOR не различает).
+
+Если `COPILOT_TRANSCRIPTION_PROVIDER=disabled`:
+- `capabilities` возвращает `enabled: false`;
+- изменяющие endpoints → `503 transcription_disabled`.
 
 ## 1. Возможности
 
-`GET /api/v1/meetings/capabilities` → 200 `CapabilitiesView`
+`GET /capabilities` → `CapabilitiesView`:
+- `enabled`, `provider`;
+- `mock_transcription` — результаты синтетические, их нельзя выдавать за распознанную речь;
+- `formats`, `max_upload_mb`, `max_duration_minutes`, `diarization`;
+- `audio_leaves_infrastructure`, `processor`;
+- `consent_text_version`;
+- `retention_options` — `delete_after_processing` (0 ч), `keep_for_playback` (N ч), `custom` (1…`max_retention_hours`);
+- `default_retention_policy`, `failed_audio_retention_hours`;
+- `owner_quota_mb`, `used_storage_mb`.
 
-```json
-{
-  "enabled": true,
-  "provider": "salute_speech",
-  "formats": ["wav", "mp3", "m4a", "ogg", "flac", "webm"],
-  "max_upload_mb": 200,
-  "max_duration_minutes": 180,
-  "diarization": true,
-  "audio_leaves_infrastructure": true,
-  "processor": "ПАО Сбербанк (SaluteSpeech)",
-  "audio_retention_hours": 0
-}
-```
+Срок хранения и обработчик показываются **до** подтверждения согласия.
 
-`processor` и `audio_retention_hours` выводятся в тексте согласия перед загрузкой. При `enabled = false` UI показывает «Стенографист не включен», загрузка → `503`.
+## 2. Загрузка (два шага)
 
-## 2. Загрузка записи
-
-> RC8.2 предлагает заменить multipart двухшаговой потоковой загрузкой: `POST` метаданных и согласия, затем `PUT …/content` с телом файла. Причина: лимит размера должен проверяться до приема тела. Подробности — `docs/architecture/RC8_2_IMPLEMENTATION_PLAN.md` §6, решение — в Issue #13. До решения ниже остается вариант RC8.0.
-
-`POST /api/v1/meetings/recordings` — `multipart/form-data`: часть `file` + поля `RecordingCreate`:
-
-| Поле | Тип | Обязательно | Примечание |
-|---|---|---|---|
-| `file` | бинарный | да | WAV, MP3, M4A, OGG, FLAC, WebM; формат определяется по содержимому |
-| `title` | строка 1–200 | да | |
-| `meeting_at` | дата-время с часовым поясом | нет | для разрешения сроков «до 12.12» |
-| `language` | `ru` \| `en` | нет, `ru` | |
-| `diarize` | bool | нет, `true` | |
-| `expected_speakers` | 1–20 | нет | подсказка движку |
-| `calendar_event_id` | UUID | нет | событие RC4 владельца, иначе `422` |
-| `consent_confirmed` | bool | да, только `true` | участники уведомлены и согласны |
-
-→ `202` `RecordingView` со статусом `UPLOADED`, этап `QUEUED`.
+1. `POST /recordings` (JSON `RecordingCreate`):
+   - поля: `title`, `file_name`, `size_bytes`, `meeting_at` (с offset), `meeting_timezone` (IANA, необязательно), `language`, `diarize`, `expected_speakers`, `consent_confirmed: true`, `consent_text_version`, `retention_policy`, `retention_hours` (для `custom`);
+   - атомарно резервируются слот активной загрузки, объем квоты и лимит созданий в час;
+   - сохраняется согласие (версия текста, провайдер, срок хранения);
+   - ответ `201 {recording, upload_url}`.
+2. `PUT /recordings/{id}/content`:
+   - `Content-Type: application/octet-stream`, обязательный `Content-Length`, равный `size_bytes`;
+   - тело пишется потоком; считаются фактически полученные байты, лимит действует независимо от заголовков и proxy;
+   - сигнатура формата проверяется по первым 64 байтам;
+   - один PUT на запись одновременно (fencing-токен);
+   - успех → `202 RecordingView` (`UPLOADED`) и ровно одна задача в очереди.
 
 Ошибки:
 
-| Код | `code` / причина |
+| Код | Когда |
 |---|---|
-| 413 | `file_too_large` |
-| 415 | `unsupported_format`, `format_mismatch` |
-| 422 | `empty_file`, `consent_required`, неверные поля |
-| 409 | `active_job_exists` — у владельца уже есть запись в обработке |
-| 429 | лимит загрузок |
-| 503 | стенографист выключен, `storage_full` |
+| `422 consent_version_unknown` | версия текста согласия устарела |
+| `413 file_too_large` | размер больше лимита |
+| `415 unsupported_media_type` | не `application/octet-stream` |
+| `411 length_required` | нет `Content-Length` |
+| `422 size_mismatch` | `Content-Length` ≠ `size_bytes` |
+| `422 unsupported_format`, `format_mismatch`, `empty_file` | файл не прошел проверку |
+| `400 upload_incomplete` | обрыв загрузки |
+| `409 upload_in_progress`, `already_uploaded`, `upload_aborted` | конфликт загрузки |
+| `409 active_limit` | слишком много активных загрузок |
+| `507 quota_exceeded` | квота хранения исчерпана |
+| `507 insufficient_storage` | на томе нет места |
+| `429 rate_limit_exceeded` | слишком много созданий за час |
 
-## 3. Список и статус
+Proxy: route-scoped `client_max_body_size 210m` только для `…/content` (предложение Kimi, не production-изменение).
 
-- `GET /api/v1/meetings/recordings?limit=20&cursor=…` → 200 `{ "items": RecordingView[], "next_cursor": string | null }`, новые первыми.
-- `GET /api/v1/meetings/recordings/{recording_id}` → 200 `RecordingView`:
+## 3. Список, статус, жизненный цикл
 
-```json
-{
-  "recording_id": "8a0e1f4e-0c5c-4cc2-9a3e-2f3b7d0c1a11",
-  "title": "Еженедельное совещание",
-  "file_name": "meeting.m4a",
-  "audio_format": "m4a",
-  "size_bytes": 18500000,
-  "duration_seconds": 3720.4,
-  "meeting_at": "2026-12-10T10:00:00+05:00",
-  "status": "PROCESSING",
-  "stage": "TRANSCRIBING",
-  "progress_percent": 45,
-  "error": null,
-  "provider": "salute_speech",
-  "audio_retained_until": null,
-  "created_at": "2026-12-10T12:01:00Z",
-  "updated_at": "2026-12-10T12:09:30Z"
-}
-```
+- `GET /recordings?limit=20&cursor=…` → `{items: RecordingView[], next_cursor}`, keyset по `(created_at, id)`.
+- `GET /recordings/{id}` → `RecordingView`:
+  - статус: `status` (`UPLOADING`, `UPLOADED`, `PROCESSING`, `ANALYZING`, `READY`, `FAILED`, `CANCELLED`), `stage`, `progress_percent`, `error`;
+  - источник расшифровки: `transcript_provider`, `transcript_model`, `mock_transcript`, `transcript_revision`, `warnings`;
+  - аудио: `audio_available`, `audio_retained_until`, `retention_policy`, `retention_hours`;
+  - доступные действия: `can_cancel`, `can_retry`, `can_retranscribe`.
+- `POST /recordings/{id}/cancel`:
+  - до обработки — сразу `CANCELLED`;
+  - во время обработки — флаг для worker'а (≤ heartbeat 15 с, процесс задачи убивается);
+  - финальный статус → `409 already_finished`.
+- `POST /recordings/{id}/retry` — ручной повтор из `FAILED`/`CANCELLED`, пока аудио хранится.
+- `POST /recordings/{id}/retranscribe` — полная повторная транскрипция `READY`-записи. Сегменты получают новые UUID; подтвержденные и пользовательские пункты протокола сохраняются с `needs_review`.
+- `DELETE /recordings/{id}` → `204`. Жесткое удаление строк и файла без задержки; обработка прерывается.
+- `DELETE /recordings/{id}/audio` → `RecordingView`. Удаляется только аудио; во время обработки → `409`.
 
-Статусы: `UPLOADED → PROCESSING → ANALYZING → READY`; иначе `FAILED` (поле `error`: `unsupported_format`, `too_long`, `no_audio`, `media_timeout`, `engine_unavailable`, `insufficient_storage`, `timeout`, `ai_limit`, `unknown`) или `CANCELLED`.
+Коды `error`:
+- `unsupported_format`, `too_long`, `no_audio`, `media_timeout`, `timeout` — постоянные;
+- `engine_unavailable`, `insufficient_storage` — повторяются автоматически;
+- `worker_crashed` — исчерпаны попытки после падений;
+- `consent_mismatch` — сменился обработчик, на который давалось согласие;
+- `audio_missing`, `unknown`.
 
-Коды ошибок (RC8.1 review): `media_timeout` — ffmpeg/ffprobe не уложились в лимит, файл считается испорченным или враждебным, повтора нет; `insufficient_storage` — на томе worker недостаточно места, задача повторяется позже, в `FAILED` попадает только после исчерпания попыток; `engine_unavailable` при нехватке памяти (в том числе CUDA) тоже повторяется. Внутренний код `result_store_failed` (сбой записи результата) клиенту не показывается: задача возвращается в очередь.
+## 4. Аудио
 
-Предупреждения результата (`warnings`, массив строк без текста записи): `chunk_speakers_dropped`, `overlapping_speech`, `diarization_failed`, `diarization_unavailable`, `minutes_failed`, `minutes_invalid`, `asr_hallucinations_filtered` (удалены типичные галлюцинации Whisper: титры субтитров, текст на тишине, циклы повторов), `minutes_items_unsupported` (решения/поручения без опоры на цитируемые фрагменты удалены), `minutes_assignee_unsupported`, `minutes_due_date_adjusted` (дата срока пересчитана из формулировки или очищена).
+`GET /recordings/{id}/audio`:
+- только владелец;
+- поддерживает `Range` (`206` + `Content-Range`);
+- `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`;
+- без файла → `404 audio_not_available`.
 
-Этапы `stage`: `QUEUED`, `PROBING`, `TRANSCODING`, `TRANSCRIBING`, `DIARIZING`, `EXTRACTING_MINUTES`, `DONE`.
+## 5. Расшифровка
 
-Клиент опрашивает статус каждые 5–10 с, пока статус не финальный.
+- `GET /recordings/{id}/transcript?cursor=-1&limit=200` → `TranscriptView`:
+  - `revision`, `provider`, `model`, `mock_transcript`;
+  - `speakers[] {label, display_name, speaking_seconds}`;
+  - `segments[] {segment_id, index, start_ms, end_ms, speaker, text, edited, original_text, confidence}`;
+  - `next_cursor` — индекс последнего сегмента страницы.
+  - До первой готовой расшифровки → `409 not_ready`.
+- `PUT /recordings/{id}/segments/{segment_id}` `{text}` — правка; `segment_id` сохраняется, исходный текст движка — в `original_text`.
+- `PUT /recordings/{id}/speakers` `{names: {"S1": "Анна", "S2": null}}` — имена меток этой записи.
 
-- `POST /api/v1/meetings/recordings/{id}/cancel` → 200 `RecordingView` (`CANCELLED`), только до `READY`.
+## 6. Протокол
 
-## 4. Расшифровка
+`GET /recordings/{id}/minutes` → `MinutesView`:
+- `schema_version: 1`, `summary`, `summary_origin` (`ai`/`user`), `open_questions`, `generated_by`, `generated_at`;
+- `transcript_revision`, `stale`, `warnings`;
+- `decisions[]` и `action_items[]` — `ItemView`:
+  - `item_id`, `kind`, `text`, `assignee`, `due_date`, `due_text`;
+  - `origin`, `review_status`, `edited`, `needs_review`;
+  - `sources[] {segment_id, index, start_ms}` — для перехода к таймкоду.
 
-`GET /api/v1/meetings/recordings/{id}/transcript?cursor=0&limit=500` → 200 `TranscriptView`; `409`, если расшифровки еще нет.
+Изменения (каждое возвращает обновленный `MinutesView`):
+- `PUT …/minutes/summary` `{summary}` → `summary_origin = user`;
+- `POST …/minutes/items` (`201`) `{kind, text, assignee?, due_date?, due_text?, source_segment_ids[]}`:
+  - `origin = user`, `review_status = confirmed`;
+  - сегмент другой встречи → `422 invalid_source`;
+- `PUT …/minutes/items/{item_id}` — частичная правка, `edited = true`, `item_id` сохраняется;
+- `POST …/minutes/items/{item_id}/confirm` | `reject` | `reopen`;
+- `DELETE …/minutes/items/{item_id}`;
+- `POST …/minutes/regenerate`:
+  - только mock-экстрактор (детерминированные правила);
+  - пользовательские, правленые, подтвержденные и отклоненные пункты не трогаются;
+  - GigaChat здесь не вызывается.
 
-```json
-{
-  "recording_id": "8a0e1f4e-0c5c-4cc2-9a3e-2f3b7d0c1a11",
-  "language": "ru",
-  "duration_ms": 3720400,
-  "diarized": true,
-  "speakers": [
-    {"label": "S1", "display_name": "Анна", "speaking_seconds": 1520.0},
-    {"label": "S2", "display_name": null, "speaking_seconds": 980.5}
-  ],
-  "segments": [
-    {"index": 0, "start_ms": 0, "end_ms": 6500, "speaker": "S1", "text": "Коллеги, начинаем."}
-  ],
-  "next_cursor": 500
-}
-```
+## 7. Экспорт
 
-`PATCH /api/v1/meetings/recordings/{id}/speakers` — тело `SpeakerRename`, например `{"names": {"S1": "Анна", "S2": null}}`, → 200 `TranscriptView` (первая страница). Только метки этой записи; голосовые профили не создаются.
+`GET /recordings/{id}/export?format=md|txt` → `attachment`:
+- заголовок и дата встречи с зоной;
+- пометка mock-расшифровки;
+- summary, решения и поручения со статусом («предложено ИИ» / «подтверждено» / «добавлено вручную») и таймкодами источников;
+- открытые вопросы, расшифровка с таймкодами и именами спикеров;
+- отклоненные пункты не экспортируются.
 
-## 5. Протокол встречи
-
-- `GET /api/v1/meetings/recordings/{id}/minutes` → 200 `MinutesView`; `409`, пока статус не `READY`.
-
-```json
-{
-  "recording_id": "8a0e1f4e-0c5c-4cc2-9a3e-2f3b7d0c1a11",
-  "summary": "Обсудили запуск продукта и бюджет рекламы.",
-  "decisions": [
-    {"text": "Запуск переносится на 15 декабря.", "source_segments": [3]}
-  ],
-  "action_items": [
-    {
-      "text": "Подготовить обновленный медиаплан",
-      "assignee": "Мария",
-      "due_date": "2026-12-12",
-      "due_text": "до 12.12",
-      "source_segments": [4]
-    }
-  ],
-  "open_questions": ["Нужен ли пресс-релиз до запуска?"],
-  "generated_by": "gigachat:GigaChat-2-Pro",
-  "generated_at": "2026-12-10T12:20:00Z",
-  "meeting_date": "2026-12-10"
-}
-```
-
-- `POST /api/v1/meetings/recordings/{id}/minutes:regenerate` → 202 `RecordingView` (`ANALYZING`). Расходует AI-бюджет; при исчерпании → `429`.
-
-Поля:
-- `assignee` и `due_date` — только если явно прозвучали, иначе `null`;
-- `source_segments` — индексы сегментов расшифровки.
-
-## 6. Удаление
-
-- `DELETE /api/v1/meetings/recordings/{id}` → 204: аудио, расшифровка, спикеры, протокол, задачи, согласие; запись у облачного провайдера удаляется, если API это позволяет.
-- `DELETE /api/v1/meetings/recordings/{id}/audio` → 200 `RecordingView` с `audio_retained_until = null`: удаляется только аудио.
-
-## 7. Внутренний API удаленного worker (RC8.5)
+## 8. Внутренний API удаленного worker (RC8.5)
 
 Только сервисный токен worker, не браузер:
 - `POST /internal/transcription/claim` → задача и одноразовая ссылка (TTL 15 мин) на нормализованный файл;
@@ -167,10 +150,10 @@
 
 Детали — в ADR RC8.5.
 
-## 8. Не входит в контракт
+## 9. Не входит в контракт
 
 - потоковая/живая расшифровка;
 - загрузка видео;
 - голосовая идентификация участников;
 - поиск по расшифровкам (RC6);
-- отправка расшифровки в Telegram: RC5 получает только событие «Протокол готов».
+- отправка расшифровки в Telegram: RC5 получает только событие «Протокол готов» (RC8.4).
