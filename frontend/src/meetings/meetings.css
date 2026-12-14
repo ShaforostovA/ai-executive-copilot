@@ -1,0 +1,20 @@
+/* RC8 meeting transcription prototype (isolated; imported only by src/meetings components). */
+.meeting-upload { display: grid; gap: 1rem; }
+.meeting-upload .field-error { color: #b42318; }
+.meeting-consent { border-radius: 10px; padding: .75rem 1rem; background: #fef7e6; }
+.meeting-consent label { display: flex; gap: .5rem; align-items: flex-start; font-weight: 700; }
+.meeting-minutes { display: grid; gap: 1.25rem; }
+.meeting-minutes h3 { margin-bottom: .5rem; }
+.minutes-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.minutes-table th, .minutes-table td { border-bottom: 1px solid #d7e2dc; padding: .5rem; text-align: left; vertical-align: top; }
+.link-button { border: 0; padding: 0 .25rem; color: #146c4e; background: none; cursor: pointer; text-decoration: underline; }
+.transcript-list { display: grid; gap: .4rem; padding-left: 0; list-style: none; }
+.transcript-list li { border-radius: 8px; padding: .35rem .5rem; }
+.transcript-list li.is-highlighted { background: #fef0c7; }
+.transcript-time { color: #60756c; font-variant-numeric: tabular-nums; }
+.meeting-status progress { width: 100%; }
+@media (max-width: 640px) {
+  .minutes-table thead { display: none; }
+  .minutes-table tr { display: grid; gap: .25rem; border-bottom: 1px solid #d7e2dc; padding: .5rem 0; }
+  .minutes-table td { border: 0; padding: 0; }
+}
