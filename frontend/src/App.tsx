@@ -5,6 +5,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MeetingDetailPage } from "./meetings/MeetingDetailPage";
+import { MeetingsPage } from "./meetings/MeetingsPage";
 import { SourcePage } from "./pages/SourcePage";
 import { NotificationsPage } from "./telegram/NotificationsPage";
 
@@ -26,6 +28,7 @@ function ProtectedLayout() {
         <nav className="main-nav" aria-label="Основная навигация">
           <NavLink to="/" end>Приоритеты</NavLink>
           <NavLink to="/calendar">Календарь</NavLink>
+          <NavLink to="/meetings">Встречи</NavLink>
           <NavLink to="/integrations">Интеграции</NavLink>
           <NavLink to="/notifications">Уведомления</NavLink>
         </nav>
@@ -48,6 +51,8 @@ export function App() {
       <Route element={<ProtectedLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/meetings" element={<MeetingsPage />} />
+        <Route path="/meetings/:recordingId" element={<MeetingDetailPage />} />
         <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/sources/:sourceId" element={<SourcePage />} />
