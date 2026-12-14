@@ -106,7 +106,7 @@ Claude Code параллельно отвечает за Telegram transport, acc
 
 ## 9. RC6 Semantic memory — локальный search candidate
 
-`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. !45 реализует providers; `feat/kimi/rc6-semantic-search` добавляет mappers, normalization/chunking, on-demand reconciliation и authorized `/semantic/index` + `/semantic/search` с frontend `/search`. Все results повторно проверяются через PostgreSQL organization/owner/hash.
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. !45 реализует providers; Draft MR **!46** (`feat/kimi/rc6-semantic-search`, commit `e2a283afb7d77970ceccfd4f18471d2a7a98d47d`) добавляет mappers, normalization/chunking, on-demand reconciliation и authorized `/semantic/index` + `/semantic/search` с frontend `/search`. Все results повторно проверяются через PostgreSQL organization/owner/hash.
 
 Persistent indexing outbox отсутствует; используется заменяемая локальная orchestration без заявления надежной фоновой доставки. Production Qdrant deployment и real GigaChat Embeddings не выполнялись. Russian mock benchmark и production quality gate задокументированы в `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
 

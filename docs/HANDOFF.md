@@ -177,7 +177,7 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 ## 17. RC6 search и RC7 local assistant
 
-Ветка `feat/kimi/rc6-semantic-search` включает !45 и добавляет PostgreSQL source mappers, normalization/chunking/content hashes, on-demand indexing/reconciliation, authorized semantic search и frontend `/search`. Persistent indexing outbox не реализован; orchestration локальная и заменяемая, надежная фоновая доставка не заявляется. Все search hits повторно проверяются через PostgreSQL organization/owner/hash.
+Ветка `feat/kimi/rc6-semantic-search` включает !45 и опубликована как stacked Draft MR **!46** на `feat/kimi/rc6-semantic-providers`; implementation commit `e2a283afb7d77970ceccfd4f18471d2a7a98d47d`. Она добавляет PostgreSQL source mappers, normalization/chunking/content hashes, on-demand indexing/reconciliation, authorized semantic search и frontend `/search`. Persistent indexing outbox не реализован; orchestration локальная и заменяемая, надежная фоновая доставка не заявляется. Все search hits повторно проверяются через PostgreSQL organization/owner/hash.
 
 RC7 добавляет read-only RAG `/assistant/chat` и frontend `/assistant`: structured claims, fresh citations, insufficient context, prompt-injection separation, bounded context/history, separate budgets и in-memory `ConversationRepository`. Persistent history отсутствует (`history_persisted=false`). Production semantic/assistant disabled by default; mock providers production-запрещены. API согласован в Issue #14 и `API_CONTRACT.md`.
 
