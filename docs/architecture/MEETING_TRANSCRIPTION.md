@@ -244,15 +244,15 @@ Volume для аудио:
 
 ## 11. API
 
-Контракт — `docs/MEETING_TRANSCRIPTION_API_CONTRACT.md`; схемы — `transcription/schemas.py`. Router появится в RC8.2. Коды ошибок задачи: `unsupported_format`, `too_long`, `no_audio`, `engine_unavailable`, `timeout`, `ai_limit`, `unknown`; отмена — статус `CANCELLED`.
+Контракт — `docs/MEETING_TRANSCRIPTION_API_CONTRACT.md`; схемы — `transcription/schemas.py`. Router появится в RC8.2 (план — `RC8_2_IMPLEMENTATION_PLAN.md`). Коды ошибок задачи: `unsupported_format`, `too_long`, `no_audio`, `media_timeout`, `engine_unavailable`, `insufficient_storage`, `timeout`, `ai_limit`, `unknown`; отмена — статус `CANCELLED`.
 
 ## 12. План реализации RC8
 
 | Этап | Содержание | Зависимости | Критерий готовности |
 |---|---|---|---|
 | **RC8.0** (готово, !43) | архитектура, `TranscriptionProvider`, mock, `MinutesExtractor` + mock, схемы API, контракт, метрики оценки, протокол выбора провайдера | — | review Kimi/владельца |
-| **RC8.1** (готово, `rc8-transcription-core`) | ядро без БД: отмена, ffprobe/ffmpeg (нормализация, нарезка, таймауты), фрагменты и сборка, faster-whisper adapter (optional, ленивый), определение CPU/GPU/RAM и план модели, интерфейс диаризации + mock, конвейер, worker с `JobSource` (in-memory), CLI, протокол с проверкой по расшифровке, frontend-прототип | — | 62 теста RC8 backend (unit + contract), 8 Vitest |
-| RC8.2 | миграция `rc8_…_0001` (таблицы §6), PostgreSQL `JobSource`, upload API со стримингом и лимитами, consent, хранилище, DELETE, capabilities; подключение прототипа страницы «Встречи» | merge RC4 + RC5 (единый head), согласование с Kimi | PostgreSQL tests, Playwright с mock |
+| **RC8.1** (готово, `rc8-transcription-core`) | ядро без БД: отмена, ffprobe/ffmpeg (нормализация, нарезка, таймауты), фрагменты и сборка, faster-whisper adapter (optional, ленивый), определение CPU/GPU/RAM и план модели, интерфейс диаризации + mock, конвейер, worker с `JobSource` (in-memory), CLI, протокол с проверкой по расшифровке, frontend-прототип | — | 62 теста RC8 backend (unit + contract), 8 Vitest; self-review RC8.1 — `docs/RC8_REVIEW.md` (F1–F14, +43 regression-теста), бенчмарк faster-whisper — `MEETING_TRANSCRIPTION_BENCHMARK.md` (+7 тестов) |
+| RC8.2 (план: `RC8_2_IMPLEMENTATION_PLAN.md`) | миграция `rc8_…_0001` (таблицы §6), PostgreSQL `JobSource`, upload API со стримингом и лимитами, consent, хранилище, DELETE, capabilities; подключение прототипа страницы «Встречи» | merge RC4 + RC5 (единый head), согласование с Kimi | PostgreSQL tests, Playwright с mock |
 | RC8.3 | сервис `transcription-worker` (образ с ffmpeg, отдельный compose-профиль по согласованию с Kimi), облачный провайдер за флагом, замер провайдеров по `MEETING_TRANSCRIPTION_EVALUATION.md` | RC8.2, тестовые доступы от владельца | mock e2e; live acceptance только владельцем |
 | RC8.4 | протокол через GigaChat (map-reduce, бюджет, `ground_minutes`), UI протокола, уведомление RC5 «Протокол готов» | согласование AI-бюджета/провайдера (Issue) | regression: инъекции, невалидный JSON |
 | RC8.5 | внешний вычислительный узел (`JobSource` по HTTP, faster-whisper + pyannote), шифрование аудио, автоудаление, мониторинг диска | отдельный хост от владельца | нагрузочный замер, протокол приемки |

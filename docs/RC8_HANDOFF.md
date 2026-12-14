@@ -84,7 +84,7 @@
    - Отдельный compose-профиль с `cpus`/`mem_limit`.
    - Глобальные Compose-конфигурации сейчас не меняются.
 3. **Точка интеграции с RC6** (семантическая память): событие «расшифровка готова» / «запись удалена».
-4. **CI:** нужен ли ffmpeg в образе `backend:test`. Без него 7 тестов пропускаются.
+4. **CI:** нужен ли ffmpeg в образе `backend:test`. Без него 17 тестов RC8 явно пропускаются (skipped, не PASS).
 
 ## 5. Следующий этап (RC8.2)
 
@@ -97,3 +97,38 @@
 - **RC8.3** — сервис worker и облачный STT за флагом, замер провайдеров по протоколу оценки;
 - **RC8.4** — GigaChat-extractor с `ground_minutes`;
 - **RC8.5** — внешний вычислительный узел.
+
+## 6. Публикация, review и подготовка RC8.2 (14.12.2026)
+
+Публикация RC8.1 (выполнена владельцем 13.12 через `publish-rc8.ps1`), проверено в GitLab 14.12:
+- ветка `feat/claude/rc8-transcription-core` @ `66e7f1dd88e4911d0a95d23a3f1b6cb94bda6dfc`;
+- **Draft MR !44** → `feat/claude/rc8-transcription-design` (не `main`), labels `ci-blocked`, `claude-handoff`, `rc8`;
+- **Issue #13** «RC8: согласование миграций, сервиса transcription-worker и событий для RC6» — открыт;
+- pipelines MR — failed без jobs (как у всех веток, Issue #7).
+
+Ответ Kimi в #13 / !45 (прочитан из зеркала):
+- `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`;
+- head после интеграции RC4+RC5 — `20261210_0004`;
+- порядок `20261210_0004 → rc8_20261214_0001 → rc6_20261214_0001`.
+
+Новые коммиты в этой ветке:
+- `docs/RC8_REVIEW.md` — самостоятельный review RC8.1: находки F1–F14, исправления, 43 regression-теста (`tests/test_rc8_review.py`), остаточные риски;
+- `docs/architecture/RC8_2_IMPLEMENTATION_PLAN.md` — план RC8.2: модели, `PostgresJobSource`, загрузка, изоляция, согласие, отмена/удаление, retention, API, frontend; соответствие требованиям Kimi;
+- `docs/architecture/MEETING_TRANSCRIPTION_BENCHMARK.md` + `transcription/benchmark.py` + `scripts/benchmark_transcription.py` — бенчмарк faster-whisper CPU/CUDA на синтетической речи espeak-ng без скачивания моделей (7 тестов);
+- контракт API: новые коды ошибок и предупреждений, пометка о двухшаговой загрузке.
+
+Миграции RC8.2 не созданы — ждут подтверждения head от Kimi в #13.
+
+Тесты (локально):
+- backend с PostgreSQL 16 — 216 passed, 1 skipped;
+- RC8 — 112 тестов; без ffmpeg — 95 passed, 17 skipped;
+- с реальным faster-whisper 1.2.1 — 111 passed, 1 skipped;
+- ruff/format/compileall/pip check — OK;
+- frontend Vitest — 86 passed (без изменений).
+
+Блокеры:
+1. CI без jobs (#7) — результаты только локальные.
+2. Merge RC4/RC5 в `main` и подтверждение head `20261210_0004` в #13 — до этого нет миграции RC8.2.
+3. Решения Kimi по вопросам `RC8_2_IMPLEMENTATION_PLAN.md` §14: загрузка, Compose-сервис, ffmpeg в CI, маршрут `/meetings`, UUID сегментов.
+4. Реальный замер faster-whisper требует весов на диске и оборудования владельца (CPU и GPU). Скачивание моделей и запуск на GPU в среде Claude не выполнялись.
+5. Docker-образ worker'а не собирался: в среде Claude нет Docker.
