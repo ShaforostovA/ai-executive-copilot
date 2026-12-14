@@ -10,6 +10,8 @@
 
 Опубликован stacked Draft MR **!46** `feat/kimi/rc6-semantic-search` → `feat/kimi/rc6-semantic-providers`; implementation commit `e2a283afb7d77970ceccfd4f18471d2a7a98d47d`. Он добавляет RC6 search и RC7 local assistant поверх !45. Merge и retarget выполняются только после зависимостей и успешного обязательного CI.
 
+Опубликован stacked Draft MR **!47** `feat/kimi/rc6-rc7-stabilization` → `feat/kimi/rc6-semantic-search`; implementation commit `4e80ebcd733942a8dadf619985b55a45f3dad1b1`. Он добавляет grounding/retention, indexing preparation, реальные local model benchmarks и единую CI configuration с !32. Merge ожидает dependencies и green CI.
+
 Обновленная `integration/kimi/rc4-rc5` содержит RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`, merge revision `20261210_0004` с родителями `20261210_0003` и `rc5_20261210_0002`, а **337 local tests passed**. Граф — `docs/RC4_RC5_INTEGRATION.md`. !42 нельзя объединять без merge revision.
 
 **Локальный RC4 candidate собран:** read-only Yandex CalDAV, selected calendars, PostgreSQL sync/scheduler, timezones/RRULE/deletions, calendar day/week UI, conflicts/workload/deadlines, AI new/changed analysis и общий mail/calendar Dashboard. Local demo launcher подтверждает end-to-end без внешних API. Полный локальный suite: **118 backend + 85 frontend unit + 20 Playwright passed + 4 live skipped = 223 passed**.

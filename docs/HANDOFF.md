@@ -187,7 +187,7 @@ Russian benchmark — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`: Recall@5 0.625, MR
 
 ## 18. RC6/RC7 stabilization
 
-Ветка `feat/kimi/rc6-rc7-stabilization` содержит !46 и !32. Grounding guard проверяет не только citation IDs, но lexical support, даты, ответственных, counts, completion status и календарные конфликты. Он conservative и не является полной защитой от галлюцинаций/prompt injection. In-memory conversations ограничены TTL/count/messages.
+Ветка `feat/kimi/rc6-rc7-stabilization` содержит !46 и !32 и опубликована как stacked Draft MR **!47**; implementation commit `4e80ebcd733942a8dadf619985b55a45f3dad1b1`. Grounding guard проверяет не только citation IDs, но lexical support, даты, ответственных, counts, completion status и календарные конфликты. Он conservative и не является полной защитой от галлюцинаций/prompt injection. In-memory conversations ограничены TTL/count/messages.
 
 `IndexingJobRepository` и worker поддерживают idempotency, lease recovery, retry/backoff и stale generations. Blocking test доказывает, что запоздавший UPSERT не восстанавливает удаленную запись. PostgreSQL outbox/history migrations не создаются до RC8 head; design — `docs/architecture/RC6_INDEXING_OUTBOX.md`.
 

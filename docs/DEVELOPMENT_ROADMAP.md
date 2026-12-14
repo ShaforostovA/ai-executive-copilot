@@ -120,7 +120,7 @@ Persistent conversation history и indexing outbox создаются тольк
 
 ## 11. Stabilization и persistence preparation
 
-`feat/kimi/rc6-rc7-stabilization` добавляет adversarial grounding checks, bounded in-memory history и `IndexingJobRepository`/worker с generation-based stale protection. Persistent outbox/history не создаются до RC8 persistence head. `docs/architecture/RC6_INDEXING_OUTBOX.md` фиксирует contract.
+`feat/kimi/rc6-rc7-stabilization` (Draft MR **!47**, implementation `4e80ebcd733942a8dadf619985b55a45f3dad1b1`) добавляет adversarial grounding checks, bounded in-memory history и `IndexingJobRepository`/worker с generation-based stale protection. Persistent outbox/history не создаются до RC8 persistence head. `docs/architecture/RC6_INDEXING_OUTBOX.md` фиксирует contract.
 
 `docs/LOCAL_EMBEDDING_BENCHMARK.md` содержит реальные E5/MiniLM metrics на отдельных calibration/evaluation fixtures, licenses, model sizes, latency и RAM. Mock benchmark не повторяется без причин. Production quality acceptance и расширенный held-out набор остаются отдельными задачами.
 

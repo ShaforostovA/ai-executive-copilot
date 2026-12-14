@@ -94,7 +94,7 @@ Calendar adapter действительно выполняется и испол
             └── !34 RC6 architecture
                 └── !45 semantic providers
                     └── !46 semantic search + local assistant
-                        └── следующий stabilization MR (grounding, retention, benchmark, unified CI)
+                        └── !47 stabilization (grounding, retention, benchmark, unified CI)
                             └── RC8 !43/!44 и согласованный RC8.2
 ```
 
