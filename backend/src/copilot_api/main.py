@@ -59,7 +59,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if settings.assistant_use_mock_provider
             else GigaChatRAGProvider(settings)
         )
-        assistant_conversations = InMemoryConversationRepository()
+        assistant_conversations = InMemoryConversationRepository(
+            max_conversations=settings.assistant_max_conversations,
+            max_messages_per_conversation=settings.assistant_max_messages_per_conversation,
+            ttl_seconds=settings.assistant_conversation_ttl_seconds,
+        )
         assistant_memory_budget = InMemoryAssistantCompletionBudget(
             settings.gigachat_daily_request_limit
         )

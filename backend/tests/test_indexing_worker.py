@@ -1,0 +1,139 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from copilot_api.infrastructure.semantic.indexing_jobs import (
+    IndexingJob,
+    IndexingJobStatus,
+    IndexingOperation,
+    InMemoryIndexingJobRepository,
+)
+from copilot_api.services.indexing_worker import (
+    IndexingRunOutcome,
+    IndexingTemporaryError,
+    IndexingWorker,
+)
+
+NOW = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+TENANT = UUID("11111111-1111-4111-8111-111111111111")
+OWNER = UUID("22222222-2222-4222-8222-222222222222")
+
+
+def job(
+    operation: IndexingOperation = IndexingOperation.UPSERT,
+    content_hash: str = "a" * 64,
+    source_id: str = "recording-1",
+) -> IndexingJob:
+    return IndexingJob(
+        job_id=uuid4(),
+        organization_id=TENANT,
+        owner_id=OWNER,
+        source_type="transcript_segment",
+        source_id=source_id,
+        operation=operation,
+        content_hash=content_hash,
+        next_attempt_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+@pytest.mark.asyncio
+async def test_enqueue_idempotency_concurrent_claim_and_complete() -> None:
+    repository = InMemoryIndexingJobRepository()
+    first = await repository.enqueue(job())
+    repeated = await repository.enqueue(job())
+    assert repeated.job_id == first.job_id
+    assert len(repository.jobs) == 1
+
+    leased, other = await asyncio.gather(
+        repository.claim("worker-1", NOW),
+        repository.claim("worker-2", NOW),
+    )
+    assert leased is not None
+    assert other is None
+    assert leased.attempts == 1
+    assert await repository.complete(leased.job_id, "worker-1", NOW)
+    assert not await repository.complete(leased.job_id, "worker-1", NOW)
+
+    completed = await repository.enqueue(job())
+    assert completed.job_id == first.job_id
+    assert len(repository.jobs) == 1
+
+
+@pytest.mark.asyncio
+async def test_lease_recovery_and_retry_backoff() -> None:
+    repository = InMemoryIndexingJobRepository()
+    leased = await repository.claim("missing-worker", NOW)
+    assert leased is None
+    original = await repository.enqueue(job())
+    leased = await repository.claim("worker-1", NOW)
+    assert await repository.heartbeat(original.job_id, "worker-1", NOW + timedelta(seconds=10))
+
+    recovered = await repository.claim("worker-2", NOW + timedelta(seconds=311))
+    assert recovered.attempts == 2
+    assert not await repository.heartbeat(original.job_id, "worker-1", NOW + timedelta(seconds=311))
+    assert not await repository.complete(original.job_id, "worker-1", NOW)
+    assert await repository.complete(original.job_id, "worker-2", NOW)
+
+    class TemporaryFailureProcessor:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def upsert(self, job):
+            self.calls += 1
+            if self.calls == 1:
+                raise IndexingTemporaryError("synthetic temporary error")
+
+        async def delete(self, job):
+            return None
+
+    processor = TemporaryFailureProcessor()
+    worker = IndexingWorker(repository, processor, backoff=lambda _: 5)
+    retry_job = await repository.enqueue(job(content_hash="b" * 64, source_id="recording-2"))
+    assert await worker.run_once("worker-1", NOW) == IndexingRunOutcome.RETRY
+    stored = await repository.get(retry_job.job_id)
+    assert stored.status == IndexingJobStatus.RETRY
+    assert stored.next_attempt_at == NOW + timedelta(seconds=5)
+    assert (
+        await worker.run_once("worker-1", NOW + timedelta(seconds=5))
+        == IndexingRunOutcome.SUCCEEDED
+    )
+
+
+@pytest.mark.asyncio
+async def test_stale_upsert_cannot_restore_deleted_source() -> None:
+    repository = InMemoryIndexingJobRepository()
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class BlockingProcessor:
+        def __init__(self) -> None:
+            self.vector_present = False
+            self.deletes = 0
+
+        async def upsert(self, job):
+            started.set()
+            await release.wait()
+            self.vector_present = True
+
+        async def delete(self, job):
+            self.deletes += 1
+            self.vector_present = False
+
+    processor = BlockingProcessor()
+    await repository.enqueue(job())
+    stale_worker = IndexingWorker(repository, processor)
+    task = asyncio.create_task(stale_worker.run_once("stale-worker", NOW))
+    await asyncio.wait_for(started.wait(), timeout=1)
+
+    await repository.enqueue(job(operation=IndexingOperation.DELETE))
+    delete_worker = IndexingWorker(repository, processor)
+    assert await delete_worker.run_once("delete-worker", NOW) == IndexingRunOutcome.SUCCEEDED
+
+    release.set()
+    assert await asyncio.wait_for(task, timeout=1) == IndexingRunOutcome.STALE
+    assert not processor.vector_present
+    assert processor.deletes == 2

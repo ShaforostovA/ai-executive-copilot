@@ -20,6 +20,7 @@ from copilot_api.schemas.assistant import (
     ConversationMessage,
 )
 from copilot_api.schemas.common import DataOrigin
+from copilot_api.services.grounding import GroundingError, validate_claim_grounding
 
 INSUFFICIENT_CONTEXT_MESSAGE = "В доступных источниках недостаточно информации для ответа."
 
@@ -114,6 +115,7 @@ class AssistantService:
             completion = AssistantCompletionResponse(insufficient_context=True)
         answer, insufficient, citations, follow_up = self._validate_completion(
             completion,
+            request.question,
             request.documents,
             results,
         )
@@ -154,6 +156,7 @@ class AssistantService:
     @staticmethod
     def _validate_completion(
         completion: AssistantCompletionResponse,
+        question: str,
         documents,
         results,
     ) -> tuple[str, bool, list[AssistantCitation], str | None]:
@@ -169,6 +172,7 @@ class AssistantService:
         result_by_citation = {
             document.citation_id: result for document, result in zip(documents, results)
         }
+        context_by_citation = {document.citation_id: document for document in documents}
         used_citations = set()
         answer_parts = []
         for claim in completion.claims:
@@ -176,6 +180,14 @@ class AssistantService:
                 citation_id not in result_by_citation for citation_id in claim.citation_ids
             ):
                 raise AssistantResponseError("Assistant returned an invalid citation.")
+            try:
+                validate_claim_grounding(
+                    claim,
+                    [context_by_citation[citation_id] for citation_id in claim.citation_ids],
+                    question,
+                )
+            except GroundingError as exc:
+                raise AssistantResponseError(str(exc)) from exc
             answer_parts.append(claim.text)
             used_citations.update(claim.citation_ids)
         citations = [

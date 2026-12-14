@@ -1,0 +1,93 @@
+{
+  "organization_id": "11111111-1111-4111-8111-111111111111",
+  "owner_id": "22222222-2222-4222-8222-222222222222",
+  "other_owner_id": "44444444-4444-4444-8444-444444444444",
+  "other_organization_id": "33333333-3333-4333-8333-333333333333",
+  "documents": [
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd01",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Лимит закупок",
+      "content": "Закупочный отдел просит увеличить лимит закупок серверов и согласовать расходы до следующего вторника.",
+      "category": "согласования"
+    },
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd02",
+      "owner": "primary",
+      "source_type": "meeting_action_item",
+      "title": "Подготовить финансовую модель",
+      "content": "Финансовому директору обновить финансовую модель проекта и прислать ее инвестиционному комитету в четверг.",
+      "category": "поручения"
+    },
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd03",
+      "owner": "primary",
+      "source_type": "transcript_segment",
+      "title": "Сбой складского терминала",
+      "content": "На операционном совещании разобрали отказ складских терминалов и договорились заменить оборудование в пятницу.",
+      "category": "производство"
+    },
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd04",
+      "owner": "primary",
+      "source_type": "yandex_calendar",
+      "title": "Комитет по закупкам",
+      "content": "Во вторник в 14:00 комитет по закупкам для утверждения годовых контрактов поставщиков.",
+      "category": "календарь"
+    },
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd05",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Перенос аудита",
+      "content": "Аудитор предлагает перенести проверку внутреннего контроля на следующий месяц.",
+      "category": "переписка"
+    },
+    {
+      "source_id": "dddddddd-dddd-4ddd-8ddd-dddddddddd06",
+      "owner": "primary",
+      "source_type": "meeting_decision",
+      "title": "Решение по регионам",
+      "content": "Решили начать продажи в двух новых регионах после проверки юридических требований.",
+      "category": "совещания"
+    }
+  ],
+  "queries": [
+    {
+      "query": "Когда нужно согласовать расходы на серверы?",
+      "expected_source_ids": ["dddddddd-dddd-4ddd-8ddd-dddddddddd01"],
+      "category": "согласования"
+    },
+    {
+      "query": "Что должна подготовить финансовая служба?",
+      "expected_source_ids": ["dddddddd-dddd-4ddd-8ddd-dddddddddd02"],
+      "category": "поручения"
+    },
+    {
+      "query": "Какое оборудование решили заменить?",
+      "expected_source_ids": ["dddddddd-dddd-4ddd-8ddd-dddddddddd03"],
+      "category": "производство"
+    },
+    {
+      "query": "Когда состоится комитет по закупкам?",
+      "expected_source_ids": ["dddddddd-dddd-4ddd-8ddd-dddddddddd04"],
+      "category": "календарь"
+    },
+    {
+      "query": "Какие регионы выбраны для продаж?",
+      "expected_source_ids": ["dddddddd-dddd-4ddd-8ddd-dddddddddd06"],
+      "category": "совещания"
+    },
+    {
+      "query": "Какой прогноз курса криптовалюты?",
+      "expected_source_ids": [],
+      "category": "нет ответа"
+    },
+    {
+      "query": "Как приготовить ужин из курицы?",
+      "expected_source_ids": [],
+      "category": "нет ответа"
+    }
+  ]
+}

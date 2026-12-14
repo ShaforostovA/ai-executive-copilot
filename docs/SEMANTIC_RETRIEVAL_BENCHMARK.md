@@ -49,3 +49,8 @@ Mock embeddings хеширует tokens и не моделирует смысл.
 ## Production quality gate
 
 До live semantic acceptance требуется отдельный benchmark выбранной реальной модели на том же и расширенном наборе: Recall/MRR/precision по категориям, no-answer abstention, latency/resource usage и выбор threshold без ухудшения tenant isolation. Локальная модель допускается только после license review, оценки download size/RAM/CPU и offline packaging. Реальные платные API в текущей работе не вызывались.
+
+
+## Локальные реальные модели
+
+Сравнение двух реальных multilingual models на отдельных calibration/evaluation fixtures, licenses, weights, RAM и latency находится в `docs/LOCAL_EMBEDDING_BENCHMARK.md`. Это отдельная проверка и не изменяет вышеописанный mock baseline.

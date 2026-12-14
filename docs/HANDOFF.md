@@ -185,13 +185,23 @@ Russian benchmark — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`: Recall@5 0.625, MR
 
 Финальный regression: **158 backend unit + 88 integration + 105 Vitest + 30 Playwright = 381 passed**. Static/Docker/Compose/audit PASS. CI integration job включает все integration files и Qdrant service; dedicated runner отсутствует. Новых migrations нет, single head `20261210_0004`. Следующие migrations только после согласования RC8 head: indexing outbox, persistent indexing state и conversation history.
 
-## 18. Self-hosted CI runner
+## 18. RC6/RC7 stabilization
+
+Ветка `feat/kimi/rc6-rc7-stabilization` содержит !46 и !32. Grounding guard проверяет не только citation IDs, но lexical support, даты, ответственных, counts, completion status и календарные конфликты. Он conservative и не является полной защитой от галлюцинаций/prompt injection. In-memory conversations ограничены TTL/count/messages.
+
+`IndexingJobRepository` и worker поддерживают idempotency, lease recovery, retry/backoff и stale generations. Blocking test доказывает, что запоздавший UPSERT не восстанавливает удаленную запись. PostgreSQL outbox/history migrations не создаются до RC8 head; design — `docs/architecture/RC6_INDEXING_OUTBOX.md`.
+
+Реальные multilingual benchmark выполнен в отдельном venv: E5 и MiniLM имеют Recall@5/MRR 1.0, но MiniLM получил no-answer FP 0.333. E5 false positives 0. Isolation violations 0. Это не production quality acceptance. Полный отчет — `docs/LOCAL_EMBEDDING_BENCHMARK.md`.
+
+Regression: **172 backend unit + 88 integration + 105 Vitest + 30 Playwright = 395 passed**. Static/Docker/Compose/audit PASS. Отдельный RC8 CI worktree с RC8 core `d431302`: **100 media tests passed, 0 skipped** с pinned FFmpeg; real faster-whisper weights не использовались.
+
+## 19. Self-hosted CI runner
 
 `docs/SELF_HOSTED_RUNNER.md` и `infra/gitlab-runner/config.toml.example` описывают отдельную Ubuntu VM, project-only Docker executor, privileged=false, resource limits, PostgreSQL service и Playwright. Docker socket доступен только Runner container, не jobs; host files/SSH/production secrets не монтируются. Registration token вводится владельцем интерактивно.
 
 CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:changes для MR/branches и полный suite для main/tags. Secret detection/E2E сохранены, ci.skip запрещен. MR не объединяются до успешного CI. Владелец регистрирует Runner по runbook. Единая CI configuration также включает Qdrant integration и FFmpeg/FFprobe для RC8 media tests.
 
-## 19. Как продолжить
+## 20. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

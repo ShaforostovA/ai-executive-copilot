@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -29,7 +30,19 @@ class ConversationRepository(Protocol):
 
 
 class InMemoryConversationRepository:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        max_conversations: int = 100,
+        max_messages_per_conversation: int = 50,
+        ttl_seconds: int = 86400,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if max_conversations < 1 or max_messages_per_conversation < 2 or ttl_seconds < 1:
+            raise ValueError("Invalid in-memory conversation limits")
+        self.max_conversations = max_conversations
+        self.max_messages_per_conversation = max_messages_per_conversation
+        self.ttl_seconds = ttl_seconds
+        self._clock = clock or (lambda: datetime.now(UTC))
         self.conversations: dict[UUID, Conversation] = {}
 
     async def get_or_create(
@@ -38,8 +51,15 @@ class InMemoryConversationRepository:
         owner_id: UUID,
         conversation_id: UUID | None,
     ) -> Conversation:
+        self._purge_expired()
         if conversation_id is None:
-            now = datetime.now(UTC)
+            if len(self.conversations) >= self.max_conversations:
+                oldest = min(
+                    self.conversations.values(),
+                    key=lambda conversation: conversation.updated_at,
+                )
+                del self.conversations[oldest.conversation_id]
+            now = self._clock()
             conversation = Conversation(
                 conversation_id=uuid4(),
                 organization_id=organization_id,
@@ -65,6 +85,7 @@ class InMemoryConversationRepository:
         conversation_id: UUID,
         message: ConversationMessage,
     ) -> None:
+        self._purge_expired()
         conversation = self.conversations.get(conversation_id)
         if (
             conversation is None
@@ -73,4 +94,15 @@ class InMemoryConversationRepository:
         ):
             raise ConversationNotFoundError("Conversation not found.")
         conversation.messages.append(message.model_copy(deep=True))
+        conversation.messages = conversation.messages[-self.max_messages_per_conversation :]
         conversation.updated_at = message.created_at
+
+    def _purge_expired(self) -> None:
+        now = self._clock()
+        expired = [
+            conversation_id
+            for conversation_id, conversation in self.conversations.items()
+            if (now - conversation.updated_at).total_seconds() >= self.ttl_seconds
+        ]
+        for conversation_id in expired:
+            del self.conversations[conversation_id]

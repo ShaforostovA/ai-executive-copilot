@@ -18,7 +18,7 @@
 
 Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 
-База RC6 implementation: проверенный RC4+RC5 integration `9678fe2`, architecture !34 и providers !45. Текущая ветка — `feat/kimi/rc6-semantic-search`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
+База RC6/RC7 stabilization: проверенный RC4+RC5 integration `9678fe2`, architecture !34, providers !45, search/assistant !46 и CI !32. Текущая ветка — `feat/kimi/rc6-rc7-stabilization`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
 
 VPS deployment отложен и не блокирует локальную RC4/RC5/RC6/RC7 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет integration/RC6/RC7/CI; Claude ведет RC8 transcription и ранее реализованный RC5 Telegram scope.
 
@@ -28,9 +28,13 @@ RC7 реализован как локальный read-only RAG candidate: boun
 
 RC6/RC8 contract и handoff: `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`. RC7 implementation/security design: `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`. API зафиксирован в `docs/API_CONTRACT.md` и Issue #14. RC8 tests Kimi не повторял.
 
+Stabilization добавляет conservative grounded-claims guard: lexical support, dates/deadlines, assignee, counts, completion status и deterministic calendar conflicts. Это не полная защита от галлюцинаций/prompt injection. In-memory conversations получили TTL/max conversations/max messages. Добавлены `IndexingJobRepository` и worker с idempotency, lease recovery, retry/backoff и stale-generation protection против восстановления удаленных vectors; PostgreSQL migrations пока нет. Подробности — `docs/architecture/RC6_INDEXING_OUTBOX.md` и `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
+
 Russian synthetic benchmark: Recall@5 `0.625`, MRR `0.500`, Precision@5 `0.125`, no-answer false positives `1.0`, isolation violations `0`. Это deterministic mock pipeline, не оценка реальной semantic quality; thresholds 0.5+ снижают false positives, но сильно ухудшают recall. Подробности — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
 
-Финальный локальный regression: **158 backend unit + 88 integration (PostgreSQL/Qdrant) + 105 Vitest + 30 Playwright = 381 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. CI integration job запускает все integration files и disposable Qdrant service; dedicated runner еще не зарегистрирован. Новых Alembic revisions нет, head `20261210_0004`.
+Реальные локальные модели проверены на отдельных calibration/evaluation fixtures. `multilingual-e5-small`: Recall@5/MRR `1.0`, no-answer FP `0`, peak RSS ~1.16 GiB. `paraphrase-multilingual-MiniLM-L12-v2`: Recall@5/MRR `1.0`, no-answer FP `0.333`, peak RSS ~1.12 GiB. Thresholds выбраны только на calibration; isolation violations `0`. Результаты не являются production quality acceptance. См. `docs/LOCAL_EMBEDDING_BENCHMARK.md`.
+
+Финальный локальный regression: **172 backend unit + 88 integration (PostgreSQL/Qdrant) + 105 Vitest + 30 Playwright = 395 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. CI integration job запускает все integration files, PostgreSQL 17 и disposable Qdrant; backend tests получают pinned FFmpeg `7:7.1.6-0+deb13u1` на Debian 13. Отдельный RC8 CI worktree: **100 media tests passed, 0 skipped**, mock provider, без real faster-whisper weights. Dedicated runner еще не зарегистрирован. Новых Alembic revisions нет, head `20261210_0004`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 

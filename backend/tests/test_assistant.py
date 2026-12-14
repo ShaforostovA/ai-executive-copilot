@@ -16,6 +16,7 @@ from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.schemas.assistant import (
     AssistantClaim,
     AssistantCompletionResponse,
+    ConversationMessage,
 )
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import SourceDetail
@@ -175,3 +176,40 @@ async def test_context_limits_and_sensitive_content_is_not_logged(caplog) -> Non
     assert (
         AssistantContextBuilder(700, 0, 150).build("А какой срок?", results, history).history == []
     )
+
+
+@pytest.mark.asyncio
+async def test_conversation_ttl_message_limit_and_owner_isolation() -> None:
+    now = [datetime(2026, 12, 14, 10, 0, tzinfo=UTC)]
+    repository = InMemoryConversationRepository(
+        max_conversations=2,
+        max_messages_per_conversation=2,
+        ttl_seconds=60,
+        clock=lambda: now[0],
+    )
+    first = await repository.get_or_create(TENANT, OWNER, None)
+    for index in range(3):
+        await repository.append(
+            TENANT,
+            OWNER,
+            first.conversation_id,
+            ConversationMessage(
+                message_id=uuid4(),
+                role="user",
+                content=f"question-{index}",
+                created_at=now[0],
+            ),
+        )
+    assert len(repository.conversations[first.conversation_id].messages) == 2
+    assert repository.conversations[first.conversation_id].messages[0].content == "question-1"
+
+    await repository.get_or_create(TENANT, OWNER, None)
+    third = await repository.get_or_create(TENANT, OTHER_OWNER, None)
+    with pytest.raises(ConversationNotFoundError):
+        await repository.get_or_create(TENANT, OWNER, first.conversation_id)
+    with pytest.raises(ConversationNotFoundError):
+        await repository.get_or_create(TENANT, OWNER, third.conversation_id)
+
+    now[0] = now[0].replace(minute=now[0].minute + 2)
+    with pytest.raises(ConversationNotFoundError):
+        await repository.get_or_create(TENANT, OTHER_OWNER, third.conversation_id)

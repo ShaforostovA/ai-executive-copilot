@@ -118,6 +118,14 @@ Persistent indexing outbox отсутствует; используется за
 
 Persistent conversation history и indexing outbox создаются только после согласования следующего single Alembic head с RC8. Production semantic/assistant defaults disabled; mock providers production-запрещены. Live GigaChat quality/acceptance и RC8 остаются отдельными этапами.
 
-## 11. Definition of Done
+## 11. Stabilization и persistence preparation
+
+`feat/kimi/rc6-rc7-stabilization` добавляет adversarial grounding checks, bounded in-memory history и `IndexingJobRepository`/worker с generation-based stale protection. Persistent outbox/history не создаются до RC8 persistence head. `docs/architecture/RC6_INDEXING_OUTBOX.md` фиксирует contract.
+
+`docs/LOCAL_EMBEDDING_BENCHMARK.md` содержит реальные E5/MiniLM metrics на отдельных calibration/evaluation fixtures, licenses, model sizes, latency и RAM. Mock benchmark не повторяется без причин. Production quality acceptance и расширенный held-out набор остаются отдельными задачами.
+
+Единая CI configuration включает !32 caching/rules/auto-cancel, все backend integration, PostgreSQL 17, Qdrant и pinned FFmpeg на Debian 13. Merge plan — `docs/RC4_RC5_INTEGRATION.md` §7.
+
+## 12. Definition of Done
 
 Готово = соответствующий небольшой MR + self-review + tests на итоговом diff + актуальные docs + зеленый CI + merge в пределах разрешения + обновленный `main` и mirror check. Mock-tested не называть live-подтвержденным; endpoint не называть завершенным пользовательским сценарием.

@@ -66,11 +66,11 @@ class SemanticMemoryService:
     ) -> list[SemanticResult]:
         self.metrics.search_requests += 1
         try:
-            vectors = await self.embeddings.embed([text])
+            vector = await self.embeddings.embed_query(text)
             return await self.store.search(
                 tenant_id,
                 owner_id,
-                vectors[0],
+                vector,
                 source_types or set(),
                 limit,
             )

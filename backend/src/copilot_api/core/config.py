@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     assistant_max_history_chars: int = Field(default=2000, ge=0, le=10000)
     assistant_max_document_chars: int = Field(default=2400, ge=200, le=12000)
     assistant_max_output_tokens: int = Field(default=700, ge=100, le=4096)
+    assistant_conversation_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    assistant_max_conversations: int = Field(default=100, ge=1, le=10000)
+    assistant_max_messages_per_conversation: int = Field(default=50, ge=2, le=500)
     gigachat_token_refresh_skew_seconds: int = Field(default=30, ge=0)
     live_acceptance_completion_limit: int | None = Field(default=None, ge=1)
     live_acceptance_completion_counter_path: Path = (

@@ -80,3 +80,24 @@ Calendar adapter действительно выполняется и испол
 - Требуется project runner по `docs/SELF_HOSTED_RUNNER.md` и последовательный запуск pipelines по графу выше.
 - Реальные Yandex/GigaChat/Telegram/VPS не использовались. Release tags/deployment не выполнялись.
 - Email structured deadlines (#11) — только design, реализация отдельным MR после стабилизации.
+
+
+## 7. Накопленные RC6/RC7/CI dependencies
+
+Актуальный рекомендуемый порядок после восстановления runner:
+
+```text
+!32 CI infrastructure
+└── RC4: !28 → !29 → !30 → !31 → !33
+    └── RC5: !35 → !36 → !37 → !38 → !39 → !40 → !41
+        └── integration MR с !42 + merge revision 20261210_0004
+            └── !34 RC6 architecture
+                └── !45 semantic providers
+                    └── !46 semantic search + local assistant
+                        └── следующий stabilization MR (grounding, retention, benchmark, unified CI)
+                            └── RC8 !43/!44 и согласованный RC8.2
+```
+
+Стабилизация включает коммит !32, поэтому его изменения не создают конкурирующую CI configuration. Любой merge требует успешного обязательного CI. !42 по-прежнему нельзя объединять отдельно без merge revision, иначе `main` получит два Alembic heads.
+
+`feat/claude/rc8-persistence` создается от `integration/kimi/rc4-rc5@9678fe2` с parent `20261210_0004` и revision `rc8_20261214_0001`. Только после публикации этой persistence и повторной проверки graph создается отдельная RC6 integration с `rc6_20261214_0001` (indexing outbox/state) и последующей conversation history. Новых integration branches без RC8 persistence не требуется.

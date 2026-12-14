@@ -126,3 +126,12 @@ schema/citation validation → answer + источники | «недостат�
 - `InMemoryConversationRepository` изолирует owner/conversation и явно возвращает `history_persisted=false`.
 - API: `POST /semantic/index`, `POST /semantic/search`, `POST /assistant/chat`; frontend `/search` и `/assistant`.
 - Prompt-injection fixtures, invented citation rejection, no-answer, deleted/stale sources, tenant/owner, budget, context limits, desktop/mobile tests входят в regression. Реальные GigaChat calls не выполнялись.
+
+
+## 10. Grounding guard и retention (stabilization)
+
+`services/grounding.py` дополняет citation ID validation: claim должен иметь lexical support в cited documents и быть релевантен вопросу. Отдельные deterministic checks отклоняют неподтвержденные даты/время, assignee, counts, completion status и конфликты календаря. Conflict detection использует фактические start/end calendar records, а не AI.
+
+Adversarial suite проверяет корректный citation с неверным содержанием, выдуманные deadline/assignee/date, инструкции вредоносного письма и нерелевантные документы. Это conservative heuristic guard, **не полная защита от галлюцинаций или prompt injection**: допустимы false positives/negatives, поэтому source links и insufficient-context behavior остаются обязательными.
+
+`InMemoryConversationRepository` имеет TTL и bounded conversations/messages. Это ограничение памяти процесса, не persistent retention policy; production history требует отдельной migration после RC8.

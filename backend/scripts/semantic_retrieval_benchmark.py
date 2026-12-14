@@ -20,7 +20,14 @@ DEFAULT_FIXTURE = Path(__file__).parents[1] / "tests" / "fixtures" / "russian_re
 TIMESTAMP = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
 
 
-async def run_benchmark(fixture_path: Path, k: int, min_score: float) -> dict:
+async def run_benchmark(
+    fixture_path: Path,
+    k: int,
+    min_score: float,
+    embeddings=None,
+    provider_name: str | None = None,
+    evaluation_scope: str = "deterministic_mock_pipeline_not_real_semantic_quality",
+) -> dict:
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     organization_id = UUID(fixture["organization_id"])
     owner_id = UUID(fixture["owner_id"])
@@ -47,8 +54,8 @@ async def run_benchmark(fixture_path: Path, k: int, min_score: float) -> dict:
         for document in fixture["documents"]
     ]
     repository = InMemorySemanticSourceRepository(sources)
-    embeddings = MockEmbeddingProvider()
-    memory = SemanticMemoryService(embeddings, InMemoryVectorStore())
+    embeddings = embeddings or MockEmbeddingProvider()
+    memory = SemanticMemoryService(embeddings, InMemoryVectorStore(dimension=embeddings.dimension))
     indexing = SemanticIndexingService(repository, memory, {})
     search = SemanticSearchService(repository, memory, min_score=min_score)
 
@@ -103,8 +110,8 @@ async def run_benchmark(fixture_path: Path, k: int, min_score: float) -> dict:
 
     sorted_latencies = sorted(latencies_ms)
     return {
-        "evaluation_scope": "deterministic_mock_pipeline_not_real_semantic_quality",
-        "embedding_provider": "MockEmbeddingProvider",
+        "evaluation_scope": evaluation_scope,
+        "embedding_provider": provider_name or type(embeddings).__name__,
         "fixture": str(fixture_path),
         "k": k,
         "min_score": min_score,

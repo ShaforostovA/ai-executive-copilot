@@ -162,6 +162,12 @@ def _is_followup_question(question: str) -> bool:
 
 def _relevant_document(question: str, document: AssistantContextDocument) -> bool:
     query = question.casefold()
+    if any(token in query for token in ("срок", "дедлайн", "когда")) and not re.search(
+        r"\b\d{1,2}[./:]\d{2}\b|20\d{2}-\d{2}-\d{2}|"
+        r"понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|завтра|сегодня",
+        document.content.casefold(),
+    ):
+        return False
     source_type = document.source_type
     if any(token in query for token in ("письм", "почт")):
         return source_type in {"email", "synthetic", "yandex_email"}
