@@ -63,13 +63,27 @@ class Settings(BaseSettings):
         "GIGACHAT_API_CORP",
     ] = "GIGACHAT_API_PERS"
     gigachat_model: str = Field(default="GigaChat-2", min_length=1)
+    gigachat_embedding_model: str = Field(default="Embeddings", min_length=1)
+    gigachat_embedding_dimension: int | None = Field(default=None, ge=1)
+    gigachat_embedding_daily_request_limit: int = Field(default=100, ge=1, le=10000)
+    gigachat_embedding_budget_path: Path | None = None
+    gigachat_embedding_batch_size: int = Field(default=32, ge=1, le=128)
+    gigachat_embedding_max_concurrent: int = Field(default=2, ge=1, le=4)
+    gigachat_embedding_max_attempts: int = Field(default=3, ge=1, le=5)
+    gigachat_embedding_retry_base_seconds: float = Field(default=0.2, gt=0, le=60)
+    gigachat_embedding_retry_max_seconds: float = Field(default=2.0, gt=0, le=300)
     gigachat_oauth_url: AnyHttpUrl = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     gigachat_chat_url: AnyHttpUrl = "https://api.giga.chat/v1/chat/completions"
+    gigachat_embeddings_url: AnyHttpUrl = "https://api.giga.chat/v1/embeddings"
     gigachat_ca_bundle: Path | None = None
     gigachat_temperature: float = Field(default=0.1, ge=0, le=2)
     gigachat_top_p: float = Field(default=1.0, ge=0, le=1)
     gigachat_max_tokens: int = Field(default=1024, ge=1)
     gigachat_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    qdrant_url: AnyHttpUrl = "http://127.0.0.1:6333"
+    qdrant_collection: str = "copilot_semantic"
+    qdrant_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    qdrant_max_concurrent: int = Field(default=2, ge=1, le=4)
     gigachat_token_refresh_skew_seconds: int = Field(default=30, ge=0)
     live_acceptance_completion_limit: int | None = Field(default=None, ge=1)
     live_acceptance_completion_counter_path: Path = (
@@ -86,12 +100,17 @@ class Settings(BaseSettings):
             folder.strip() for folder in self.yandex_allowed_folders.split(",") if folder.strip()
         }
 
-    @field_validator("gigachat_ca_bundle", mode="before")
+    @field_validator("gigachat_ca_bundle", "gigachat_embedding_budget_path", mode="before")
     @classmethod
-    def empty_ca_bundle_uses_default(cls, value: str | None) -> str | None:
+    def empty_path_uses_default(cls, value: str | None) -> str | None:
         return None if value == "" else value
 
-    @field_validator("gigachat_oauth_url", "gigachat_chat_url", "calendar_caldav_base_url")
+    @field_validator(
+        "gigachat_oauth_url",
+        "gigachat_chat_url",
+        "gigachat_embeddings_url",
+        "calendar_caldav_base_url",
+    )
     @classmethod
     def require_https(cls, value: AnyHttpUrl) -> AnyHttpUrl:
         if value.scheme != "https":
@@ -104,6 +123,8 @@ class Settings(BaseSettings):
             raise ValueError("Yandex auto sync retry max must be >= retry base.")
         if self.calendar_auto_sync_retry_max_seconds < self.calendar_auto_sync_retry_base_seconds:
             raise ValueError("Calendar auto sync retry max must be >= retry base.")
+        if self.gigachat_embedding_retry_max_seconds < self.gigachat_embedding_retry_base_seconds:
+            raise ValueError("Embedding retry max must be >= retry base.")
         if self.environment == "production" and self.use_demo_repository:
             raise ValueError("DEMO repository cannot be enabled in production.")
         if self.environment == "production" and not self.session_cookie_secure:

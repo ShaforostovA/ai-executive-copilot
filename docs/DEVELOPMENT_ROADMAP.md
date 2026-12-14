@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Актуализировано: 09.12.2026. Организация: Kimi временно ведет полный цикл разработки; Claude Code может быть повторно подключен позже через отдельные ветки.
+Актуализировано: 14.12.2026. Организация: Kimi ведет integration/RC6/RC7/CI, Claude Code ведет RC8 и ранее реализованный RC5 scope.
 
 ## 1. Завершенная база
 
@@ -104,10 +104,18 @@ RC5 handoff для Claude: `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`, тол�
 
 Claude Code параллельно отвечает за Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Kimi не реализует этот scope и не объединяет Claude MR. Общие API/PostgreSQL/Alembic/scheduler/source-event changes фиксируются в Issues с уникальными migration IDs. После RC4 предоставляется фактический calendar notification contract для Claude.
 
-## 9. После RC4/RC5
+## 9. RC6 Semantic memory — isolated provider candidate
 
-Qdrant, AI-чат и стенографист — последующие discovery/MR после завершения и acceptance текущих модулей.
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. Ветка `feat/kimi/rc6-semantic-providers` основана на проверенном RC4+RC5 integration и включает !34 architecture без изменения `main`.
 
-## 8. Definition of Done
+Реализованы GigaChat Embeddings adapter, persistent/in-memory embedding budget, Qdrant collection/index/Query/Scroll adapter, stable segment-aware IDs, bounded retry/concurrency, mocks и metrics. Mock HTTP и disposable Qdrant tests подтверждают contracts/tenant isolation; real GigaChat Embeddings не вызывались. Production Qdrant, PostgreSQL mappers/outbox/worker и public search API отсутствуют.
+
+`docs/architecture/RC6_RC8_INDEXING_CONTRACT.md` и Issue #13 фиксируют порядок RC8 schema → RC6 indexing outbox и stable `recording_id/segment_id/item_id`. `docs/RC8_SEMANTIC_HANDOFF.md` — следующий этап Claude без изменения его веток Kimi.
+
+## 10. RC7 Dialogue assistant — architecture only
+
+`docs/architecture/RC7_DIALOGUE_ASSISTANT.md` задает read-only RAG: tenant-safe retrieval, PostgreSQL fresh re-read, source citations/timecodes, prompt-injection isolation, bounded history/context и отдельные embedding/completion budgets. Полномасштабная реализация начинается после RC6 persistence/search stabilization. RC8 остается зоной Claude.
+
+## 11. Definition of Done
 
 Готово = соответствующий небольшой MR + self-review + tests на итоговом diff + актуальные docs + зеленый CI + merge в пределах разрешения + обновленный `main` и mirror check. Mock-tested не называть live-подтвержденным; endpoint не называть завершенным пользовательским сценарием.

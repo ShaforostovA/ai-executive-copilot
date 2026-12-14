@@ -1,16 +1,16 @@
-# Handoff — единый агент разработки
+# Handoff — координация Kimi и Claude
 
-Дата: 10.12.2026.
+Дата: 14.12.2026.
 
-База: MR !28 provider commit `90f9c684a404e0b1129c46128754cd279ca62e34` плюс `feat/kimi/calendar-persistence`; сначала merge !28 после CI, затем синхронизация с main.
+База текущей RC6 работы: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768` + RC6 architecture `67bcff1`. Ветка `feat/kimi/rc6-semantic-providers` не изменяет `main` и рабочие ветки Claude.
 
-VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет RC4 Calendar, Claude — RC5 Telegram/notifications через собственные ветки и GitLab Issues для общих API/DB/scheduler dependencies. Текущий этап: Windows launcher `Start-LocalDemo.ps1`/`Stop-LocalDemo.ps1`, `docs/LOCAL_DEMO.md`, persistent PostgreSQL и mock providers без внешних API.
+VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет integration/RC6/RC7/CI, Claude — RC8 transcription/minutes/worker/UI. Общие API/DB/scheduler dependencies согласуются через GitLab Issues; обязательный CI остается условием merge.
 
 ## 1. Организация разработки
 
-Kimi K3 Pro временно является единственным AI-агентом и отвечает за backend, frontend, UI/UX, архитектуру, БД, интеграции, безопасность, tests, CI/CD, документацию и подготовку deployment.
+Kimi отвечает за общую архитектуру, интеграцию RC4+RC5, RC6 semantic memory, RC7 dialogue assistant и CI/CD. Claude Code отвечает за RC8 и ранее реализованный RC5 Telegram scope. Каждый работает только в собственных feature-ветках; merge Claude MR требует отдельного разрешения владельца.
 
-Claude Code временно не участвует. Его реализация frontend !13 и dependency fix !14 сохраняется и продолжается без переписывания. Повторное подключение Claude в будущем допускается через отдельные feature-ветки и согласование API.
+Актуальный RC8 handoff — `docs/RC8_SEMANTIC_HANDOFF.md`. Ниже сохранена история предыдущих этапов; она не описывает текущую командную модель на момент своего создания.
 
 ## 2. История MR
 
@@ -165,7 +165,17 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 Результаты: **124 backend unit + 86 PostgreSQL integration = 210**, **101 Vitest**, **26 Playwright + 4 live skipped**, всего **337 passed**. Docker/Compose/audit PASS. RC4 adapter выполняется. Добавлен стабильный read_calendar_events API и selected_only для уведомлений. #11 deadline design подготовлен в `docs/DEADLINE_EXTRACTION.md`. Merge Claude запрещен без отдельного разрешения; !42 требует merge revision в integration MR. CI quota блокирует все merges.
 
-## 16. Как продолжить
+## 16. RC6 semantic providers, RC8 contract и RC7
+
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует optional Qdrant payload multitenancy, PostgreSQL source of truth, managed GigaChat/local embedding options, incremental indexing/update/delete/rebuild и resource limits. TLS validation не отключается.
+
+Ветка `feat/kimi/rc6-semantic-providers` основана на `integration/kimi/rc4-rc5@9678fe2` + architecture `67bcff1`. Добавлены GigaChat Embeddings и Qdrant adapters, persistent cross-process budget, stable RC8 segment/item IDs, batch/dimension validation, retry/backoff, bounded concurrency, mocks и metrics. Реальные external APIs не используются. Production Qdrant, общие models/migrations/API и indexing worker отсутствуют.
+
+`docs/architecture/RC6_RC8_INDEXING_CONTRACT.md` фиксирует source contract и migration order RC8 schema → RC6 outbox. `docs/RC8_SEMANTIC_HANDOFF.md` содержит review и следующий technical assignment для Claude. `docs/architecture/RC7_DIALOGUE_ASSISTANT.md` задает RAG citations, fresh PostgreSQL reads, prompt-injection isolation, history/context и budgets.
+
+Полный regression на итоговом diff выполняется перед MR; точные counts в `CURRENT_STATE.md`. CI quota остается merge blocker. Новых migrations нет, single head `20261210_0004`.
+
+## 17. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

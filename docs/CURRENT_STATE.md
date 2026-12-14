@@ -1,8 +1,8 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 11.12.2026.
+Дата актуализации: 14.12.2026.
 
-База: MR !31 commit `9a19d56` плюс `feat/kimi/rc4-final-regression`. Shared Runner quota исчерпана; MR !28–!32 не объединяются до успешного CI.
+База текущей RC6 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768` плюс RC6 architecture `67bcff1`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
 
 Обновленная `integration/kimi/rc4-rc5` содержит RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`, merge revision `20261210_0004` с родителями `20261210_0003` и `rc5_20261210_0002`, а **337 local tests passed**. Граф — `docs/RC4_RC5_INTEGRATION.md`. !42 нельзя объединять без merge revision.
 
@@ -12,7 +12,15 @@
 
 Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 
-VPS deployment отложен и не блокирует локальную RC4 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4; Claude вернулся к RC5 Telegram/notifications. Текущая ветка добавляет Windows local demo launcher с PostgreSQL persistence и mock providers. Launcher проверен полным restart и **18 Playwright passed + 4 live skipped** на `http://127.0.0.1:5173`; внешние API не вызывались.
+База RC6 implementation: проверенный RC4+RC5 integration `9678fe2` и architecture !34. Текущая ветка — `feat/kimi/rc6-semantic-providers`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
+
+VPS deployment отложен и не блокирует локальную RC4/RC5/RC6 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет integration/RC6/RC7/CI; Claude ведет RC8 transcription и ранее реализованный RC5 Telegram scope.
+
+Текущая RC6 ветка реализует `GigaChatEmbeddingProvider`, `QdrantVectorStore`, persistent/in-memory embedding budget, stable segment-aware IDs, retry/concurrency и metrics. Mock HTTP suite и disposable Qdrant `v1.20.2` проверяют реальные Query/Scroll schemas, update/delete/rebuild и tenant/owner isolation. Реальные GigaChat Embeddings не вызывались; production Qdrant, mappers/outbox/public API отсутствуют. Новых Alembic revisions нет, head остается `20261210_0004`.
+
+RC6/RC8 contract и handoff: `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`. RC7 RAG plan: `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`. RC8 review выполнен по `66e7f1d`.
+
+Финальный локальный regression: **143 backend unit + 86 PostgreSQL integration + 1 disposable Qdrant integration + 101 Vitest + 26 Playwright = 357 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. RC8 tests Kimi не повторял.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 

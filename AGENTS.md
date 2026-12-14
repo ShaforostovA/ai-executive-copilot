@@ -1,6 +1,6 @@
 # Обязательные инструкции для AI-разработчиков
 
-Kimi K3 Pro ведет RC4 Calendar и full-stack calendar/mail/Dashboard задачи. Claude Code параллельно ведет RC5 Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Общие API, PostgreSQL models, Alembic и scheduler dependencies заранее фиксируются в GitLab Issues. Каждый использует собственные ветки; Kimi не изменяет и не объединяет ветки Claude без отдельного разрешения владельца.
+Kimi ведет общую архитектуру, интеграцию RC4+RC5, RC6 semantic memory, RC7 dialogue assistant и CI/CD. Claude Code ведет RC8 transcription/audio/worker/minutes/UI; ранее реализованный RC5 Telegram scope также принадлежит Claude. Общие API, PostgreSQL models, Alembic и scheduler dependencies заранее фиксируются в GitLab Issues. Каждый использует собственные ветки; Kimi не изменяет и не объединяет ветки Claude без отдельного разрешения владельца.
 
 ## 1. Начало каждой задачи
 
@@ -12,7 +12,7 @@ Kimi K3 Pro ведет RC4 Calendar и full-stack calendar/mail/Dashboard зад
 
 ## 2. Ответственность и совместимость
 
-- Kimi изменяет RC4 backend/frontend/calendar/mail/Dashboard/infra, не реализуя закрепленный за Claude RC5 scope.
+- Kimi изменяет общую архитектуру, RC4 integration, RC6 semantic providers/indexing, RC7 и CI/CD, не реализуя закрепленный за Claude RC5/RC8 scope.
 - Claude использует `feat/claude/*`/`fix/claude/*`; координация API и непересечение изменений выполняется через GitLab Issues.
 - Не изменять чужие рабочие ветки без явного задания владельца. Migration revision IDs должны быть уникальными.
 - Независимые крупные функции оформлять отдельными MR, не объединять весь MVP в один diff.
