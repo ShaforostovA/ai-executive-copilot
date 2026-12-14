@@ -5,10 +5,12 @@ from alembic.script import ScriptDirectory
 _BACKEND = Path(__file__).parents[1]
 
 
-def test_alembic_has_single_merged_rc4_rc5_head() -> None:
+def test_alembic_has_single_rc8_head_on_top_of_rc4_rc5_merge() -> None:
     scripts = ScriptDirectory(str(_BACKEND / "alembic"))
 
-    assert scripts.get_heads() == ["20261210_0004"]
+    assert scripts.get_heads() == ["rc8_20261214_0001"]
+    rc8 = scripts.get_revision("rc8_20261214_0001")
+    assert rc8 is not None and rc8.down_revision == "20261210_0004"
 
 
 def test_rc4_rc5_merge_has_both_parents() -> None:
