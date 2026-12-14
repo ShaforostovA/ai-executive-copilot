@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { validateRecordingFile } from "./format";
-import type { CapabilitiesView, RecordingDraft } from "./types";
+import { browserTimezone, localInputToIso, validateRecordingFile } from "./format";
+import type { CapabilitiesView, RecordingDraft, RetentionPolicy } from "./types";
 
 interface RecordingUploadFormProps {
   capabilities: CapabilitiesView;
@@ -9,13 +9,15 @@ interface RecordingUploadFormProps {
   busy?: boolean;
 }
 
-/** Upload form prototype: the consent of all participants is mandatory before upload. */
+/** Upload form: processor and audio retention are shown before the mandatory consent. */
 export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: RecordingUploadFormProps) {
   const ids = useId();
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [meetingDate, setMeetingDate] = useState("");
+  const [meetingAt, setMeetingAt] = useState("");
+  const [policy, setPolicy] = useState<RetentionPolicy>(capabilities.default_retention_policy);
+  const [customHours, setCustomHours] = useState(24);
   const [consent, setConsent] = useState(false);
 
   if (!capabilities.enabled) {
@@ -25,27 +27,46 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
   const processorText = capabilities.audio_leaves_infrastructure
     ? `Аудио будет передано на распознавание: ${capabilities.processor ?? "внешний сервис"}.`
     : "Аудио обрабатывается на наших серверах и не передается третьим лицам.";
+  const option = capabilities.retention_options.find((item) => item.policy === policy);
+  const hours = policy === "custom" ? customHours : (option?.hours ?? 0);
   const retentionText =
-    capabilities.audio_retention_hours === 0
-      ? "Запись удаляется сразу после расшифровки."
-      : `Запись хранится ${capabilities.audio_retention_hours} ч, затем удаляется.`;
+    policy === "delete_after_processing"
+      ? "Аудио удаляется сразу после обработки; прослушать фрагменты будет нельзя."
+      : `Аудио хранится ${hours} ч после обработки для прослушивания, затем удаляется.`;
+  const failedText = `При ошибке файл хранится ${capabilities.failed_audio_retention_hours} ч для повторной попытки.`;
 
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null;
     setFile(selected);
     setFileError(selected ? validateRecordingFile(selected, capabilities) : null);
+    if (selected && !title) setTitle(selected.name.replace(/\.[^.]+$/, ""));
   }
 
-  const ready = file !== null && fileError === null && title.trim().length > 0 && consent && !busy;
+  const customValid = policy !== "custom" || (customHours >= 1 && customHours <= capabilities.max_retention_hours);
+  const ready =
+    file !== null && fileError === null && title.trim().length > 0 && consent && customValid && !busy;
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!ready || file === null) return;
-    onSubmit({ file, title: title.trim(), meetingDate: meetingDate || null, consentConfirmed: true });
+    onSubmit({
+      file,
+      title: title.trim(),
+      meetingAt: localInputToIso(meetingAt),
+      meetingTimezone: meetingAt ? browserTimezone() : null,
+      retentionPolicy: policy,
+      retentionHours: policy === "custom" ? customHours : null,
+      consentTextVersion: capabilities.consent_text_version,
+    });
   }
 
   return (
     <form className="meeting-upload" onSubmit={handleSubmit} noValidate>
+      {capabilities.mock_transcription ? (
+        <p className="meeting-mock-note" role="note">
+          Демонстрационный режим: расшифровка синтетическая (mock), она не распознает речь из файла.
+        </p>
+      ) : null}
       <div className="field">
         <label htmlFor={`${ids}-file`}>Запись встречи</label>
         <input
@@ -66,13 +87,46 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
         <input id={`${ids}-title`} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor={`${ids}-date`}>Дата встречи</label>
-        <input id={`${ids}-date`} type="date" value={meetingDate} onChange={(event) => setMeetingDate(event.target.value)} />
-        <p className="muted">Нужна, чтобы понять сроки вроде «до пятницы».</p>
+        <label htmlFor={`${ids}-date`}>Дата и время встречи</label>
+        <input
+          id={`${ids}-date`}
+          type="datetime-local"
+          value={meetingAt}
+          onChange={(event) => setMeetingAt(event.target.value)}
+        />
+        <p className="muted">Нужна, чтобы понять сроки вроде «до пятницы». Без даты срок останется текстом.</p>
       </div>
+      <fieldset className="field meeting-retention">
+        <legend>Хранение аудио</legend>
+        {capabilities.retention_options.map((item) => (
+          <label key={item.policy}>
+            <input
+              type="radio"
+              name={`${ids}-retention`}
+              value={item.policy}
+              checked={policy === item.policy}
+              onChange={() => setPolicy(item.policy)}
+            />{" "}
+            {item.label}
+          </label>
+        ))}
+        {policy === "custom" ? (
+          <label className="meeting-hours">
+            Часов:{" "}
+            <input
+              type="number"
+              min={1}
+              max={capabilities.max_retention_hours}
+              value={customHours}
+              onChange={(event) => setCustomHours(Number(event.target.value))}
+              aria-invalid={customValid ? undefined : "true"}
+            />
+          </label>
+        ) : null}
+      </fieldset>
       <div className="meeting-consent">
         <p>
-          {processorText} {retentionText}
+          {processorText} {retentionText} {failedText}
         </p>
         <label>
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> Все участники
