@@ -35,10 +35,11 @@ class SemanticDocument(BaseModel):
 
     @property
     def index_key(self) -> str:
-        return ":".join(
-            quote(part, safe="")
-            for part in (self.source_type, self.source_id, self.segment_id or "")
-        )
+        return make_index_key(self.source_type, self.source_id, self.segment_id)
+
+
+def make_index_key(source_type: str, source_id: str, segment_id: str | None) -> str:
+    return ":".join(quote(part, safe="") for part in (source_type, source_id, segment_id or ""))
 
 
 class SemanticResult(BaseModel):

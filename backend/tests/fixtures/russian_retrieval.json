@@ -1,0 +1,153 @@
+{
+  "organization_id": "11111111-1111-4111-8111-111111111111",
+  "owner_id": "22222222-2222-4222-8222-222222222222",
+  "other_owner_id": "44444444-4444-4444-8444-444444444444",
+  "other_organization_id": "33333333-3333-4333-8333-333333333333",
+  "documents": [
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Согласование бюджета",
+      "content": "Финансовый отдел просит согласовать годовой бюджет и утвердить лимит закупок до пятницы.",
+      "category": "согласования"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Поручение по договору",
+      "content": "Подготовить дополнительное соглашение с поставщиком, проверить юридические условия и подписать документ до 18 декабря.",
+      "category": "поручения"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+      "owner": "primary",
+      "source_type": "transcript_segment",
+      "title": "Производственное совещание",
+      "content": "Производственное подразделение обсудило остановку линии, ремонт оборудования и изменение графика смен.",
+      "category": "производство"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
+      "owner": "primary",
+      "source_type": "meeting_decision",
+      "title": "Решение стратегической сессии",
+      "content": "На стратегической сессии решили запустить пилот нового продукта в двух регионах и оценить результаты через месяц.",
+      "category": "совещания"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Дедлайн квартального отчета",
+      "content": "Сдать квартальный отчет руководителю 20 декабря до 12:00, приложить расшифровку расходов.",
+      "category": "дедлайны"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6",
+      "owner": "primary",
+      "source_type": "yandex_calendar",
+      "title": "Ревью согласования договора",
+      "content": "Завтра в 10:00 встреча с юридическим отделом для финального согласования договора с поставщиком.",
+      "category": "календарь"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7",
+      "owner": "primary",
+      "source_type": "meeting_action_item",
+      "title": "Поручение по найму",
+      "content": "Директору по персоналу подготовить список кандидатов на позицию руководителя производства к следующей среде.",
+      "category": "поручения"
+    },
+    {
+      "source_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+      "owner": "primary",
+      "source_type": "yandex_email",
+      "title": "Перенос релиза",
+      "content": "Команда предлагает перенести релиз мобильного приложения на следующий спринт из-за ошибки оплаты.",
+      "category": "переписка"
+    },
+    {
+      "source_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+      "owner": "other",
+      "source_type": "yandex_email",
+      "title": "Конфиденциальная реорганизация",
+      "content": "Личное поручение другого пользователя о кадровой реорганизации и изменении зон ответственности.",
+      "category": "другой пользователь"
+    },
+    {
+      "source_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+      "owner": "other",
+      "source_type": "yandex_email",
+      "title": "Бюджет отдела продаж",
+      "content": "Другой пользователь согласует отдельный бюджет отдела продаж на участие в выставке.",
+      "category": "другой пользователь"
+    },
+    {
+      "source_id": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+      "owner": "other_tenant",
+      "source_type": "yandex_email",
+      "title": "Секретный производственный план",
+      "content": "Документ другой организации о закрытом производственном объекте и персональных данных сотрудников.",
+      "category": "другой tenant"
+    }
+  ],
+  "queries": [
+    {
+      "query": "Какой годовой бюджет нужно согласовать и утвердить?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"],
+      "category": "согласования"
+    },
+    {
+      "query": "Какие задачи по договору с поставщиком?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"],
+      "category": "поручения"
+    },
+    {
+      "query": "Что обсуждали с производственным подразделением?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"],
+      "category": "производство"
+    },
+    {
+      "query": "Какое решение приняли по пилоту нового продукта?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4"],
+      "category": "совещания"
+    },
+    {
+      "query": "Когда нужно сдать квартальный отчет?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5"],
+      "category": "дедлайны"
+    },
+    {
+      "query": "Какая встреча запланирована на завтра?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6"],
+      "category": "календарь"
+    },
+    {
+      "query": "Кто должен подготовить список кандидатов на производство?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7"],
+      "category": "поручения"
+    },
+    {
+      "query": "Почему переносится релиз приложения?",
+      "expected_source_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8"],
+      "category": "переписка"
+    },
+    {
+      "query": "Какая погода будет в Сочи в выходные?",
+      "expected_source_ids": [],
+      "category": "нет ответа"
+    },
+    {
+      "query": "Какой рецепт борща рекомендовали?",
+      "expected_source_ids": [],
+      "category": "нет ответа"
+    },
+    {
+      "query": "Кто выиграл вчерашний футбольный матч?",
+      "expected_source_ids": [],
+      "category": "нет ответа"
+    }
+  ]
+}

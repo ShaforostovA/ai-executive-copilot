@@ -16,8 +16,15 @@ from copilot_api.infrastructure.database.engine import (
     create_session_factory,
 )
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+from copilot_api.infrastructure.gigachat.rag import GigaChatRAGProvider
+from copilot_api.infrastructure.semantic.conversations import InMemoryConversationRepository
+from copilot_api.infrastructure.semantic.gigachat import GigaChatEmbeddingProvider
+from copilot_api.infrastructure.semantic.mock import InMemoryVectorStore, MockEmbeddingProvider
+from copilot_api.infrastructure.semantic.qdrant import QdrantVectorStore
+from copilot_api.infrastructure.semantic.rag import MockAssistantProvider
 from copilot_api.routers import api_v1_router
 from copilot_api.routers.health import router as health_router
+from copilot_api.services.assistant import InMemoryAssistantCompletionBudget
 from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
 from copilot_api.services.maintenance import cleanup_expired_sessions
 from copilot_api.services.yandex_scheduler import YandexSyncScheduler
@@ -27,6 +34,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_database_engine(settings)
     session_factory = create_session_factory(engine)
+    semantic_embeddings = None
+    semantic_store = None
+    if settings.semantic_enabled:
+        if settings.semantic_use_mock_providers:
+            semantic_embeddings = MockEmbeddingProvider()
+            semantic_store = InMemoryVectorStore()
+        else:
+            if settings.gigachat_embedding_dimension is None:
+                raise ValueError(
+                    "COPILOT_GIGACHAT_EMBEDDING_DIMENSION is required for semantic search."
+                )
+            semantic_embeddings = GigaChatEmbeddingProvider(settings)
+            semantic_store = QdrantVectorStore.from_settings(
+                settings,
+                settings.gigachat_embedding_dimension,
+            )
+    assistant_provider = None
+    assistant_conversations = None
+    assistant_memory_budget = None
+    if settings.assistant_enabled:
+        assistant_provider = (
+            MockAssistantProvider()
+            if settings.assistant_use_mock_provider
+            else GigaChatRAGProvider(settings)
+        )
+        assistant_conversations = InMemoryConversationRepository()
+        assistant_memory_budget = InMemoryAssistantCompletionBudget(
+            settings.gigachat_daily_request_limit
+        )
     yandex_scheduler = YandexSyncScheduler(session_factory, settings)
     calendar_scheduler = CalendarSyncScheduler(
         session_factory,
@@ -67,6 +103,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 task.cancel()
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
+            for resource in (semantic_embeddings, semantic_store, assistant_provider):
+                close = getattr(resource, "aclose", None)
+                if close is not None:
+                    await close()
             await engine.dispose()
 
     app = FastAPI(
@@ -76,6 +116,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.session_factory = session_factory
+    app.state.semantic_embeddings = semantic_embeddings
+    app.state.semantic_store = semantic_store
+    app.state.semantic_index_locks = {}
+    app.state.assistant_provider = assistant_provider
+    app.state.assistant_conversations = assistant_conversations
+    app.state.assistant_memory_budget = assistant_memory_budget
     app.state.yandex_scheduler = yandex_scheduler
     app.state.calendar_scheduler = calendar_scheduler
     app.state.login_rate_limiter = SlidingWindowRateLimiter(

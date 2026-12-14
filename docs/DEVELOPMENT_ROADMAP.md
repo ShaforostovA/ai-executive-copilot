@@ -104,17 +104,19 @@ RC5 handoff для Claude: `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`, тол�
 
 Claude Code параллельно отвечает за Telegram transport, account linking, notification outbox/worker, bot commands, digests и notification settings. Kimi не реализует этот scope и не объединяет Claude MR. Общие API/PostgreSQL/Alembic/scheduler/source-event changes фиксируются в Issues с уникальными migration IDs. После RC4 предоставляется фактический calendar notification contract для Claude.
 
-## 9. RC6 Semantic memory — isolated provider candidate
+## 9. RC6 Semantic memory — локальный search candidate
 
-`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. Draft MR **!45** (`feat/kimi/rc6-semantic-providers`) основан на проверенном RC4+RC5 integration и включает !34 architecture без изменения `main`; после integration merge MR retarget на main, merge только после green CI.
+`docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. !45 реализует providers; `feat/kimi/rc6-semantic-search` добавляет mappers, normalization/chunking, on-demand reconciliation и authorized `/semantic/index` + `/semantic/search` с frontend `/search`. Все results повторно проверяются через PostgreSQL organization/owner/hash.
 
-Реализованы GigaChat Embeddings adapter, persistent/in-memory embedding budget, Qdrant collection/index/Query/Scroll adapter, stable segment-aware IDs, bounded retry/concurrency, mocks и metrics. Mock HTTP и disposable Qdrant tests подтверждают contracts/tenant isolation; real GigaChat Embeddings не вызывались. Production Qdrant, PostgreSQL mappers/outbox/worker и public search API отсутствуют.
+Persistent indexing outbox отсутствует; используется заменяемая локальная orchestration без заявления надежной фоновой доставки. Production Qdrant deployment и real GigaChat Embeddings не выполнялись. Russian mock benchmark и production quality gate задокументированы в `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
 
 `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md` и Issue #13 фиксируют порядок RC8 schema → RC6 indexing outbox и stable `recording_id/segment_id/item_id`. `docs/RC8_SEMANTIC_HANDOFF.md` — следующий этап Claude без изменения его веток Kimi.
 
-## 10. RC7 Dialogue assistant — architecture only
+## 10. RC7 Dialogue assistant — локальный read-only candidate
 
-`docs/architecture/RC7_DIALOGUE_ASSISTANT.md` задает read-only RAG: tenant-safe retrieval, PostgreSQL fresh re-read, source citations/timecodes, prompt-injection isolation, bounded history/context и отдельные embedding/completion budgets. Полномасштабная реализация начинается после RC6 persistence/search stabilization. RC8 остается зоной Claude.
+`docs/architecture/RC7_DIALOGUE_ASSISTANT.md` и Issue #14 описывают реализованный RAG: bounded retrieval/context, fresh PostgreSQL reads, structured claims/citations, insufficient context, prompt-injection isolation, separate budgets и `ConversationRepository` с in-memory history. Frontend `/assistant` поддерживает suggested/follow-up questions, citations и честное `history_persisted=false`. Внешние действия отсутствуют.
+
+Persistent conversation history и indexing outbox создаются только после согласования следующего single Alembic head с RC8. Production semantic/assistant defaults disabled; mock providers production-запрещены. Live GigaChat quality/acceptance и RC8 остаются отдельными этапами.
 
 ## 11. Definition of Done
 

@@ -1,6 +1,6 @@
 # RC6 Semantic Memory — Qdrant и embeddings
 
-Статус: architecture + isolated GigaChat/Qdrant adapters, deterministic mocks, MockTransport и disposable local Qdrant tests. Нет production Qdrant deployment, migrations, public API или real embedding calls. PostgreSQL остается источником истины. Telegram и AI-стенографист не входят в этот scope. Контракт RC8 — `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, план диалога — `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
+Статус: architecture + isolated providers, PostgreSQL source mappers, on-demand indexing/reconciliation и authorized semantic search API/frontend. Нет production Qdrant deployment, durable indexing outbox, persistent history, новых migrations или real embedding calls. PostgreSQL остается источником истины. Telegram и AI-стенографист не входят в этот scope. Контракт RC8 — `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, RC7 — `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
 
 ## 1. Цели и границы
 
@@ -102,3 +102,14 @@ Qdrant может быть временно недоступен без поте
 - RAM/disk/optimizer benchmarks на VPS-equivalent resources.
 - TLS validation и secret/log scans.
 - Полный RC4+RC5 regression до введения общих migrations/API.
+
+
+## 9. Source mappers и on-demand orchestration
+
+`PostgresSemanticSourceRepository` читает `SourceMessage` только с organization/owner predicates и дополняет calendar content фактическими start/end/timezone/location/status из `CalendarEventRecord`. Нормализация Unicode/whitespace, bounded segmentation и canonical SHA-256 реализованы в `semantic/sources.py`.
+
+`SemanticIndexingService` выполняет явный incremental/rebuild, orphan cleanup и bounded batches с per-owner local lock. Это заменяемая локальная orchestration, а не durable queue: после restart незавершенная доставка не гарантируется. Persistent outbox будет отдельной migration после RC8 single head.
+
+`POST /semantic/index` запускает orchestration вручную. `POST /semantic/search` сначала получает candidates, затем повторно загружает PostgreSQL sources и принимает только совпадающие content hashes. Удаленные/измененные/unauthorized documents исключаются. Qdrant content не используется для authorization или response snippets.
+
+Russian pipeline benchmark и ограничения mock quality задокументированы в `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.

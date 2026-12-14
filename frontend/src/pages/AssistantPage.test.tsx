@@ -1,0 +1,78 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, api } from "../lib/api";
+import { createAuthValue, withAuth } from "../test/auth";
+import type { AssistantChatResponse } from "../types";
+import { AssistantPage } from "./AssistantPage";
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return { ...actual, api: { ...actual.api, assistantChat: vi.fn() } };
+});
+
+const chatMock = vi.mocked(api.assistantChat);
+const response: AssistantChatResponse = {
+  conversation_id: "conversation-1",
+  answer: "Срок — пятница.",
+  insufficient_context: false,
+  citations: [{
+    citation_id: "citation-1",
+    source_id: "source-1",
+    source_type: "yandex_email",
+    title: "Согласование бюджета",
+    snippet: "Согласовать до пятницы.",
+    score: 0.8,
+    source_timestamp: "2026-12-14T10:00:00Z",
+    source_url: null,
+    segment_id: null,
+    start_time: null,
+    end_time: null,
+  }],
+  follow_up_question: null,
+  history_persisted: false,
+  data_origin: "DEMO",
+};
+
+afterEach(() => vi.clearAllMocks());
+
+describe("AssistantPage", () => {
+  it("renders grounded answers, citations and follow-up history", async () => {
+    chatMock.mockResolvedValueOnce(response).mockResolvedValueOnce(response);
+    render(<AssistantPage />, { wrapper: withAuth(createAuthValue(), ["/assistant"]) });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Какие письма сегодня требуют моего внимания?" }));
+    await user.click(screen.getByRole("button", { name: "Спросить" }));
+    expect(await screen.findByText("Срок — пятница.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Согласование бюджета" })).toHaveAttribute("href", "/sources/source-1");
+    expect(chatMock).toHaveBeenNthCalledWith(1, "Какие письма сегодня требуют моего внимания?", null, []);
+
+    await user.type(screen.getByLabelText("Ваш вопрос"), "А какой срок?");
+    await user.click(screen.getByRole("button", { name: "Спросить" }));
+    expect(chatMock).toHaveBeenNthCalledWith(2, "А какой срок?", "conversation-1", []);
+    expect(screen.getByText(/Постоянной истории в PostgreSQL пока нет/)).toBeInTheDocument();
+  });
+
+  it("shows insufficient context and expires the session on errors", async () => {
+    chatMock.mockResolvedValueOnce({
+      ...response,
+      answer: "В доступных источниках недостаточно информации для ответа.",
+      insufficient_context: true,
+      citations: [],
+      follow_up_question: "Уточните период.",
+    });
+    const auth = createAuthValue();
+    render(<AssistantPage />, { wrapper: withAuth(auth, ["/assistant"]) });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("Ваш вопрос"), "Посторонний вопрос");
+    await user.click(screen.getByRole("button", { name: "Спросить" }));
+    expect(await screen.findByText("В доступных источниках недостаточно информации для ответа.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Уточните период." })).toBeInTheDocument();
+
+    chatMock.mockRejectedValueOnce(new ApiError("Authentication required.", 401, "unauthorized"));
+    await user.type(screen.getByLabelText("Ваш вопрос"), "Еще вопрос");
+    await user.click(screen.getByRole("button", { name: "Спросить" }));
+    await vi.waitFor(() => expect(auth.expireSession).toHaveBeenCalled());
+  });
+});

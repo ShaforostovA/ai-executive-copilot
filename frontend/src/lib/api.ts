@@ -3,12 +3,16 @@ import type {
   CalendarListResponse,
   CalendarSchedulerStatus,
   CalendarSyncResponse,
+  AssistantChatResponse,
   Digest,
   ErrorDetail,
   ErrorResponse,
   IntegrationStatus,
   LoginCredentials,
   Principal,
+  SemanticIndexResponse,
+  SemanticSearchResponse,
+  SemanticSourceType,
   SourceDetail,
   YandexCalendarConnectRequest,
   YandexConnectRequest,
@@ -126,4 +130,24 @@ export const api = {
     request<CalendarEventsResponse>(
       `/api/v1/calendar/events?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
     ),
+  semanticIndex: (mode: "incremental" | "rebuild") =>
+    postJson<SemanticIndexResponse>("/api/v1/semantic/index", { mode }),
+  semanticSearch: (query: string, sourceTypes: SemanticSourceType[], limit = 5) =>
+    postJson<SemanticSearchResponse>("/api/v1/semantic/search", {
+      query,
+      source_types: sourceTypes,
+      limit,
+    }),
+  assistantChat: (
+    question: string,
+    conversationId: string | null,
+    sourceTypes: SemanticSourceType[],
+    limit = 5,
+  ) =>
+    postJson<AssistantChatResponse>("/api/v1/assistant/chat", {
+      question,
+      conversation_id: conversationId,
+      source_types: sourceTypes,
+      limit,
+    }),
 };

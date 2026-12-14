@@ -1,6 +1,6 @@
 # Фактический API contract backend/frontend
 
-Версия аудита: 08.12.2026, база `main@a1e70f6` и ветка `feat/kimi/integration-lifecycle`.
+Версия аудита: 14.12.2026, база RC4+RC5 integration `9678fe2`, RC6 providers и `feat/kimi/rc6-semantic-search` с RC6/RC7 routes.
 
 Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
 
@@ -496,7 +496,119 @@ Default production `COPILOT_CALENDAR_AUTO_SYNC_ENABLED=false`. Endpoint не в�
 
 Conflicts, daily minutes, schedule summary и deadline flags (keyword heuristic + 72h) вычисляются детерминированно без AI. `score`/`ai_summary`/`importance_reason`/`next_step` optional и появляются только при сохраненном AnalysisResult. `source_id` связывает event с существующим `GET /sources/{id}` и будущими RC5 notification payloads; external URL не выдумывается. 400 invalid range; 401.
 
-## 11. Текущее покрытие frontend
+## 11. Semantic search endpoints — RC6
+
+Все routes требуют session principal и существующие CSRF/Origin checks. `COPILOT_SEMANTIC_ENABLED=false` по умолчанию; disabled route возвращает `503 Semantic search is disabled.` Organization/owner не принимаются в payload.
+
+### `POST /api/v1/semantic/index`
+
+Явный on-demand incremental/rebuild текущего пользователя, без durable background queue. Request:
+
+```json
+{"mode":"incremental"}
+```
+
+`mode` — `incremental` или `rebuild`. Response 200:
+
+```json
+{
+  "mode":"incremental",
+  "source_documents":2,
+  "indexed_documents":1,
+  "deleted_vectors":0,
+  "indexed_vectors":2,
+  "data_origin":"DEMO"
+}
+```
+
+`source_documents` — число segments после нормализации/chunking; `indexed_documents` — new/changed embeddings; `deleted_vectors` — orphan/rebuild cleanup; `indexed_vectors` — итог после reconciliation. Mock runtime явно возвращает DEMO. Постоянная доставка indexing jobs не заявляется.
+
+### `POST /api/v1/semantic/search`
+
+Request:
+
+```json
+{"query":"срок согласования","source_types":["yandex_email"],"limit":5}
+```
+
+- `query`: 1–2000 non-blank chars;
+- `source_types`: optional set до 8 values (`email`, `synthetic`, `yandex_email`, `yandex_calendar`, `transcript_segment`, `meeting_minutes`, `meeting_decision`, `meeting_action_item`);
+- `limit`: 1–20, default 5.
+
+Response 200:
+
+```json
+{
+  "results":[{
+    "source_id":"<source-uuid>",
+    "source_type":"yandex_email",
+    "title":"Согласование бюджета",
+    "snippet":"Подготовить решение до пятницы.",
+    "score":0.82,
+    "source_timestamp":"2026-12-14T10:00:00Z",
+    "source_url":null,
+    "segment_id":null,
+    "start_time":null,
+    "end_time":null
+  }],
+  "data_origin":"DEMO"
+}
+```
+
+Каждый hit повторно загружается из PostgreSQL с `organization_id + owner_id`; deleted/stale hash/unauthorized sources отбрасываются. `snippet` строится из свежего источника, не из Qdrant payload. Qdrant не является источником полномочий.
+
+Embedding budget exhaustion → `429 Embedding request limit exceeded.` Provider/index failure → `503 Semantic provider is temporarily unavailable.` Validation — обычный 422 envelope.
+
+## 12. AI assistant endpoint — RC7
+
+`COPILOT_ASSISTANT_ENABLED=false` по умолчанию и требует semantic search. Все источники и история — untrusted data. Completion budget отдельный от embedding budget и использует существующий per-owner `AIRequest` ledger в PostgreSQL mode.
+
+### `POST /api/v1/assistant/chat`
+
+Request:
+
+```json
+{
+  "question":"А какой срок?",
+  "conversation_id":"<optional-conversation-uuid>",
+  "source_types":["yandex_email"],
+  "limit":5
+}
+```
+
+`question` — 1–2000 non-blank chars; `limit` 1–8, default 5. Новый диалог создается при `conversation_id=null`; follow-up использует возвращенный UUID. Чужой/несуществующий диалог → `404 Conversation not found.`
+
+Response 200:
+
+```json
+{
+  "conversation_id":"<conversation-uuid>",
+  "answer":"Срок — пятница.",
+  "insufficient_context":false,
+  "citations":[{
+    "citation_id":"citation-1",
+    "source_id":"<source-uuid>",
+    "source_type":"yandex_email",
+    "title":"Согласование бюджета",
+    "snippet":"Согласовать до пятницы.",
+    "score":0.82,
+    "source_timestamp":"2026-12-14T10:00:00Z",
+    "source_url":null,
+    "segment_id":null,
+    "start_time":null,
+    "end_time":null
+  }],
+  "follow_up_question":null,
+  "history_persisted":false,
+  "data_origin":"DEMO"
+}
+```
+
+Ответ собирается из structured claims, все citation IDs проверяются против fresh authorized candidate map. При insufficient context возвращается явное сообщение и пустой `citations`; unsupported/invented citation → безопасная 503, а не ответ с выдуманным источником. Локальная history реализована через `ConversationRepository` в памяти процесса: `history_persisted=false`, после restart она не сохраняется. Persistent history migration отложена до согласованного RC8 head.
+
+Errors: 401 auth, 403 CSRF, 404 conversation, 422 validation, 429 embedding/assistant/provider budget, 503 disabled или ungrounded/provider failure.
+
+## 13. Текущее покрытие frontend
 
 Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
 
@@ -504,9 +616,11 @@ Typed client реализует auth/dashboard/source, `integrations`, Yandex `s
 
 RC4 frontend реализует typed Calendar client и все endpoints §10. Отдельная страница `/calendar` показывает day/week, upcoming, search/calendar filters, conflicts, daily load, meeting details и optional AI fields. Integration UI поддерживает Calendar connect/verify/selection/sync/revoke/scheduler. Просмотр events не вызывает CalDAV; source_id ведет на существующий internal source. Secrets не сохраняются в browser storage.
 
+RC6 `/search` предоставляет on-demand incremental/rebuild, source filters, DEMO/LIVE badges и internal source links. RC7 `/assistant` предоставляет suggested/follow-up questions, bounded local history, generation/error/insufficient states и citations с internal links. Browser не получает tenant/owner controls и не сохраняет server history или integration secrets.
+
 Для Claude RC5 notification integration фактические calendar fields/source_id и idempotency guidance зафиксированы в `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`. Live protocol — `docs/CALENDAR_LIVE_ACCEPTANCE.md`.
 
-## 12. Порядок изменения контракта
+## 14. Порядок изменения контракта
 
 1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.
 2. После согласования обновить Pydantic schemas, TypeScript types/client, tests и этот документ в связанных MR.

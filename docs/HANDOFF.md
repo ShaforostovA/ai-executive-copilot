@@ -175,7 +175,17 @@ Regression: **85 backend unit + 33 PostgreSQL integration = 118**, **85 frontend
 
 Полный regression на итоговом diff выполняется перед MR; точные counts в `CURRENT_STATE.md`. CI quota остается merge blocker. Новых migrations нет, single head `20261210_0004`.
 
-## 17. Как продолжить
+## 17. RC6 search и RC7 local assistant
+
+Ветка `feat/kimi/rc6-semantic-search` включает !45 и добавляет PostgreSQL source mappers, normalization/chunking/content hashes, on-demand indexing/reconciliation, authorized semantic search и frontend `/search`. Persistent indexing outbox не реализован; orchestration локальная и заменяемая, надежная фоновая доставка не заявляется. Все search hits повторно проверяются через PostgreSQL organization/owner/hash.
+
+RC7 добавляет read-only RAG `/assistant/chat` и frontend `/assistant`: structured claims, fresh citations, insufficient context, prompt-injection separation, bounded context/history, separate budgets и in-memory `ConversationRepository`. Persistent history отсутствует (`history_persisted=false`). Production semantic/assistant disabled by default; mock providers production-запрещены. API согласован в Issue #14 и `API_CONTRACT.md`.
+
+Russian benchmark — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`: Recall@5 0.625, MRR 0.5, Precision@5 0.125, no-answer FP 1.0, isolation violations 0. Это не real semantic quality.
+
+Финальный regression: **158 backend unit + 88 integration + 105 Vitest + 30 Playwright = 381 passed**. Static/Docker/Compose/audit PASS. CI integration job включает все integration files и Qdrant service; dedicated runner отсутствует. Новых migrations нет, single head `20261210_0004`. Следующие migrations только после согласования RC8 head: indexing outbox, persistent indexing state и conversation history.
+
+## 18. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

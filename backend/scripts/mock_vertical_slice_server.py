@@ -78,6 +78,10 @@ def create_mock_application():
         raise RuntimeError("Mock vertical slice server is development-only.")
     if settings.credential_encryption_key is None:
         settings.credential_encryption_key = SecretStr(Fernet.generate_key().decode("ascii"))
+    settings.semantic_enabled = True
+    settings.semantic_use_mock_providers = True
+    settings.assistant_enabled = True
+    settings.assistant_use_mock_provider = True
     imap_client = MockIMAPClient()
     calendar_client = MockCalendarProvider()
     application = create_app(settings)

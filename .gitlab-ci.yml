@@ -37,11 +37,13 @@ backend:test:postgresql:
   image: python:3.13-slim
   services:
     - name: postgres:17-alpine
+    - name: qdrant/qdrant:v1.20.2
   variables:
     POSTGRES_USER: copilot_test
     POSTGRES_DB: copilot_test
     POSTGRES_PASSWORD: ci_postgres_only
     COPILOT_TEST_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test
+    COPILOT_TEST_QDRANT_URL: http://qdrant:6333
   before_script:
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
     - |
@@ -49,17 +51,18 @@ backend:test:postgresql:
       import socket
       import time
 
-      for _ in range(60):
-          try:
-              with socket.create_connection(("postgres", 5432), timeout=1):
-                  break
-          except OSError:
-              time.sleep(1)
-      else:
-          raise SystemExit("Disposable PostgreSQL service did not become ready.")
+      for host, port in (("postgres", 5432), ("qdrant", 6333)):
+          for _ in range(60):
+              try:
+                  with socket.create_connection((host, port), timeout=1):
+                      break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit(f"Disposable service {host}:{port} did not become ready.")
       PY
   script:
-    - pytest -q backend/tests/integration/test_postgresql_auth.py
+    - pytest -q backend/tests/integration
 
 .frontend_job:
   image: node:22-alpine
@@ -110,6 +113,8 @@ frontend:e2e:
     COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS: 100
     COPILOT_ALLOWED_ORIGINS: http://127.0.0.1:5173
     COPILOT_GIGACHAT_ENABLED: "false"
+    COPILOT_GIGACHAT_REQUESTS_PER_MINUTE: 100
+    COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT: 100
   before_script:
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
     - apt-get update && apt-get install -y --no-install-recommends curl xz-utils

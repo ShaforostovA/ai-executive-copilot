@@ -178,3 +178,56 @@ export interface CalendarEventsResponse {
   schedule_summary?: string;
   deadline_event_ids?: string[];
 }
+
+
+export type SemanticSourceType =
+  | "email"
+  | "synthetic"
+  | "yandex_email"
+  | "yandex_calendar"
+  | "transcript_segment"
+  | "meeting_minutes"
+  | "meeting_decision"
+  | "meeting_action_item";
+
+export interface SemanticIndexResponse {
+  mode: "incremental" | "rebuild";
+  source_documents: number;
+  indexed_documents: number;
+  deleted_vectors: number;
+  indexed_vectors: number;
+  data_origin: DataOrigin;
+}
+
+export interface SemanticSearchHit {
+  source_id: string;
+  source_type: SemanticSourceType;
+  title: string;
+  snippet: string;
+  score: number;
+  source_timestamp: string;
+  source_url: string | null;
+  segment_id: string | null;
+  start_time: number | null;
+  end_time: number | null;
+}
+
+export interface SemanticSearchResponse {
+  results: SemanticSearchHit[];
+  data_origin: DataOrigin;
+}
+
+
+export interface AssistantCitation extends SemanticSearchHit {
+  citation_id: string;
+}
+
+export interface AssistantChatResponse {
+  conversation_id: string;
+  answer: string;
+  insufficient_context: boolean;
+  citations: AssistantCitation[];
+  follow_up_question: string | null;
+  history_persisted: false;
+  data_origin: DataOrigin;
+}

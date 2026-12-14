@@ -29,6 +29,8 @@ Launcher:
 
 На странице интеграций можно подключить Яндекс Почту с любыми явно synthetic credentials, выполнить verify и синхронизировать два mock письма. Для календаря доступны connect → CalDAV verify → выбор `DEMO: Рабочий календарь` → sync; страница `/calendar` показывает day/week, ближайшие встречи и synthetic conflict. Реальные mailbox/calendar не вызываются. Dashboard содержит явно обозначенные DEMO/mock данные.
 
+Раздел `/search` выполняет on-demand incremental/rebuild и semantic search с повторной PostgreSQL-проверкой. Раздел `/assistant` отвечает через mock RAG с citations, follow-up history и insufficient-context state. История диалога находится только в памяти demo-процесса и не сохраняется после перезапуска. Перед вопросами по новым документам нажмите «Обновить индекс»; постоянной background indexing queue нет. Реальные GigaChat Embeddings/completions не вызываются.
+
 ## Остановка
 
 ```powershell

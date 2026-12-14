@@ -84,6 +84,17 @@ class Settings(BaseSettings):
     qdrant_collection: str = "copilot_semantic"
     qdrant_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     qdrant_max_concurrent: int = Field(default=2, ge=1, le=4)
+    semantic_enabled: bool = False
+    semantic_use_mock_providers: bool = False
+    semantic_min_score: float = Field(default=0.15, ge=-1.0, le=1.0)
+    semantic_max_segment_chars: int = Field(default=1200, ge=100, le=12000)
+    semantic_overlap_chars: int = Field(default=200, ge=0, le=6000)
+    assistant_enabled: bool = False
+    assistant_use_mock_provider: bool = False
+    assistant_max_context_chars: int = Field(default=12000, ge=1000, le=50000)
+    assistant_max_history_chars: int = Field(default=2000, ge=0, le=10000)
+    assistant_max_document_chars: int = Field(default=2400, ge=200, le=12000)
+    assistant_max_output_tokens: int = Field(default=700, ge=100, le=4096)
     gigachat_token_refresh_skew_seconds: int = Field(default=30, ge=0)
     live_acceptance_completion_limit: int | None = Field(default=None, ge=1)
     live_acceptance_completion_counter_path: Path = (
@@ -125,6 +136,14 @@ class Settings(BaseSettings):
             raise ValueError("Calendar auto sync retry max must be >= retry base.")
         if self.gigachat_embedding_retry_max_seconds < self.gigachat_embedding_retry_base_seconds:
             raise ValueError("Embedding retry max must be >= retry base.")
+        if self.semantic_overlap_chars >= self.semantic_max_segment_chars // 2:
+            raise ValueError("Semantic overlap must be less than half the segment size.")
+        if self.assistant_enabled and not self.semantic_enabled:
+            raise ValueError("AI assistant requires semantic search to be enabled.")
+        if self.environment == "production" and self.semantic_use_mock_providers:
+            raise ValueError("Mock semantic providers cannot be enabled in production.")
+        if self.environment == "production" and self.assistant_use_mock_provider:
+            raise ValueError("Mock assistant provider cannot be enabled in production.")
         if self.environment == "production" and self.use_demo_repository:
             raise ValueError("DEMO repository cannot be enabled in production.")
         if self.environment == "production" and not self.session_cookie_secure:

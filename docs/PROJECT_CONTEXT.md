@@ -23,8 +23,8 @@ AI Executive Co-pilot — B2B SaaS-ассистент руководителя. 
 1. **RC3 почтовый MVP:** выпущен, VPS deployment отложен и не блокирует разработку.
 2. **RC4:** read-only Yandex Calendar CalDAV, общий mail/calendar Dashboard и локальное demo.
 3. **RC5:** Claude Code — Telegram transport/notifications.
-4. **RC6:** Kimi — Qdrant/семантическая память и tenant-safe indexing; isolated adapters реализованы, production wiring отсутствует.
-5. **RC7:** Kimi — диалоговый RAG-ассистент с citations; architecture design.
+4. **RC6:** Kimi — Qdrant/семантическая память, PostgreSQL mappers, on-demand indexing и tenant-safe semantic search.
+5. **RC7:** Kimi — локальный read-only RAG-ассистент с citations и in-memory history; persistent history и live acceptance отсутствуют.
 6. **RC8:** Claude Code — стенографист, audio/transcription worker, meeting minutes/UI.
 7. **Не относится к текущему этапу:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
 

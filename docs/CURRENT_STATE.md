@@ -14,15 +14,19 @@
 
 Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
 
-База RC6 implementation: проверенный RC4+RC5 integration `9678fe2` и architecture !34. Текущая ветка — `feat/kimi/rc6-semantic-providers`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
+База RC6 implementation: проверенный RC4+RC5 integration `9678fe2`, architecture !34 и providers !45. Текущая ветка — `feat/kimi/rc6-semantic-search`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
 
-VPS deployment отложен и не блокирует локальную RC4/RC5/RC6 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет integration/RC6/RC7/CI; Claude ведет RC8 transcription и ранее реализованный RC5 Telegram scope.
+VPS deployment отложен и не блокирует локальную RC4/RC5/RC6/RC7 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет integration/RC6/RC7/CI; Claude ведет RC8 transcription и ранее реализованный RC5 Telegram scope.
 
-Текущая RC6 ветка реализует `GigaChatEmbeddingProvider`, `QdrantVectorStore`, persistent/in-memory embedding budget, stable segment-aware IDs, retry/concurrency и metrics. Mock HTTP suite и disposable Qdrant `v1.20.2` проверяют реальные Query/Scroll schemas, update/delete/rebuild и tenant/owner isolation. Реальные GigaChat Embeddings не вызывались; production Qdrant, mappers/outbox/public API отсутствуют. Новых Alembic revisions нет, head остается `20261210_0004`.
+RC6 теперь включает PostgreSQL mappers для mail/calendar, Unicode normalization, deterministic chunks/content hashes, safe source loading, on-demand incremental/rebuild, orphan reconciliation и authorized `/semantic/index` + `/semantic/search`. Все hits повторно проверяются через PostgreSQL organization/owner/hash. Persistent indexing outbox отсутствует; фоновая надежная доставка не заявляется. Frontend `/search` предоставляет явные index commands, filters и fresh source links.
 
-RC6/RC8 contract и handoff: `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`. RC7 RAG plan: `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`. RC8 review выполнен по `66e7f1d`.
+RC7 реализован как локальный read-only RAG candidate: bounded retrieval/context/history, structured claims, citation validation, insufficient context, separate embedding/completion budgets, `ConversationRepository` и in-memory implementation. Frontend `/assistant` поддерживает suggested/follow-up questions, generation/error states и citations. `history_persisted=false`; persistent history и внешние actions отсутствуют. Production semantic/assistant defaults disabled, mock providers production-запрещены.
 
-Финальный локальный regression: **143 backend unit + 86 PostgreSQL integration + 1 disposable Qdrant integration + 101 Vitest + 26 Playwright = 357 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. RC8 tests Kimi не повторял.
+RC6/RC8 contract и handoff: `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`. RC7 implementation/security design: `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`. API зафиксирован в `docs/API_CONTRACT.md` и Issue #14. RC8 tests Kimi не повторял.
+
+Russian synthetic benchmark: Recall@5 `0.625`, MRR `0.500`, Precision@5 `0.125`, no-answer false positives `1.0`, isolation violations `0`. Это deterministic mock pipeline, не оценка реальной semantic quality; thresholds 0.5+ снижают false positives, но сильно ухудшают recall. Подробности — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
+
+Финальный локальный regression: **158 backend unit + 88 integration (PostgreSQL/Qdrant) + 105 Vitest + 30 Playwright = 381 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. CI integration job запускает все integration files и disposable Qdrant service; dedicated runner еще не зарегистрирован. Новых Alembic revisions нет, head `20261210_0004`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 

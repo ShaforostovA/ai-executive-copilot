@@ -1,6 +1,6 @@
 # RC7 — архитектурный план диалогового AI-ассистента
 
-Дата: 14.12.2026. Статус: design only. Реализация начинается после стабилизации RC6 persistence/search и интеграции RC4+RC5; RC8 остается зоной Claude.
+Дата: 14.12.2026. Статус: локально реализованный read-only RC7 candidate с mock/GigaChat provider boundaries, fresh PostgreSQL verification, structured claims/citations, bounded context и in-memory `ConversationRepository`. Persistent history, indexing outbox и live acceptance отсутствуют; соответствующие migrations ожидают согласованный RC8 single head. RC8 остается зоной Claude.
 
 ## 1. Цель и границы
 
@@ -116,3 +116,13 @@ schema/citation validation → answer + источники | «недостат�
 - Context/history limits, repeat request, concurrent questions, AI/embedding budgets и no AI calls for deterministic stages.
 - Mail+calendar+transcript+decision/action combined answer с точными citations/timecodes.
 - Vitest/Playwright desktop/mobile и PostgreSQL integration; mock никогда не называется live quality confirmation.
+
+
+## 9. Фактическая локальная реализация
+
+- `SemanticSearchService` повторно проверяет source/hash через repository. DEMO-only lexical/source-type fallback не участвует в production/benchmark и не обходит stale vectors.
+- `AssistantService` выполняет follow-up retrieval, bounded context/history, completion budget и citation validation. При отсутствии candidates completion и AIRequest consumption не выполняются.
+- `GigaChatRAGProvider` использует существующий OAuth/HTTP/TLS/completion limiter и strict JSON schema. `MockAssistantProvider` извлекает только safe synthetic excerpts без внешних вызовов.
+- `InMemoryConversationRepository` изолирует owner/conversation и явно возвращает `history_persisted=false`.
+- API: `POST /semantic/index`, `POST /semantic/search`, `POST /assistant/chat`; frontend `/search` и `/assistant`.
+- Prompt-injection fixtures, invented citation rejection, no-answer, deleted/stale sources, tenant/owner, budget, context limits, desktop/mobile tests входят в regression. Реальные GigaChat calls не выполнялись.

@@ -1,6 +1,6 @@
 # Рабочий процесс разработки
 
-Актуализировано: 10.12.2026. Kimi ведет RC4 Calendar full-stack; Claude Code параллельно ведет RC5 Telegram/notifications. Общие API/DB/scheduler изменения согласуются через GitLab Issues. Обязательные правила — `AGENTS.md`. VPS deployment отложен и не блокирует локальную разработку.
+Актуализировано: 14.12.2026. Kimi ведет RC4+RC5 integration, RC6 semantic memory, RC7 RAG и CI/CD; Claude Code ведет RC8 transcription/minutes/worker/UI и ранее реализованный RC5 scope. Общие API/DB/scheduler изменения согласуются через GitLab Issues. Обязательные правила — `AGENTS.md`. VPS deployment отложен и не блокирует локальную разработку.
 
 ## 1. Репозитории и разрешения
 
