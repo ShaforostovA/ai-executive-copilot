@@ -117,7 +117,7 @@ Calendar adapter действительно выполняется и испол
     └── RC5: !35 → !36 → !37 → !38 → !39 → !40 → !41
         └── атомарный RC4+RC5 integration MR: !42 + 20261210_0004
             └── !34 → !45 → !46 → !47 (последовательный retarget)
-                └── финальный RC6/RC8 integration MR:
+                └── финальный RC6/RC8 integration MR **!49**:
                     !43 + !44 + !48 + conflict resolution + rc6_20261214_0001
 ```
 

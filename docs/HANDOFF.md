@@ -203,7 +203,7 @@ CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:cha
 
 ## 20. RC6/RC8 persistence — актуальный integration handoff
 
-Актуальные inputs: !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; !48 уже содержит !43 `7b9f129` и !44 `d431302`. Integration merge `be539c9` сохраняет `/search`, `/assistant`, `/meetings` и прежние routes. Финальный MR публикуется отдельно; merge и закрытие stacked MR выполняет владелец после green CI.
+Актуальные inputs: !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; !48 уже содержит !43 `7b9f129` и !44 `d431302`. Integration merge `be539c9` сохраняет `/search`, `/assistant`, `/meetings` и прежние routes. Draft MR **!49** опубликован в `integration/kimi/rc4-rc5`; merge и закрытие stacked MR выполняет владелец после green CI.
 
 `rc6_20261214_0001` следует за `rc8_20261214_0001` и создает `semantic_source_generations`, `semantic_index_jobs`, `assistant_conversations`, `assistant_messages`. Реализованы атомарные RC8 hooks, mappers, DELETE+UPSERT по recording ID, retry/backoff, lease recovery/fencing и persistent JSONB citations. Конкретный `document.source_type` используется в RAG context, поэтому action items не теряются за родительским `meeting_minutes` snapshot type. Meeting frontend links ведут на `/meetings/{recording_id}`.
 

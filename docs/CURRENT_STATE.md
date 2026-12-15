@@ -4,7 +4,7 @@
 
 ## Актуальный RC4+RC5+RC6+RC7+RC8 integration candidate
 
-Текущая ветка — `integration/kimi/rc6-rc8`. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. `main` и GitHub mirror остаются `7cfb7826a17631f8d04a9848702295e4a173b688`.
+Текущая ветка — `integration/kimi/rc6-rc8`, опубликован Draft MR **!49** в `integration/kimi/rc4-rc5`. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. `main` и GitHub mirror остаются `7cfb7826a17631f8d04a9848702295e4a173b688`.
 
 Реализованы RC8 semantic mappers для transcript/minutes/decision/action, stable segment/item IDs и timecodes; transactional PostgreSQL outbox с generations, SKIP LOCKED, retry/backoff, lease recovery/fencing и deletion compensation; PostgreSQL conversation history с owner isolation, TTL/retention и JSONB citations. RC8 hooks используют исходную RC8 transaction; rejected items не индексируются, mock transcripts сохраняют DEMO metadata. Qdrant не является источником полномочий.
 
