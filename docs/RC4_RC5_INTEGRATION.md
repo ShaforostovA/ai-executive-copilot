@@ -121,6 +121,6 @@ Calendar adapter действительно выполняется и испол
                     !43 + !44 + !48 + conflict resolution + rc6_20261214_0001
 ```
 
-Финальный MR должен merge в актуальный `main` только после green CI и отдельного разрешения владельца на включение Claude MR. Промежуточный merge !48 в конфликтующий !47 frontend не требуется. Один финальный MR атомарно вводит RC8 persistence и RC6 persistence, поэтому `main` не получает parallel heads или состояние без необходимой merge revision. Полный regression выполняется на итоговом merge result, а не только на отдельных stacked branches.
+Финальный MR !49 имеет target `main` и ready for manual merge в режиме **LOCAL PASS / CI BLOCKED** по решению владельца. Merge выполняется только владельцем после проверки локальных результатов. Промежуточный merge !48 в конфликтующий !47 frontend не требуется. Один финальный MR атомарно вводит RC8 persistence и RC6 persistence, поэтому `main` не получает parallel heads или состояние без необходимой merge revision. Полный regression выполнен на итоговом кандидате, включая **419 Linux backend + 119 Vitest + 32 Playwright = 570 passed**.
 
 CI `.gitlab-ci.yml` берется из объединенной конфигурации !32/!47 с PostgreSQL 17, Qdrant и FFmpeg; конкурирующий CI overlay из !48 не добавляется. Project-only self-hosted Runner по-прежнему не зарегистрирован, последние MR pipelines завершились `ci_quota_exceeded` до выполнения test jobs.

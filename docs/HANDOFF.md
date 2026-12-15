@@ -203,11 +203,11 @@ CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:cha
 
 ## 20. RC6/RC8 persistence — актуальный integration handoff
 
-Актуальные inputs: !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; !48 уже содержит !43 `7b9f129` и !44 `d431302`. Integration merge `be539c9` сохраняет `/search`, `/assistant`, `/meetings` и прежние routes. Draft MR **!49** опубликован в `integration/kimi/rc4-rc5`; merge и закрытие stacked MR выполняет владелец после green CI.
+Актуальные inputs: !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; !48 уже содержит !43 `7b9f129` и !44 `d431302`. Integration merge `be539c9` сохраняет `/search`, `/assistant`, `/meetings` и прежние routes. **MR !49 ready for manual merge в `main`** в режиме LOCAL PASS / CI BLOCKED; merge и закрытие stacked MR выполняет владелец.
 
 `rc6_20261214_0001` следует за `rc8_20261214_0001` и создает `semantic_source_generations`, `semantic_index_jobs`, `assistant_conversations`, `assistant_messages`. Реализованы атомарные RC8 hooks, mappers, DELETE+UPSERT по recording ID, retry/backoff, lease recovery/fencing и persistent JSONB citations. Конкретный `document.source_type` используется в RAG context, поэтому action items не теряются за родительским `meeting_minutes` snapshot type. Meeting frontend links ведут на `/meetings/{recording_id}`.
 
-Проверки на итоговом коде: **417 backend + 119 Vitest + 32 Playwright = 568 passed**; 4 backend optional/intentional skips и 4 external live skips. Clean/RC3/RC4/RC5 migrations, downgrade/upgrade и data preservation PASS. Static checks, Docker builds, Compose и `npm audit 0` PASS. HTTP follow-up после restart подтвердил PostgreSQL history и meeting citation; deletion smoke оставил пустой semantic search.
+Проверки на итоговом коде: **419 Linux backend + 119 Vitest + 32 Playwright = 570 passed**; integration **115/115**. 2 backend optional/intentional skips и 4 external live skips. Clean/RC3/RC4/RC5 migrations, downgrade/upgrade и data preservation PASS. Static checks, fresh Docker builds, Compose и `npm audit 0` PASS. Официальный gitleaks не нашел findings в current tree; history synthetic placeholders рассмотрены отдельно. HTTP follow-up после restart подтвердил PostgreSQL history и meeting citation; deletion smoke оставил пустой semantic search.
 
 Важные исправления интеграционного ревью: rollback-safe hooks, полный snapshot content hash для minutes changes, общая generation recording для UPSERT/DELETE, transaction-per-operation dedicated worker без row-lock deadlock, временные provider errors → retry, Windows binary upload/pipe/resource metrics, demo budget и mock action relevance. Это узкие fixes, не переписывание Claude providers.
 

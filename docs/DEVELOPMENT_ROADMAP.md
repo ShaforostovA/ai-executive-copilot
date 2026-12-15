@@ -128,9 +128,9 @@ Persistent conversation history и indexing outbox созданы одной rev
 
 ## 12. RC6/RC8 persistence и финальная integration candidate
 
-`integration/kimi/rc6-rc8` (Draft MR **!49**) содержит !47 и !48 с сохранением истории Claude, merge conflict resolution для mail/calendar/search/assistant/meetings routes и линейную migration `rc6_20261214_0001`. Реализованы RC8 mappers, transactional outbox, retry/lease/fencing, deletion compensation, PostgreSQL history/citations и optional mock/local worker. E5 выбран предварительным optional candidate с model/index fingerprint; production dependency и downloads не добавляются.
+`integration/kimi/rc6-rc8` (**MR !49 ready for manual merge в `main`**) содержит !47 и !48 с сохранением истории Claude, merge conflict resolution для mail/calendar/search/assistant/meetings routes и линейную migration `rc6_20261214_0001`. Реализованы RC8 mappers, transactional outbox, retry/lease/fencing, deletion compensation, PostgreSQL history/citations и optional mock/local worker. E5 выбран предварительным optional candidate с model/index fingerprint; production dependency и downloads не добавляются.
 
-Следующие шаги: финальный integration MR без duplicate merges !43/!44/!48, регистрация project runner по единому runbook и полный CI на merge result. Merge остается за владельцем. Дополнительные hardening задачи: автоматическое heartbeat продление для длительных embedding jobs, расширенный held-out quality benchmark и production capacity/live acceptance без mock.
+Следующие шаги: ручной merge !49 владельцем в режиме **LOCAL PASS / CI BLOCKED** по **570 локальным проверкам**, проверка main/GitHub mirror/Alembic head, закрытие redundant MR только после ancestry proof и запуск всего приложения из main. Регистрация project runner по единому runbook остается инфраструктурной задачей; pipelines не объявляются успешными. Дополнительные hardening задачи: автоматическое heartbeat продление для длительных embedding jobs, расширенный held-out quality benchmark и production capacity/live acceptance без mock.
 
 ## 13. Definition of Done
 
