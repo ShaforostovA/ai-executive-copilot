@@ -9,6 +9,7 @@ from alembic import context
 from copilot_api.core.config import Settings
 from copilot_api.infrastructure.database import models  # noqa: F401
 from copilot_api.infrastructure.database.base import Base
+from copilot_api.infrastructure.semantic import models as semantic_models  # noqa: F401
 from copilot_api.telegram import models as telegram_models  # noqa: F401  (RC5 tables)
 from copilot_api.transcription import models as transcription_models  # noqa: F401  (RC8)
 

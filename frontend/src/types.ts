@@ -228,6 +228,6 @@ export interface AssistantChatResponse {
   insufficient_context: boolean;
   citations: AssistantCitation[];
   follow_up_question: string | null;
-  history_persisted: false;
+  history_persisted: boolean;
   data_origin: DataOrigin;
 }

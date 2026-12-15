@@ -38,7 +38,17 @@ afterEach(() => vi.clearAllMocks());
 
 describe("AssistantPage", () => {
   it("renders grounded answers, citations and follow-up history", async () => {
-    chatMock.mockResolvedValueOnce(response).mockResolvedValueOnce(response);
+    chatMock.mockResolvedValueOnce(response).mockResolvedValueOnce({
+      ...response,
+      history_persisted: true,
+      citations: [{
+        ...response.citations[0],
+        source_type: "meeting_action_item",
+        title: "Протокол планерки",
+        start_time: 1.25,
+        end_time: 4.5,
+      }],
+    });
     render(<AssistantPage />, { wrapper: withAuth(createAuthValue(), ["/assistant"]) });
     const user = userEvent.setup();
 
@@ -51,7 +61,8 @@ describe("AssistantPage", () => {
     await user.type(screen.getByLabelText("Ваш вопрос"), "А какой срок?");
     await user.click(screen.getByRole("button", { name: "Спросить" }));
     expect(chatMock).toHaveBeenNthCalledWith(2, "А какой срок?", "conversation-1", []);
-    expect(screen.getByText(/Постоянной истории в PostgreSQL пока нет/)).toBeInTheDocument();
+    expect(await screen.findByText(/История диалога сохраняется в PostgreSQL/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Протокол планерки" })).toHaveAttribute("href", "/meetings/source-1");
   });
 
   it("shows insufficient context and expires the session on errors", async () => {

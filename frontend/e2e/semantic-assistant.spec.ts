@@ -55,7 +55,7 @@ test("AI assistant answers with citations, supports follow-up and abstains", asy
   await page.getByRole("button", { name: "Спросить" }).click();
   await expect(page.getByText(/Mock invoice approval/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Источники" }).first()).toBeVisible();
-  await expect(page.getByText(/Постоянной истории в PostgreSQL пока нет/)).toBeVisible();
+  await expect(page.getByText(/История диалога сохраняется в PostgreSQL/)).toBeVisible();
 
   await page.getByLabel("Ваш вопрос").fill("А какой срок?");
   await page.getByRole("button", { name: "Спросить" }).click();

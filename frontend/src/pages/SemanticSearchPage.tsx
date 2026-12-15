@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
+import { sourcePath } from "../lib/sourceLinks";
 import { useAuth } from "../auth/AuthContext";
 import { OriginBadge } from "../components/OriginBadge";
 import { ErrorState } from "../components/States";
@@ -70,7 +71,8 @@ export function SemanticSearchPage() {
       </div>
       <p className="muted">
         Поиск проверяет каждый результат по данным PostgreSQL текущего пользователя.
-        Индекс обновляется только по явной команде; постоянная фоновая очередь пока не используется.
+        Индекс можно обновить явной командой; при включенном worker изменения встреч также
+        обрабатываются из PostgreSQL outbox.
       </p>
       <div className="semantic-index-panel">
         <div className="integration-actions">
@@ -104,6 +106,10 @@ export function SemanticSearchPage() {
             <option value="yandex_email">Яндекс Почта</option>
             <option value="yandex_calendar">Яндекс Календарь</option>
             <option value="email">Демонстрационное письмо</option>
+            <option value="transcript_segment">Фрагмент транскрипции</option>
+            <option value="meeting_minutes">Протокол встречи</option>
+            <option value="meeting_decision">Решение</option>
+            <option value="meeting_action_item">Поручение</option>
           </select>
         </label>
         <button className="button button-primary" type="submit" disabled={searching || !query.trim()}>
@@ -127,7 +133,7 @@ export function SemanticSearchPage() {
               <time dateTime={result.source_timestamp}>
                 {new Date(result.source_timestamp).toLocaleString("ru-RU")}
               </time>
-              <Link to={`/sources/${result.source_id}`}>Открыть источник</Link>
+              <Link to={sourcePath(result)}>Открыть источник</Link>
             </div>
             {result.start_time !== null && result.end_time !== null ? (
               <p className="small muted">Фрагмент: {result.start_time.toFixed(1)}–{result.end_time.toFixed(1)} с</p>

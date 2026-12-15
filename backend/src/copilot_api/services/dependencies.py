@@ -7,7 +7,9 @@ from copilot_api.core.config import Settings
 from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
 from copilot_api.infrastructure.demo_repository import DemoDashboardRepository
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+from copilot_api.infrastructure.semantic.composite import CompositeSemanticSourceRepository
 from copilot_api.infrastructure.semantic.local import DemoSemanticSourceRepository
+from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
 from copilot_api.infrastructure.semantic.orchestration import SemanticIndexingService
 from copilot_api.infrastructure.semantic.postgres import PostgresSemanticSourceRepository
 from copilot_api.infrastructure.semantic.rag import AssistantContextBuilder
@@ -99,10 +101,15 @@ def _semantic_sources(request: Request, session: AsyncSession) -> SemanticSource
     settings = request.app.state.settings
     if settings.use_demo_repository:
         return DemoSemanticSourceRepository(DemoDashboardRepository())
-    return PostgresSemanticSourceRepository(
-        session,
-        settings.semantic_max_segment_chars,
-        settings.semantic_overlap_chars,
+    return CompositeSemanticSourceRepository(
+        [
+            PostgresSemanticSourceRepository(
+                session,
+                settings.semantic_max_segment_chars,
+                settings.semantic_overlap_chars,
+            ),
+            PostgresMeetingSemanticSourceRepository(session),
+        ]
     )
 
 
@@ -172,4 +179,5 @@ def get_assistant_service(
             settings.assistant_max_document_chars,
         ),
         DataOrigin.DEMO if settings.assistant_use_mock_provider else DataOrigin.LIVE,
+        not settings.use_demo_repository,
     )

@@ -32,6 +32,7 @@ class SemanticIndexResponse(SemanticApiModel):
     indexed_documents: int = Field(ge=0)
     deleted_vectors: int = Field(ge=0)
     indexed_vectors: int = Field(ge=0)
+    embedding_fingerprint: str | None = None
     data_origin: DataOrigin
 
 

@@ -47,7 +47,13 @@ def document(
 async def test_qdrant_lifecycle_and_owner_isolation() -> None:
     collection = f"test_rc6_{uuid4().hex}"
     async with httpx.AsyncClient(base_url=QDRANT_URL, timeout=5.0) as client:
-        store = QdrantVectorStore(QDRANT_URL, collection, 2, client=client)
+        store = QdrantVectorStore(
+            QDRANT_URL,
+            collection,
+            2,
+            client=client,
+            model_fingerprint="synthetic-model-v1",
+        )
         documents = [
             document("mail-1"),
             document("calendar-1", "yandex_calendar", content_hash="b" * 64),
@@ -79,7 +85,7 @@ async def test_qdrant_lifecycle_and_owner_isolation() -> None:
                 f"/collections/{collection}/points/scroll",
                 json={"limit": 100, "with_payload": False},
             )
-            assert len(scroll.json()["result"]["points"]) == 4
+            assert len(scroll.json()["result"]["points"]) == 5
 
             await store.delete(TENANT, OWNER, {"mail-1"})
             assert await store.content_hashes(TENANT, OWNER) == {
@@ -91,6 +97,16 @@ async def test_qdrant_lifecycle_and_owner_isolation() -> None:
             assert await store.content_hashes(TENANT, OTHER_OWNER) == {
                 documents[3].index_key: "a" * 64,
             }
+
+            wrong_model = QdrantVectorStore(
+                QDRANT_URL,
+                collection,
+                2,
+                client=client,
+                model_fingerprint="different-model",
+            )
+            with pytest.raises(VectorStoreConfigurationError, match="fingerprint mismatch"):
+                await wrong_model.upsert([document("wrong-model")], [[1.0, 0.0]])
 
             incompatible = QdrantVectorStore(QDRANT_URL, collection, 3, client=client)
             with pytest.raises(VectorStoreConfigurationError):

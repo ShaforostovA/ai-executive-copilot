@@ -1,6 +1,6 @@
 # RC6/RC8 — контракт семантического индексирования встреч
 
-Дата: 14.12.2026. Статус: зафиксированный Kimi baseline для Issue #13; Claude подтверждает совместимость перед RC8.2. Реализация изолированных адаптеров RC6 находится в `feat/kimi/rc6-semantic-providers`. Общие API и production Qdrant не включены.
+Дата: 15.12.2026. Статус: контракт реализован в `integration/kimi/rc6-rc8` на RC8 persistence !48. Общие search/RAG API включены как optional local candidate; production Qdrant/external APIs не вызывались.
 
 ## 1. Источник истины и границы
 
@@ -15,14 +15,13 @@ PostgreSQL остается источником истины для писем,
 ```text
 20261210_0004 (RC4+RC5 integration)
 └── rc8_20261214_0001 (RC8 persistence; предлагаемый уникальный ID)
-    └── rc6_20261214_0001 (semantic indexing outbox; отдельный будущий MR)
-        └── RC7 conversation history (после стабилизации RC6)
+    └── rc6_20261214_0001 (semantic indexing outbox + persistent conversation history)
 ```
 
-- RC8.2 ответвляется от фактического single head после integration merge; указанный ID не считается опубликованным.
-- RC8.2 не зависит от таблиц Qdrant/indexing outbox и не пишет в них.
-- RC6 persistence MR создает outbox после RC8 schema, выполняет backfill `READY` записей и добавляет producer hooks без изменения опубликованных RC8 migrations.
-- Параллельные heads и merge revisions заранее не создаются. Если фактический порядок MR изменится, следующая migration использует тогдашний единственный head через Issue #13.
+- RC8.2 опубликован как `rc8_20261214_0001` и является единственным parent RC6 revision.
+- RC8.2 не зависит от таблиц Qdrant/indexing outbox и не пишет в них напрямую.
+- RC6 persistence создает outbox/history после RC8 schema и подключает producer hooks без изменения опубликованных RC8 migrations. Backfill существующих sources выполняется явной reconciliation командой.
+- Параллельные heads отсутствуют. Следующая migration использует тогдашний единственный head через Issue #13.
 
 ## 3. PostgreSQL-модели RC8
 
@@ -33,8 +32,8 @@ PostgreSQL остается источником истины для писем,
 - `transcription_jobs`: UUID `id` и `recording_id`, owner fields, QUEUED/LEASED/RETRY/SUCCEEDED/FAILED/CANCELLED, attempts, lease owner/until, next_attempt_at, bounded error code и timestamps. Сырые provider errors, пути и текст встречи не сохраняются в error.
 - `transcript_segments`: стабильный UUID `id`, `recording_id`, `idx`, integer `start_ms/end_ms`, optional anonymous `speaker_label`, text, optional confidence и timestamps. `UNIQUE(recording_id, idx)`, checks `0 <= start_ms <= end_ms`.
 - `meeting_speakers`: только метки внутри записи и ручные display names; voice embeddings/биометрические профили запрещены.
-- `meeting_minutes`: recording 1:1 для актуальной версии, summary, JSONB decisions/action_items/open_questions, `schema_version`, generator и timestamps.
-- Каждый decision/action item в JSONB получает стабильный UUID `item_id`, сохраняемый при regenerate, если элемент не изменился. `due_date` заполняется только из явно подтвержденного срока; исходный `due_text` и source segment IDs сохраняются. Неоднозначный срок не преобразуется в выдуманную дату/timezone.
+- `meeting_minutes`: recording 1:1 для актуальной версии, summary/open_questions, `schema_version`, generator и timestamps.
+- `minutes_items`: отдельные decisions/action items со стабильным UUID `item_id`, kind/origin/review/edited flags, text, optional assignee/due fields и timestamps. Обычное редактирование сохраняет `item_id`; полная регенерация транскрипта использует DELETE+UPSERT по recording ID. `due_date` заполняется только из явно подтвержденного срока; исходный `due_text` и source segment IDs сохраняются. Неоднозначный срок не преобразуется в выдуманную дату/timezone.
 - `recording_consents`: факт согласия, версия текста, provider и время. Consent не включается в semantic metadata.
 
 Повторная обработка перезаписывает шаг в одной PostgreSQL transaction. Статус `READY` публикуется только после сохранения segments/minutes; частично сохраненный transcript не индексируется как готовый.
@@ -66,7 +65,8 @@ PostgreSQL остается источником истины для писем,
 
 - Общее: title или display label, если необходимы для citation.
 - Transcript: `segment_index`, `speaker_label`, optional `meeting_at`, `calendar_event_id`.
-- Minutes/decision/action: source segment UUIDs и optional `generated_by`.
+- Minutes/decision/action: source segment UUIDs, optional `generated_by`, `origin`, `review_status`, `edited`, `needs_review`; rejected items не индексируются.
+- Общее для mock transcripts: `mock_transcript=true`; такие результаты сохраняют DEMO origin.
 - Action: `due_date` ISO date, исходный `due_text`, `assignee` как неподтвержденный display text, `timezone` только если она действительно известна.
 - Нельзя: access tokens, credentials, cookies, storage keys, signed URLs, audio, consent details, полные тексты других segments, непроверенные provider payloads.
 
@@ -74,8 +74,8 @@ Qdrant payload содержит references/timestamps/hash/allowlisted metadata,
 
 ## 5. Index lifecycle и consistency
 
-1. Producer сохраняет источник в PostgreSQL. До RC6 outbox RC8 ничего дополнительно не делает.
-2. RC6 persistence добавляет transactional `semantic_index_jobs`: UPSERT/DELETE, organization/owner/source_type/source_id, attempts, lease/next_attempt и timestamps. RC8 hooks выполняют enqueue в той же transaction, что READY/delete.
+1. Producer сохраняет источник в PostgreSQL; RC8 hooks создают semantic job в той же transaction.
+2. `semantic_index_jobs` хранит UPSERT/DELETE, organization/owner/source_type/source_id, attempts, lease/next_attempt и timestamps.
 3. Indexer читает готовый источник owner-scoped, строит bounded batches только одного tenant/owner, вычисляет hashes и пропускает unchanged documents.
 4. Embeddings выполняются bounded batches с отдельным daily budget; OAuth не расходует embedding budget. Каждая HTTP attempt, включая 401/transient retry, расходует одну попытку.
 5. Upsert использует stable point IDs. Измененный decision получает новый hash, но сохраняет `item_id`, поэтому не создает duplicate.

@@ -18,7 +18,7 @@ from copilot_api.infrastructure.semantic.budget import (
     InMemoryEmbeddingBudget,
     build_embedding_budget,
 )
-from copilot_api.infrastructure.semantic.interfaces import EmbeddingProvider
+from copilot_api.infrastructure.semantic.interfaces import EmbeddingModelInfo, EmbeddingProvider
 
 
 class GigaChatEmbeddingProvider(GigaChatProvider, EmbeddingProvider):
@@ -44,6 +44,15 @@ class GigaChatEmbeddingProvider(GigaChatProvider, EmbeddingProvider):
                 "COPILOT_GIGACHAT_EMBEDDING_DIMENSION is required until a response defines it."
             )
         return self._dimension
+
+    @property
+    def model_info(self) -> EmbeddingModelInfo:
+        return EmbeddingModelInfo(
+            provider="gigachat",
+            model=self.settings.gigachat_embedding_model,
+            revision="1",
+            dimension=self.dimension,
+        )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

@@ -170,6 +170,43 @@ def _sha256(path: Path) -> str:
 # --- resource sampling ---------------------------------------------------------------------------
 
 
+def _windows_rss_mb() -> float:
+    if os.name != "nt":
+        return 0.0
+    import ctypes
+    from ctypes.wintypes import DWORD
+
+    class ProcessMemoryCounters(ctypes.Structure):
+        _fields_ = [
+            ("cb", DWORD),
+            ("PageFaultCount", DWORD),
+            *(
+                (name, ctypes.c_size_t)
+                for name in (
+                    "PeakWorkingSetSize",
+                    "WorkingSetSize",
+                    "QuotaPeakPagedPoolUsage",
+                    "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage",
+                    "QuotaNonPagedPoolUsage",
+                    "PagefileUsage",
+                    "PeakPagefileUsage",
+                )
+            ),
+        ]
+
+    counters = ProcessMemoryCounters()
+    counters.cb = ctypes.sizeof(counters)
+    get_process = ctypes.windll.kernel32.GetCurrentProcess
+    get_process.restype = ctypes.c_void_p
+    get_memory = ctypes.windll.psapi.GetProcessMemoryInfo
+    get_memory.argtypes = [ctypes.c_void_p, ctypes.c_void_p, DWORD]
+    get_memory.restype = ctypes.c_int
+    if get_memory(get_process(), ctypes.byref(counters), counters.cb):
+        return counters.PeakWorkingSetSize / (1024 * 1024)
+    return 0.0
+
+
 def _rss_mb() -> float:
     try:
         for line in Path("/proc/self/status").read_text().splitlines():
@@ -184,7 +221,7 @@ def _rss_mb() -> float:
     except ImportError:
         pass
     if resource is None:  # pragma: no cover - Windows without psutil
-        return 0.0
+        return _windows_rss_mb()
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
 

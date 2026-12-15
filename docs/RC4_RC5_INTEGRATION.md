@@ -101,3 +101,26 @@ Calendar adapter действительно выполняется и испол
 Стабилизация включает коммит !32, поэтому его изменения не создают конкурирующую CI configuration. Любой merge требует успешного обязательного CI. !42 по-прежнему нельзя объединять отдельно без merge revision, иначе `main` получит два Alembic heads.
 
 `feat/claude/rc8-persistence` создается от `integration/kimi/rc4-rc5@9678fe2` с parent `20261210_0004` и revision `rc8_20261214_0001`. Только после публикации этой persistence и повторной проверки graph создается отдельная RC6 integration с `rc6_20261214_0001` (indexing outbox/state) и последующей conversation history. Новых integration branches без RC8 persistence не требуется.
+
+## 8. Фактический граф финального объединения после публикации RC8.2
+
+Актуализация 15.12.2026:
+
+- !43 design `7b9f12963fac3349c5519e9762fdaba438ff0df9` и !44 core `d4313025a9d6c8131f2393dc044fd3cebd793b0c` являются ancestors !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`.
+- !47 actual source HEAD `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`; integration branch содержит !47 и !48 без переписывания их истории.
+- `integration/kimi/rc6-rc8` разрешает конфликт маршрутов `/search`, `/assistant`, `/meetings` merge commit `be539c9` и добавляет `rc6_20261214_0001` после `rc8_20261214_0001`.
+- RC6 semantic providers/search/stabilization не дублируются: !45, !46, !47 последовательно retarget на актуальный target после merge dependency. !43, !44 и !48 после включения их commits в финальный integration MR закрываются как merged-by-integration, а не объединяются повторно.
+
+```text
+!32 CI infrastructure
+└── RC4: !28 → !29 → !30 → !31 → !33
+    └── RC5: !35 → !36 → !37 → !38 → !39 → !40 → !41
+        └── атомарный RC4+RC5 integration MR: !42 + 20261210_0004
+            └── !34 → !45 → !46 → !47 (последовательный retarget)
+                └── финальный RC6/RC8 integration MR:
+                    !43 + !44 + !48 + conflict resolution + rc6_20261214_0001
+```
+
+Финальный MR должен merge в актуальный `main` только после green CI и отдельного разрешения владельца на включение Claude MR. Промежуточный merge !48 в конфликтующий !47 frontend не требуется. Один финальный MR атомарно вводит RC8 persistence и RC6 persistence, поэтому `main` не получает parallel heads или состояние без необходимой merge revision. Полный regression выполняется на итоговом merge result, а не только на отдельных stacked branches.
+
+CI `.gitlab-ci.yml` берется из объединенной конфигурации !32/!47 с PostgreSQL 17, Qdrant и FFmpeg; конкурирующий CI overlay из !48 не добавляется. Project-only self-hosted Runner по-прежнему не зарегистрирован, последние MR pipelines завершились `ci_quota_exceeded` до выполнения test jobs.

@@ -1,6 +1,6 @@
 # Фактический API contract backend/frontend
 
-Версия аудита: 14.12.2026, база RC4+RC5 integration `9678fe2`, RC6 providers и `feat/kimi/rc6-semantic-search` с RC6/RC7 routes.
+Версия аудита: 15.12.2026, база `integration/kimi/rc6-rc8` (RC4+RC5+RC6+RC7+RC8 persistence).
 
 Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
 
@@ -502,7 +502,7 @@ Conflicts, daily minutes, schedule summary и deadline flags (keyword heuristic 
 
 ### `POST /api/v1/semantic/index`
 
-Явный on-demand incremental/rebuild текущего пользователя, без durable background queue. Request:
+Явный on-demand incremental/rebuild текущего пользователя. RC8 changes также используют durable PostgreSQL outbox; optional worker включается `COPILOT_SEMANTIC_INDEX_WORKER_ENABLED=true`. Request:
 
 ```json
 {"mode":"incremental"}
@@ -517,11 +517,12 @@ Conflicts, daily minutes, schedule summary и deadline flags (keyword heuristic 
   "indexed_documents":1,
   "deleted_vectors":0,
   "indexed_vectors":2,
+  "embedding_fingerprint":"sha256-model-and-index-schema-fingerprint",
   "data_origin":"DEMO"
 }
 ```
 
-`source_documents` — число segments после нормализации/chunking; `indexed_documents` — new/changed embeddings; `deleted_vectors` — orphan/rebuild cleanup; `indexed_vectors` — итог после reconciliation. Mock runtime явно возвращает DEMO. Постоянная доставка indexing jobs не заявляется.
+`source_documents` — число segments после нормализации/chunking; `indexed_documents` — new/changed embeddings; `deleted_vectors` — orphan/rebuild cleanup; `indexed_vectors` — итог после reconciliation. `embedding_fingerprint` связывает provider/model/revision/dimension/index schema; несовместимая collection требует новую collection и rebuild. Mock runtime явно возвращает DEMO. PostgreSQL outbox сохраняет jobs после restart; включение фоновой обработки управляется отдельным flag.
 
 ### `POST /api/v1/semantic/search`
 
@@ -599,12 +600,12 @@ Response 200:
     "end_time":null
   }],
   "follow_up_question":null,
-  "history_persisted":false,
+  "history_persisted":true,
   "data_origin":"DEMO"
 }
 ```
 
-Ответ собирается из structured claims, все citation IDs проверяются против fresh authorized candidate map. При insufficient context возвращается явное сообщение и пустой `citations`; unsupported/invented citation → безопасная 503, а не ответ с выдуманным источником. Локальная history реализована через `ConversationRepository` в памяти процесса: `history_persisted=false`, после restart она не сохраняется. Persistent history migration отложена до согласованного RC8 head.
+Ответ собирается из structured claims, все citation IDs проверяются против fresh authorized candidate map. При insufficient context возвращается явное сообщение и пустой `citations`; unsupported/invented citation → безопасная 503, а не ответ с выдуманным источником. В PostgreSQL mode history хранится в `assistant_conversations`/`assistant_messages` с owner predicates, TTL и retention limits; `history_persisted=true`. Demo in-memory repository возвращает `false` и не сохраняет history после restart. Meeting citations сохраняют конкретный `source_type` документа и optional transcript timecodes.
 
 Errors: 401 auth, 403 CSRF, 404 conversation, 422 validation, 429 embedding/assistant/provider budget, 503 disabled или ungrounded/provider failure.
 
@@ -616,7 +617,7 @@ Typed client реализует auth/dashboard/source, `integrations`, Yandex `s
 
 RC4 frontend реализует typed Calendar client и все endpoints §10. Отдельная страница `/calendar` показывает day/week, upcoming, search/calendar filters, conflicts, daily load, meeting details и optional AI fields. Integration UI поддерживает Calendar connect/verify/selection/sync/revoke/scheduler. Просмотр events не вызывает CalDAV; source_id ведет на существующий internal source. Secrets не сохраняются в browser storage.
 
-RC6 `/search` предоставляет on-demand incremental/rebuild, source filters, DEMO/LIVE badges и internal source links. RC7 `/assistant` предоставляет suggested/follow-up questions, bounded local history, generation/error/insufficient states и citations с internal links. Browser не получает tenant/owner controls и не сохраняет server history или integration secrets.
+RC6 `/search` предоставляет on-demand incremental/rebuild, source filters, DEMO/LIVE badges и internal source links. RC7 `/assistant` предоставляет suggested/follow-up questions, PostgreSQL history в non-demo mode, generation/error/insufficient states и citations с internal links. Meeting sources открываются через `/meetings/{recording_id}`, остальные — `/sources/{source_id}`. Browser не получает tenant/owner controls или integration secrets.
 
 Для Claude RC5 notification integration фактические calendar fields/source_id и idempotency guidance зафиксированы в `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`. Live protocol — `docs/CALENDAR_LIVE_ACCEPTANCE.md`.
 

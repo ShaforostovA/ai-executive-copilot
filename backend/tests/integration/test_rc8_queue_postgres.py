@@ -115,25 +115,36 @@ async def test_rc3_to_rc4_rc5_to_rc8_upgrade_and_rollback_keep_existing_data(
         assert "meeting_recordings" not in tables and "calendar_events" not in tables
         assert await session.scalar(text("SELECT count(*) FROM users")) == 1
     alembic(rc8_migrated, "upgrade", "20261210_0004")  # RC4 + RC5 merged head
-    alembic(rc8_migrated, "upgrade", "head")  # RC8
+    alembic(rc8_migrated, "upgrade", "head")  # RC8 + RC6 persistence
     async with factory() as session:
         assert await session.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "rc8_20261214_0001"
+            "rc6_20261214_0001"
         )
+        assert await session.scalar(text("SELECT count(*) FROM semantic_index_jobs")) == 0
+        assert await session.scalar(text("SELECT count(*) FROM assistant_conversations")) == 0
         assert (
             await session.scalar(
                 text("SELECT count(*) FROM users WHERE id = :id"), {"id": principal.user_id}
             )
             == 1
         )
-    alembic(rc8_migrated, "downgrade", "-1")  # rollback of RC8 only
+    alembic(rc8_migrated, "downgrade", "-2")  # rollback RC6 and RC8 only
     async with factory() as session:
         tables = set(
             await session.scalars(
                 text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
             )
         )
-        assert not {"meeting_recordings", "transcription_jobs", "minutes_items"} & tables
+        assert (
+            not {
+                "meeting_recordings",
+                "transcription_jobs",
+                "minutes_items",
+                "semantic_index_jobs",
+                "assistant_conversations",
+            }
+            & tables
+        )
         assert {"calendar_events", "telegram_links", "users"} <= tables
     alembic(rc8_migrated, "upgrade", "head")
 

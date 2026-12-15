@@ -1,0 +1,119 @@
+import hashlib
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from copilot_api.infrastructure.semantic.indexing_jobs import IndexingJob, IndexingOperation
+from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
+from copilot_api.infrastructure.semantic.postgres_indexing_jobs import PostgresIndexingJobRepository
+from copilot_api.transcription.models import MeetingRecording
+
+_RECORDING_SOURCE_TYPE = "meeting_recording"
+
+
+class SemanticIndexHooks:
+    async def transcript_ready(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+    ) -> None:
+        await self._upsert(session, organization_id, owner_id, recording_id)
+
+    async def transcript_changed(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+    ) -> None:
+        await self._upsert(session, organization_id, owner_id, recording_id)
+
+    async def minutes_changed(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+    ) -> None:
+        await self._upsert(session, organization_id, owner_id, recording_id)
+
+    async def recording_deleted(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+    ) -> None:
+        await self._enqueue(
+            session,
+            organization_id,
+            owner_id,
+            recording_id,
+            IndexingOperation.DELETE,
+            hashlib.sha256(b"deleted-recording").hexdigest(),
+        )
+
+    async def _upsert(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+    ) -> None:
+        recording = (
+            await session.execute(
+                select(MeetingRecording).where(
+                    MeetingRecording.id == recording_id,
+                    MeetingRecording.organization_id == organization_id,
+                    MeetingRecording.owner_id == owner_id,
+                    MeetingRecording.status == "READY",
+                )
+            )
+        ).scalar_one_or_none()
+        if recording is None:
+            return
+        snapshots = await PostgresMeetingSemanticSourceRepository(session).get_sources(
+            organization_id,
+            owner_id,
+            {recording_id},
+        )
+        document_hashes = sorted(
+            document.content_hash for snapshot in snapshots for document in snapshot.documents
+        )
+        content_hash = hashlib.sha256("\n".join(document_hashes).encode("ascii")).hexdigest()
+        await self._enqueue(
+            session,
+            organization_id,
+            owner_id,
+            recording_id,
+            IndexingOperation.UPSERT,
+            content_hash,
+        )
+
+    async def _enqueue(
+        self,
+        session: AsyncSession,
+        organization_id: UUID,
+        owner_id: UUID,
+        recording_id: UUID,
+        operation: IndexingOperation,
+        content_hash: str,
+    ) -> None:
+        now = datetime.now(UTC)
+        await PostgresIndexingJobRepository(session).enqueue(
+            IndexingJob(
+                organization_id=organization_id,
+                owner_id=owner_id,
+                source_type=_RECORDING_SOURCE_TYPE,
+                source_id=str(recording_id),
+                operation=operation,
+                content_hash=content_hash,
+                next_attempt_at=now,
+                created_at=now,
+                updated_at=now,
+            )
+        )

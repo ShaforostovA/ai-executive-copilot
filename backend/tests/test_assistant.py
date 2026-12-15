@@ -15,7 +15,9 @@ from copilot_api.infrastructure.semantic.search import SemanticSearchService
 from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.schemas.assistant import (
     AssistantClaim,
+    AssistantCompletionRequest,
     AssistantCompletionResponse,
+    AssistantContextDocument,
     ConversationMessage,
 )
 from copilot_api.schemas.common import DataOrigin
@@ -213,3 +215,26 @@ async def test_conversation_ttl_message_limit_and_owner_isolation() -> None:
     now[0] = now[0].replace(minute=now[0].minute + 2)
     with pytest.raises(ConversationNotFoundError):
         await repository.get_or_create(TENANT, OTHER_OWNER, third.conversation_id)
+
+
+@pytest.mark.asyncio
+async def test_mock_assistant_recognizes_action_item_requests() -> None:
+    response = await MockAssistantProvider().complete(
+        AssistantCompletionRequest(
+            question="Какие поручения необходимо выполнить на этой неделе?",
+            documents=[
+                AssistantContextDocument(
+                    citation_id="citation-1",
+                    source_id=str(uuid4()),
+                    source_type="meeting_action_item",
+                    title="Synthetic meeting",
+                    content="Поручение: Мария, подготовь медиаплан до 12.12.",
+                    source_timestamp=TIMESTAMP,
+                    segment_id=str(uuid4()),
+                )
+            ],
+            history=[],
+        )
+    )
+    assert not response.insufficient_context
+    assert response.claims[0].citation_ids == ["citation-1"]

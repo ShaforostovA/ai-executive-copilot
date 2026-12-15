@@ -4,6 +4,7 @@ from collections import Counter
 from uuid import UUID
 
 from copilot_api.infrastructure.semantic.interfaces import (
+    EmbeddingModelInfo,
     EmbeddingProvider,
     SemanticDocument,
     SemanticResult,
@@ -19,6 +20,15 @@ class MockEmbeddingProvider(EmbeddingProvider):
     @property
     def dimension(self) -> int:
         return self._dimension
+
+    @property
+    def model_info(self) -> EmbeddingModelInfo:
+        return EmbeddingModelInfo(
+            provider="deterministic-mock",
+            model="token-hash-v1",
+            revision="1",
+            dimension=self.dimension,
+        )
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         self.calls += 1
@@ -36,9 +46,14 @@ class MockEmbeddingProvider(EmbeddingProvider):
 
 
 class InMemoryVectorStore(VectorStore):
-    def __init__(self, dimension: int = 16) -> None:
+    def __init__(self, dimension: int = 16, model_fingerprint: str | None = None) -> None:
         self.dimension = dimension
+        self._model_fingerprint = model_fingerprint
         self.records: dict[tuple[UUID, UUID, str], tuple[SemanticDocument, list[float]]] = {}
+
+    @property
+    def model_fingerprint(self) -> str | None:
+        return self._model_fingerprint
 
     async def upsert(
         self,

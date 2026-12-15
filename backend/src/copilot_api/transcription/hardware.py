@@ -64,6 +64,32 @@ def _cgroup_memory_mb(read: FileReader) -> int | None:
     return None
 
 
+def _windows_memory_mb() -> tuple[int, int]:
+    if os.name != "nt":
+        return 0, 0
+    import ctypes
+    from ctypes.wintypes import DWORD
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", DWORD),
+            ("dwMemoryLoad", DWORD),
+            ("ullTotalPhys", ctypes.c_uint64),
+            ("ullAvailPhys", ctypes.c_uint64),
+            ("ullTotalPageFile", ctypes.c_uint64),
+            ("ullAvailPageFile", ctypes.c_uint64),
+            ("ullTotalVirtual", ctypes.c_uint64),
+            ("ullAvailVirtual", ctypes.c_uint64),
+            ("ullAvailExtendedVirtual", ctypes.c_uint64),
+        ]
+
+    status = MemoryStatus()
+    status.dwLength = ctypes.sizeof(status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return 0, 0
+    return status.ullTotalPhys // (1024 * 1024), status.ullAvailPhys // (1024 * 1024)
+
+
 def _meminfo_mb(read: FileReader) -> tuple[int, int]:
     total = available = 0
     for line in (read("/proc/meminfo") or "").splitlines():
@@ -73,6 +99,8 @@ def _meminfo_mb(read: FileReader) -> tuple[int, int]:
             total = int(value) // 1024
         elif name == "MemAvailable" and value.isdigit():
             available = int(value) // 1024
+    if total == 0:
+        return _windows_memory_mb()
     return total, available or total
 
 

@@ -24,7 +24,7 @@ class VerifiedSemanticResult(BaseModel):
     def to_hit(self) -> SemanticSearchHit:
         return SemanticSearchHit(
             source_id=self.source.source_id,
-            source_type=self.source.source_type,
+            source_type=self.document.source_type,
             title=self.source.title,
             snippet=snippet_from_content(self.document.content),
             score=self.score,
@@ -132,9 +132,9 @@ class SemanticSearchService:
         snapshots = await self.sources.list_sources(organization_id, owner_id)
         candidates = []
         for snapshot in snapshots:
-            if source_types and snapshot.source.source_type not in source_types:
-                continue
             for document in snapshot.documents:
+                if source_types and document.source_type not in source_types:
+                    continue
                 score = lexical_relevance_score(
                     query,
                     document.source_type,

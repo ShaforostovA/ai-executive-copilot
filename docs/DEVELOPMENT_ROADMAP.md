@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Актуализировано: 14.12.2026. Организация: Kimi ведет integration/RC6/RC7/CI, Claude Code ведет RC8 и ранее реализованный RC5 scope.
+Актуализировано: 15.12.2026. Организация: Kimi ведет integration/RC6/RC7/CI, Claude Code ведет RC8 и ранее реализованный RC5 scope.
 
 ## 1. Завершенная база
 
@@ -108,24 +108,30 @@ Claude Code параллельно отвечает за Telegram transport, acc
 
 `docs/architecture/RC6_SEMANTIC_MEMORY.md` фиксирует PostgreSQL source of truth, optional Qdrant payload tenant partition, managed/local embeddings, incremental index/delete/rebuild и resource limits. !45 реализует providers; Draft MR **!46** (`feat/kimi/rc6-semantic-search`, commit `e2a283afb7d77970ceccfd4f18471d2a7a98d47d`) добавляет mappers, normalization/chunking, on-demand reconciliation и authorized `/semantic/index` + `/semantic/search` с frontend `/search`. Все results повторно проверяются через PostgreSQL organization/owner/hash.
 
-Persistent indexing outbox отсутствует; используется заменяемая локальная orchestration без заявления надежной фоновой доставки. Production Qdrant deployment и real GigaChat Embeddings не выполнялись. Russian mock benchmark и production quality gate задокументированы в `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
+PostgreSQL indexing outbox реализован в `integration/kimi/rc6-rc8` после опубликованного RC8 persistence. До его включения использовалась заменяемая локальная orchestration. Production Qdrant deployment и real GigaChat Embeddings не выполнялись. Russian mock benchmark и production quality gate задокументированы в `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
 
 `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md` и Issue #13 фиксируют порядок RC8 schema → RC6 indexing outbox и stable `recording_id/segment_id/item_id`. `docs/RC8_SEMANTIC_HANDOFF.md` — следующий этап Claude без изменения его веток Kimi.
 
 ## 10. RC7 Dialogue assistant — локальный read-only candidate
 
-`docs/architecture/RC7_DIALOGUE_ASSISTANT.md` и Issue #14 описывают реализованный RAG: bounded retrieval/context, fresh PostgreSQL reads, structured claims/citations, insufficient context, prompt-injection isolation, separate budgets и `ConversationRepository` с in-memory history. Frontend `/assistant` поддерживает suggested/follow-up questions, citations и честное `history_persisted=false`. Внешние действия отсутствуют.
+`docs/architecture/RC7_DIALOGUE_ASSISTANT.md` и Issue #14 описывают реализованный RAG: bounded retrieval/context, fresh PostgreSQL reads, structured claims/citations, insufficient context, prompt-injection isolation, separate budgets и `ConversationRepository`. В non-demo mode history и JSONB citations сохраняются в PostgreSQL; demo in-memory history честно возвращает `history_persisted=false`. Frontend `/assistant` поддерживает suggested/follow-up questions и meeting/mail citations. Внешние действия отсутствуют.
 
-Persistent conversation history и indexing outbox создаются только после согласования следующего single Alembic head с RC8. Production semantic/assistant defaults disabled; mock providers production-запрещены. Live GigaChat quality/acceptance и RC8 остаются отдельными этапами.
+Persistent conversation history и indexing outbox созданы одной revision `rc6_20261214_0001` после `rc8_20261214_0001`; параллельные heads отсутствуют. Production semantic/assistant defaults disabled; mock providers production-запрещены. Live GigaChat quality/acceptance и production RC8 остаются отдельными этапами.
 
 ## 11. Stabilization и persistence preparation
 
-`feat/kimi/rc6-rc7-stabilization` (Draft MR **!47**, implementation `4e80ebcd733942a8dadf619985b55a45f3dad1b1`) добавляет adversarial grounding checks, bounded in-memory history и `IndexingJobRepository`/worker с generation-based stale protection. Persistent outbox/history не создаются до RC8 persistence head. `docs/architecture/RC6_INDEXING_OUTBOX.md` фиксирует contract.
+`feat/kimi/rc6-rc7-stabilization` (Draft MR **!47**, actual source HEAD `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`) добавляет adversarial grounding checks, bounded in-memory history и `IndexingJobRepository`/worker с generation-based stale protection. RC8 persistence опубликован в !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; PostgreSQL outbox/history реализованы следующей integration branch. `docs/architecture/RC6_INDEXING_OUTBOX.md` фиксирует фактический contract.
 
 `docs/LOCAL_EMBEDDING_BENCHMARK.md` содержит реальные E5/MiniLM metrics на отдельных calibration/evaluation fixtures, licenses, model sizes, latency и RAM. Mock benchmark не повторяется без причин. Production quality acceptance и расширенный held-out набор остаются отдельными задачами.
 
 Единая CI configuration включает !32 caching/rules/auto-cancel, все backend integration, PostgreSQL 17, Qdrant и pinned FFmpeg на Debian 13. Merge plan — `docs/RC4_RC5_INTEGRATION.md` §7.
 
-## 12. Definition of Done
+## 12. RC6/RC8 persistence и финальная integration candidate
+
+`integration/kimi/rc6-rc8` содержит !47 и !48 с сохранением истории Claude, merge conflict resolution для mail/calendar/search/assistant/meetings routes и линейную migration `rc6_20261214_0001`. Реализованы RC8 mappers, transactional outbox, retry/lease/fencing, deletion compensation, PostgreSQL history/citations и optional mock/local worker. E5 выбран предварительным optional candidate с model/index fingerprint; production dependency и downloads не добавляются.
+
+Следующие шаги: финальный integration MR без duplicate merges !43/!44/!48, регистрация project runner по единому runbook и полный CI на merge result. Merge остается за владельцем. Дополнительные hardening задачи: автоматическое heartbeat продление для длительных embedding jobs, расширенный held-out quality benchmark и production capacity/live acceptance без mock.
+
+## 13. Definition of Done
 
 Готово = соответствующий небольшой MR + self-review + tests на итоговом diff + актуальные docs + зеленый CI + merge в пределах разрешения + обновленный `main` и mirror check. Mock-tested не называть live-подтвержденным; endpoint не называть завершенным пользовательским сценарием.

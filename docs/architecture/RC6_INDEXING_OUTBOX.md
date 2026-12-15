@@ -1,8 +1,8 @@
-# RC6 indexing outbox — независимый persistence contract
+# RC6 indexing outbox и persistent assistant history
 
-Дата: 14.12.2026. Статус: mock repository + worker, **без Alembic migration и durable PostgreSQL queue**. PostgreSQL implementation ожидает согласованный RC8 head `rc8_20261214_0001`, затем создается `rc6_20261214_0001`.
+Дата: 15.12.2026. Статус: PostgreSQL implementation в `integration/kimi/rc6-rc8`, revision `rc6_20261214_0001` после `rc8_20261214_0001`. Background worker default disabled и включается `COPILOT_SEMANTIC_INDEX_WORKER_ENABLED=true`.
 
-## 1. Job model
+## 1. Job model и PostgreSQL guarantees
 
 `IndexingJobRepository` и `IndexingJob` описывают:
 
@@ -12,11 +12,23 @@
 - `attempts`, `max_attempts`, `next_attempt_at`;
 - `lease_owner`, `lease_until`, `created_at`, `updated_at`.
 
-`InMemoryIndexingJobRepository` реализует idempotent enqueue, active-job coalescing, lease/heartbeat, expired lease recovery и owner-isolated source keys. PostgreSQL implementation должна использовать `FOR UPDATE SKIP LOCKED`, уникальные active constraints и те же generation semantics.
+`semantic_source_generations` хранит текущую generation каждого owner/source. `semantic_index_jobs` имеет partial unique index для одной active задачи на source. `PostgresIndexingJobRepository` использует atomic generation UPSERT, `FOR UPDATE SKIP LOCKED`, lease owner/generation fencing, bounded attempts, exponential backoff и expired lease recovery.
 
-## 2. Generation и удаление
+Dedicated worker использует transaction-per-operation и уникальный lease owner ID. Это исключает удержание row locks read transaction между `is_current()` и `complete()`. RC8 hooks наоборот присоединяются к уже открытой transaction вызывающего repository и не коммитят её самостоятельно.
 
-На новую измененную UPSERT/DELETE задачу generation увеличивается. Повтор той же операции с тем же `content_hash` не создает duplicate job и не увеличивает generation. DELETE имеет приоритет через новую generation.
+## 2. Атомарность RC8 и content versions
+
+`transcript_ready`, `transcript_changed`, `minutes_changed` и `recording_deleted` создают job в той же `AsyncSession` и PostgreSQL transaction, что изменение RC8. Rollback изменения откатывает и outbox job. RC8 не вызывает Qdrant напрямую.
+
+Все события одной записи используют job `source_type=meeting_recording`, `source_id=recording_id`, поэтому UPSERT и DELETE имеют общую generation sequence. Job hash вычисляется по hashes всех актуальных semantic documents: редактирование summary/items/speakers создает новую версию даже если `recording.updated_at` не изменился.
+
+`PostgresMeetingSemanticSourceRepository` читает только `READY` recordings текущего organization/owner. Он маппит transcript segments, minutes, decisions и action items, сохраняет segment/item IDs и timecodes. `rejected` items исключаются. `transcript_provider=mock` преобразуется в `metadata.mock_transcript=true`; synthetic transcript не выдается за LIVE.
+
+Обработка UPSERT делает DELETE+UPSERT по recording ID, чтобы удалить orphan segments/items после полной регенерации. Обычное редактирование сохраняет stable segment/item IDs.
+
+## 3. Generation, retry и удаление
+
+На новую измененную UPSERT/DELETE задачу generation увеличивается. Повтор той же операции с тем же `content_hash` не создает duplicate job и не увеличивает generation. DELETE получает новую generation.
 
 Worker проверяет generation/lease до обработки и после нее:
 
@@ -25,27 +37,22 @@ Worker проверяет generation/lease до обработки и после
 - stale UPSERT при более новом UPSERT не удаляет vector новой версии;
 - финальное состояние удаленной записи не восстанавливается запоздавшим worker.
 
-`IndexingWorker` поддерживает bounded attempts, exponential backoff, lease recovery и явные STALE/RETRY/FAILED/SUCCEEDED outcomes. Тест с блокирующим stale UPSERT подтверждает, что после последующего DELETE vector остается удаленным.
+Временные Qdrant/GigaChat failures преобразуются в retry/backoff; остальные failures получают FAILED. PostgreSQL integration tests покрывают concurrent `SKIP LOCKED` claims, expired lease recovery, rollback atomicity, real RC8 worker processing и блокирующую deletion race. Heartbeat contract реализован в repository; автоматическое продление lease длительной embedding задачи остается отдельным hardening пунктом, fencing и recovery сохраняются.
 
-## 3. Будущая PostgreSQL transaction
+Qdrant side effects не входят в PostgreSQL transaction. Гарантия — at-least-once processing с idempotent point IDs и компенсацией, а не распределенная exactly-once transaction. Fresh PostgreSQL reads дополнительно отбрасывают stale/unauthorized vectors при search/RAG.
 
-После RC8 persistence:
+## 4. Backfill и reconciliation
 
-- `READY` и соответствующая semantic UPSERT job пишутся в одной transaction;
-- удаление записи и owner-scoped semantic DELETE job пишутся в одной transaction;
-- RC8 не вызывает Qdrant напрямую;
-- worker читает PostgreSQL source of truth, а не payload старого события;
-- full regeneration выполняет DELETE+UPSERT по `recording_id`, обычное редактирование сохраняет segment IDs;
-- backfill и reconciliation создают недостающие jobs и убирают orphan vectors.
+Явный `POST /semantic/index` выполняет per-owner incremental/rebuild, удаляет orphan vectors и восстанавливает missing/changed documents из PostgreSQL. Qdrant остается rebuildable индексом. Автоматический периодический backfill всех sources в outbox не заявляется; восстановление индекса выполняется явной reconciliation командой.
 
-Новые migrations не создаются до фактического RC8 head и повторной сверки graph в Issue #13.
+## 5. Persistent assistant history
 
-## 4. In-memory conversation retention
+`assistant_conversations` и `assistant_messages` хранят history и JSONB citations в PostgreSQL mode. Каждый get/append содержит organization/owner predicates; чужой conversation возвращает `ConversationNotFoundError` и HTTP 404.
 
-`InMemoryConversationRepository` теперь ограничивает:
+- TTL вычисляется от последнего message; просроченный conversation недоступен.
+- `assistant_max_conversations` ограничивает число conversations **на владельца** и вытесняет least-recently-updated.
+- `assistant_max_messages_per_conversation` ограничивает retained messages.
+- Citations сохраняют конкретный document `source_type`, segment/item ID и optional transcript timecodes.
+- `history_persisted=true` только для PostgreSQL repository. Demo in-memory repository возвращает `false`.
 
-- число conversations через `assistant_max_conversations`;
-- число сообщений через `assistant_max_messages_per_conversation`;
-- TTL через `assistant_conversation_ttl_seconds`.
-
-Старые conversations удаляются по `updated_at`; переполнение вытесняет least-recently-updated. Owner/organization проверяются на каждом get/append, вытесненный/просроченный conversation возвращает 404. Persistent history по-прежнему отсутствует и `history_persisted=false`.
+Integration tests проверяют retention, isolation, JSONB timecodes и RC6 downgrade/upgrade с сохранением существующих users/source messages/analysis results.

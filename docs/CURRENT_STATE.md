@@ -1,6 +1,26 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 14.12.2026.
+Дата актуализации: 15.12.2026.
+
+## Актуальный RC4+RC5+RC6+RC7+RC8 integration candidate
+
+Текущая ветка — `integration/kimi/rc6-rc8`. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. `main` и GitHub mirror остаются `7cfb7826a17631f8d04a9848702295e4a173b688`.
+
+Реализованы RC8 semantic mappers для transcript/minutes/decision/action, stable segment/item IDs и timecodes; transactional PostgreSQL outbox с generations, SKIP LOCKED, retry/backoff, lease recovery/fencing и deletion compensation; PostgreSQL conversation history с owner isolation, TTL/retention и JSONB citations. RC8 hooks используют исходную RC8 transaction; rejected items не индексируются, mock transcripts сохраняют DEMO metadata. Qdrant не является источником полномочий.
+
+`multilingual-e5-small` — предварительный optional candidate, не production dependency. Model/revision/dimension/index schema входят в fingerprint; несовместимые embeddings не смешиваются, downloads production-запрещены. GigaChat Embeddings сохранен как альтернатива. Synthetic benchmark не является production quality acceptance.
+
+Единый Alembic graph: `20261210_0004 → rc8_20261214_0001 → rc6_20261214_0001`. Clean/RC3/RC4/RC5 upgrades, downgrade/upgrade и сохранение users/source messages/analysis results проверены на одноразовых PostgreSQL 17 databases. Опубликованные RC4/RC5/RC8 migrations не изменялись.
+
+Regression на итоговом коде: **417 backend tests passed**, **119 Vitest passed**, **32 Playwright desktop/mobile passed**, всего **568 passed**. Backend дополнительно имеет 4 intentional/optional skips; 4 external live E2E не запускались. Ruff/format/compileall/pip check, ESLint/TypeScript/build, Docker builds, Compose validation и `npm audit 0` — PASS. HTTP RC8→outbox→search→AI citation и follow-up после restart подтверждены на synthetic meeting; DELETE jobs оставляют пустой search.
+
+Локальный demo launcher запускает PostgreSQL, mock mail/calendar/GigaChat, semantic worker, Telegram mock и transcription worker. Он не вызывает внешние API и не скачивает E5. В старом local-demo volume обнаружен и исправлен schema drift отсутствующей RC5 `meeting_lead_minutes` по опубликованному DDL; чистые migrations этой проблемы не имеют.
+
+Dedicated project runner по-прежнему не зарегистрирован; последние pipelines завершились `ci_quota_exceeded` до test jobs. Merge запрещен до green CI и отдельного разрешения владельца. Исполнимый merge graph без duplicate !43/!44/!48 — `docs/RC4_RC5_INTEGRATION.md` §8. Единая инструкция владельцу — `docs/SELF_HOSTED_RUNNER.md`.
+
+Оставшиеся hardening/acceptance задачи: автоматическое heartbeat продление длительных embedding jobs, расширенный held-out benchmark, production Qdrant/resource review и live GigaChat/Yandex/Telegram/STT acceptance. Grounding guard остается conservative heuristic, а не полной защитой от галлюцинаций/prompt injection.
+
+## Исторический snapshot 14.12.2026
 
 База текущей RC6/RC7 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768`, RC6/RC7 candidate и `feat/kimi/self-hosted-runner`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
 

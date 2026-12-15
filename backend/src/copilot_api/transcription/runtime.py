@@ -170,7 +170,7 @@ class SubprocessPipeline:
             while outcome is None and not closed:
                 if cancel.cancelled:
                     raise TranscriptionCancelledError(cancel.reason or "cancelled")
-                while outcome is None and receiver.poll():
+                while outcome is None and _poll(receiver):
                     try:
                         message = receiver.recv()
                     except (EOFError, OSError):  # the child exited (or was killed)
@@ -181,7 +181,7 @@ class SubprocessPipeline:
                     elif message[0] in ("result", "error"):
                         outcome = message
                 if outcome is None and not closed and not process.is_alive():
-                    closed = not receiver.poll()
+                    closed = not _poll(receiver)
                 if outcome is None and not closed:
                     await asyncio.sleep(self.poll_seconds)
         except BaseException:
@@ -202,6 +202,13 @@ class SubprocessPipeline:
         if outcome[1] not in _ERRORS:
             error.code = outcome[1] if outcome[1] != "unknown" else "unknown"
         raise error
+
+
+def _poll(receiver: Any) -> bool:
+    try:
+        return receiver.poll()
+    except (EOFError, OSError):
+        return False
 
 
 def _kill(process: Any) -> None:

@@ -98,7 +98,11 @@ class AudioStorage:
         self.ensure_layout()
         target = self.part_path(upload_token)
         limit = min(expected_bytes, limits.max_bytes)
-        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = os.open(
+            target,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
         received = 0
         head = bytearray()
         audio_format: AudioFormat | None = None

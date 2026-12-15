@@ -12,6 +12,7 @@ from copilot_api.infrastructure.semantic.interfaces import (
 )
 
 _POINT_NAMESPACE = UUID("55555555-5555-4555-8555-555555555555")
+_METADATA_POINT_ID = uuid5(_POINT_NAMESPACE, "semantic-index-metadata")
 
 
 class VectorStoreError(Exception):
@@ -39,6 +40,7 @@ class QdrantVectorStore(VectorStore):
         retry_max_seconds: float = 1.0,
         timeout_seconds: float = 5.0,
         sleeper: Callable[[float], None] | None = None,
+        model_fingerprint: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.collection = collection
@@ -53,6 +55,11 @@ class QdrantVectorStore(VectorStore):
         self.retry_max_seconds = retry_max_seconds
         self.sleeper = sleeper
         self.retry_count = 0
+        self._model_fingerprint = model_fingerprint
+
+    @property
+    def model_fingerprint(self) -> str | None:
+        return self._model_fingerprint
 
     @classmethod
     def from_settings(
@@ -60,6 +67,7 @@ class QdrantVectorStore(VectorStore):
         settings: Settings,
         dimension: int,
         client: httpx.AsyncClient | None = None,
+        model_fingerprint: str | None = None,
     ) -> "QdrantVectorStore":
         return cls(
             str(settings.qdrant_url),
@@ -68,6 +76,7 @@ class QdrantVectorStore(VectorStore):
             client=client,
             max_concurrent=settings.qdrant_max_concurrent,
             timeout_seconds=settings.qdrant_timeout_seconds,
+            model_fingerprint=model_fingerprint,
         )
 
     async def __aenter__(self) -> "QdrantVectorStore":
@@ -233,9 +242,52 @@ class QdrantVectorStore(VectorStore):
                         f"/collections/{self.collection}/index",
                         json={"field_name": field, "field_schema": {"type": "keyword"}},
                     )
+                await self._ensure_model_metadata()
             except (KeyError, TypeError, ValueError) as exc:
                 raise VectorStoreConfigurationError("Invalid Qdrant collection metadata") from exc
             self._collection_ready = True
+
+    async def _ensure_model_metadata(self) -> None:
+        if self._model_fingerprint is None:
+            return
+        existing = await self._request(
+            "GET",
+            f"/collections/{self.collection}/points/{_METADATA_POINT_ID}",
+            allow_not_found=True,
+        )
+        if existing is not None:
+            if (
+                existing["result"]["payload"].get("embedding_fingerprint")
+                != self._model_fingerprint
+            ):
+                raise VectorStoreConfigurationError("Embedding model fingerprint mismatch")
+            return
+        page = await self._request(
+            "POST",
+            f"/collections/{self.collection}/points/scroll",
+            json={"limit": 1, "with_payload": False},
+        )
+        if page.get("result", {}).get("points"):
+            raise VectorStoreConfigurationError(
+                "Cannot verify embedding model of legacy vectors; rebuild into a new collection"
+            )
+        await self._request(
+            "PUT",
+            f"/collections/{self.collection}/points?wait=true",
+            json={
+                "points": [
+                    {
+                        "id": str(_METADATA_POINT_ID),
+                        "vector": [0.0] * self.dimension,
+                        "payload": {
+                            "source_id": "embedding",
+                            "source_type": "index_metadata",
+                            "embedding_fingerprint": self._model_fingerprint,
+                        },
+                    }
+                ]
+            },
+        )
 
     async def _request(
         self,

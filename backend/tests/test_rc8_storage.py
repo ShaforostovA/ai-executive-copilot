@@ -56,7 +56,8 @@ def test_receive_counts_bytes_whatever_the_chunking(storage, tmp_path, sizes) ->
         )
     )
     assert received.size_bytes == len(data) and received.part_path.read_bytes() == data
-    assert oct(received.part_path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":
+        assert oct(received.part_path.stat().st_mode & 0o777) == "0o600"
     final = storage.commit(received.part_path, uuid4(), uuid4())
     assert final.read_bytes() == data and not received.part_path.exists()
 

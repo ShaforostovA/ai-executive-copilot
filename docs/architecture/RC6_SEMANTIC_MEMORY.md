@@ -1,6 +1,6 @@
 # RC6 Semantic Memory — Qdrant и embeddings
 
-Статус: architecture + isolated providers, PostgreSQL source mappers, on-demand indexing/reconciliation и authorized semantic search API/frontend. Нет production Qdrant deployment, durable indexing outbox, persistent history, новых migrations или real embedding calls. PostgreSQL остается источником истины. Telegram и AI-стенографист не входят в этот scope. Контракт RC8 — `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, RC7 — `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
+Статус: integrated providers, mail/calendar/RC8 source mappers, on-demand reconciliation, authorized semantic search/RAG API и PostgreSQL outbox/history в `integration/kimi/rc6-rc8`. Production Qdrant deployment и real embedding calls не выполнялись. PostgreSQL остается источником истины. Контракт RC8 — `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, RC7 — `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
 
 ## 1. Цели и границы
 
@@ -37,7 +37,7 @@ Resource profile для будущего VPS:
 
 **TLS certificate validation всегда включена.** Не использовать встречающийся в примерах `verify_ssl_certs=False`. GigaChat credentials не попадают в Qdrant payload/logs. Реальные embeddings не вызывались.
 
-Local model не добавляется в dependencies сейчас. Нельзя незаметно скачивать его в production или запускать тяжелый PyTorch runtime на VPS без отдельного обоснования.
+`multilingual-e5-small` выбран предварительным optional candidate по synthetic benchmark, не production dependency. Model name/revision/dimension/index schema входят в fingerprint; несовместимые embeddings не смешиваются, смена модели требует новую collection и rebuild. `SentenceTransformerEmbeddingWorker` загружает локальные веса лениво, downloads по умолчанию запрещены, E5 запрещен в production settings. Реальный held-out quality/capacity acceptance остается отдельной задачей.
 
 ## 4. Data model и tenant isolation
 
@@ -78,7 +78,7 @@ Qdrant может быть временно недоступен без поте
 - При смене embedding model/dimension создается новая collection и выполняется controlled backfill; старая не удаляется до проверки.
 - При потере Qdrant index создается заново из PostgreSQL. Restore PostgreSQL не считается готовым, пока reconciliation не завершен.
 
-## 7. Изолированные abstractions
+## 7. Реализованные abstractions
 
 Изолированные компоненты без production wiring:
 
@@ -91,7 +91,7 @@ Qdrant может быть временно недоступен без поте
 - `SemanticMemoryService`: incremental index, source-filtered search, delete/rebuild и `IndexingMetrics`;
 - `MockEmbeddingProvider` и `InMemoryVectorStore`: deterministic local tests, dimension validation и tenant/owner filters.
 
-Они не подключены к FastAPI/Compose и не меняют production runtime. Реальные GigaChat Embeddings не вызывались; Qdrant проверяется только отдельным disposable Docker container с synthetic vectors. PostgreSQL mappers, indexing outbox/worker, public search API и production deployment остаются следующими MR после согласованной integration base.
+Они подключены к FastAPI как optional development/test candidate; production defaults выключены. Реальные GigaChat Embeddings не вызывались; Qdrant проверяется только отдельным disposable Docker container с synthetic vectors. Добавлены mail/calendar/RC8 mappers, PostgreSQL outbox/worker, persistent history и public search/RAG API. Production deployment остается отдельным этапом после CI и acceptance.
 
 ## 8. Обязательные checks перед RC6 implementation
 
@@ -108,7 +108,7 @@ Qdrant может быть временно недоступен без поте
 
 `PostgresSemanticSourceRepository` читает `SourceMessage` только с organization/owner predicates и дополняет calendar content фактическими start/end/timezone/location/status из `CalendarEventRecord`. Нормализация Unicode/whitespace, bounded segmentation и canonical SHA-256 реализованы в `semantic/sources.py`.
 
-`SemanticIndexingService` выполняет явный incremental/rebuild, orphan cleanup и bounded batches с per-owner local lock. Это заменяемая локальная orchestration, а не durable queue: после restart незавершенная доставка не гарантируется. Persistent outbox будет отдельной migration после RC8 single head.
+`SemanticIndexingService` выполняет явный incremental/rebuild, orphan cleanup и bounded batches с per-owner local lock. RC8 producer changes дополнительно используют durable PostgreSQL outbox из `rc6_20261214_0001`; optional worker обрабатывает jobs с retry/lease/fencing. Heartbeat продление длительной embedding задачи и автоматический periodic backfill остаются hardening задачами.
 
 `POST /semantic/index` запускает orchestration вручную. `POST /semantic/search` сначала получает candidates, затем повторно загружает PostgreSQL sources и принимает только совпадающие content hashes. Удаленные/измененные/unauthorized documents исключаются. Qdrant content не используется для authorization или response snippets.
 

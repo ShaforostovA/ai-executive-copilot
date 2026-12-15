@@ -1,8 +1,8 @@
 # Handoff — координация Kimi и Claude
 
-Дата: 14.12.2026.
+Дата: 15.12.2026.
 
-База текущей RC6 работы: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768` + RC6 architecture `67bcff1`. Ветка `feat/kimi/rc6-semantic-providers` не изменяет `main` и рабочие ветки Claude.
+База текущей интеграции: `integration/kimi/rc6-rc8` = !47 + RC8 persistence !48 + RC6 persistence. Ветка не изменяет `main` и рабочие ветки Claude.
 
 VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет integration/RC6/RC7/CI, Claude — RC8 transcription/minutes/worker/UI. Общие API/DB/scheduler dependencies согласуются через GitLab Issues; обязательный CI остается условием merge.
 
@@ -201,7 +201,19 @@ Regression: **172 backend unit + 88 integration + 105 Vitest + 30 Playwright = 3
 
 CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:changes для MR/branches и полный suite для main/tags. Secret detection/E2E сохранены, ci.skip запрещен. MR не объединяются до успешного CI. Владелец регистрирует Runner по runbook. Единая CI configuration также включает Qdrant integration и FFmpeg/FFprobe для RC8 media tests.
 
-## 20. Как продолжить
+## 20. RC6/RC8 persistence — актуальный integration handoff
+
+Актуальные inputs: !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b`; !48 уже содержит !43 `7b9f129` и !44 `d431302`. Integration merge `be539c9` сохраняет `/search`, `/assistant`, `/meetings` и прежние routes. Финальный MR публикуется отдельно; merge и закрытие stacked MR выполняет владелец после green CI.
+
+`rc6_20261214_0001` следует за `rc8_20261214_0001` и создает `semantic_source_generations`, `semantic_index_jobs`, `assistant_conversations`, `assistant_messages`. Реализованы атомарные RC8 hooks, mappers, DELETE+UPSERT по recording ID, retry/backoff, lease recovery/fencing и persistent JSONB citations. Конкретный `document.source_type` используется в RAG context, поэтому action items не теряются за родительским `meeting_minutes` snapshot type. Meeting frontend links ведут на `/meetings/{recording_id}`.
+
+Проверки на итоговом коде: **417 backend + 119 Vitest + 32 Playwright = 568 passed**; 4 backend optional/intentional skips и 4 external live skips. Clean/RC3/RC4/RC5 migrations, downgrade/upgrade и data preservation PASS. Static checks, Docker builds, Compose и `npm audit 0` PASS. HTTP follow-up после restart подтвердил PostgreSQL history и meeting citation; deletion smoke оставил пустой semantic search.
+
+Важные исправления интеграционного ревью: rollback-safe hooks, полный snapshot content hash для minutes changes, общая generation recording для UPSERT/DELETE, transaction-per-operation dedicated worker без row-lock deadlock, временные provider errors → retry, Windows binary upload/pipe/resource metrics, demo budget и mock action relevance. Это узкие fixes, не переписывание Claude providers.
+
+E5 остается optional candidate с fingerprint и без production downloads/dependency. Project Runner не зарегистрирован, pipelines `ci_quota_exceeded`; CI не считается пройденным. Следующий hardening — heartbeat renewal для длительных embedding jobs и production/live acceptance. Подробности — `CURRENT_STATE.md`, `architecture/RC6_INDEXING_OUTBOX.md`, `RC4_RC5_INTEGRATION.md` §8.
+
+## 21. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

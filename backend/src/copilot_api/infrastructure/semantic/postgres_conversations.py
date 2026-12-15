@@ -1,0 +1,181 @@
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from copilot_api.core.config import Settings
+from copilot_api.infrastructure.semantic.conversations import ConversationNotFoundError
+from copilot_api.infrastructure.semantic.models import ConversationMessageRecord, ConversationRecord
+from copilot_api.schemas.assistant import Conversation, ConversationMessage
+
+
+class PostgresConversationRepository:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker,
+        settings: Settings,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.session_factory = session_factory
+        self.settings = settings
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    async def get_or_create(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        conversation_id: UUID | None,
+    ) -> Conversation:
+        now = self._clock()
+        async with self.session_factory() as session:
+            async with session.begin():
+                if conversation_id is None:
+                    count = (
+                        await session.execute(
+                            select(func.count())
+                            .select_from(ConversationRecord)
+                            .where(
+                                ConversationRecord.organization_id == organization_id,
+                                ConversationRecord.owner_id == owner_id,
+                            )
+                        )
+                    ).scalar_one()
+                    if count >= self.settings.assistant_max_conversations:
+                        oldest = (
+                            await session.execute(
+                                select(ConversationRecord)
+                                .where(
+                                    ConversationRecord.organization_id == organization_id,
+                                    ConversationRecord.owner_id == owner_id,
+                                )
+                                .order_by(ConversationRecord.updated_at)
+                                .limit(1)
+                            )
+                        ).scalar_one()
+                        await session.delete(oldest)
+                    conversation = ConversationRecord(
+                        organization_id=organization_id,
+                        owner_id=owner_id,
+                        created_at=now,
+                        updated_at=now,
+                        expires_at=now
+                        + timedelta(seconds=self.settings.assistant_conversation_ttl_seconds),
+                    )
+                    session.add(conversation)
+                    await session.flush()
+                    conversation_id = conversation.conversation_id
+                    return Conversation(
+                        conversation_id=conversation_id,
+                        organization_id=organization_id,
+                        owner_id=owner_id,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                conversation = (
+                    await session.execute(
+                        select(ConversationRecord).where(
+                            ConversationRecord.conversation_id == conversation_id,
+                            ConversationRecord.organization_id == organization_id,
+                            ConversationRecord.owner_id == owner_id,
+                            ConversationRecord.expires_at > now,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if conversation is None:
+                    raise ConversationNotFoundError("Conversation not found.")
+                messages = (
+                    (
+                        await session.execute(
+                            select(ConversationMessageRecord)
+                            .where(
+                                ConversationMessageRecord.conversation_id == conversation_id,
+                                ConversationMessageRecord.organization_id == organization_id,
+                                ConversationMessageRecord.owner_id == owner_id,
+                            )
+                            .order_by(
+                                ConversationMessageRecord.created_at,
+                                ConversationMessageRecord.message_id,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                return Conversation(
+                    conversation_id=conversation.conversation_id,
+                    organization_id=conversation.organization_id,
+                    owner_id=conversation.owner_id,
+                    created_at=conversation.created_at,
+                    updated_at=conversation.updated_at,
+                    messages=[_message_model(message) for message in messages],
+                )
+
+    async def append(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        conversation_id: UUID,
+        message: ConversationMessage,
+    ) -> None:
+        async with self.session_factory() as session:
+            async with session.begin():
+                conversation = (
+                    await session.execute(
+                        select(ConversationRecord).where(
+                            ConversationRecord.conversation_id == conversation_id,
+                            ConversationRecord.organization_id == organization_id,
+                            ConversationRecord.owner_id == owner_id,
+                            ConversationRecord.expires_at > self._clock(),
+                        )
+                    )
+                ).scalar_one_or_none()
+                if conversation is None:
+                    raise ConversationNotFoundError("Conversation not found.")
+                session.add(
+                    ConversationMessageRecord(
+                        message_id=message.message_id,
+                        conversation_id=conversation_id,
+                        organization_id=organization_id,
+                        owner_id=owner_id,
+                        role=message.role,
+                        content=message.content,
+                        citations=[
+                            citation.model_dump(mode="json") for citation in message.citations
+                        ],
+                        created_at=message.created_at,
+                    )
+                )
+                conversation.updated_at = message.created_at
+                conversation.expires_at = message.created_at + timedelta(
+                    seconds=self.settings.assistant_conversation_ttl_seconds
+                )
+                outdated = (
+                    select(ConversationMessageRecord.message_id)
+                    .where(
+                        ConversationMessageRecord.conversation_id == conversation_id,
+                        ConversationMessageRecord.organization_id == organization_id,
+                        ConversationMessageRecord.owner_id == owner_id,
+                    )
+                    .order_by(
+                        ConversationMessageRecord.created_at.desc(),
+                        ConversationMessageRecord.message_id.desc(),
+                    )
+                    .offset(self.settings.assistant_max_messages_per_conversation)
+                )
+                await session.execute(
+                    delete(ConversationMessageRecord).where(
+                        ConversationMessageRecord.message_id.in_(outdated)
+                    )
+                )
+
+
+def _message_model(message: ConversationMessageRecord) -> ConversationMessage:
+    return ConversationMessage(
+        message_id=message.message_id,
+        role=message.role,
+        content=message.content,
+        created_at=message.created_at,
+        citations=message.citations,
+    )

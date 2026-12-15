@@ -33,7 +33,7 @@ class AssistantChatResponse(SemanticApiModel):
     insufficient_context: bool
     citations: list[AssistantCitation]
     follow_up_question: str | None = None
-    history_persisted: Literal[False] = False
+    history_persisted: bool = False
     data_origin: DataOrigin
 
 

@@ -76,6 +76,7 @@ class AssistantService:
         budget: AssistantCompletionBudget,
         context_builder: AssistantContextBuilder,
         data_origin: DataOrigin = DataOrigin.LIVE,
+        history_persisted: bool = False,
     ) -> None:
         self.search = search
         self.provider = provider
@@ -83,6 +84,7 @@ class AssistantService:
         self.budget = budget
         self.context_builder = context_builder
         self.data_origin = data_origin
+        self.history_persisted = history_persisted
 
     async def chat(
         self,
@@ -149,7 +151,7 @@ class AssistantService:
             insufficient_context=insufficient,
             citations=citations,
             follow_up_question=follow_up,
-            history_persisted=False,
+            history_persisted=self.history_persisted,
             data_origin=self.data_origin,
         )
 

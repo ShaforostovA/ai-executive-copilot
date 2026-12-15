@@ -1,3 +1,5 @@
+import hashlib
+import json
 from abc import ABC, abstractmethod
 from urllib.parse import quote
 from uuid import UUID
@@ -53,11 +55,43 @@ class SemanticResult(BaseModel):
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
 
 
+class EmbeddingModelInfo(BaseModel):
+    provider: str
+    model: str
+    revision: str
+    dimension: int = Field(gt=0)
+    index_schema_version: int = Field(default=1, ge=1)
+
+    @property
+    def fingerprint(self) -> str:
+        canonical = json.dumps(
+            {
+                "provider": self.provider,
+                "model": self.model,
+                "revision": self.revision,
+                "dimension": self.dimension,
+                "index_schema_version": self.index_schema_version,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 class EmbeddingProvider(ABC):
     @property
     @abstractmethod
     def dimension(self) -> int:
         raise NotImplementedError
+
+    @property
+    def model_info(self) -> EmbeddingModelInfo:
+        return EmbeddingModelInfo(
+            provider=type(self).__name__,
+            model="unspecified",
+            revision="1",
+            dimension=self.dimension,
+        )
 
     @abstractmethod
     async def embed(self, texts: list[str]) -> list[list[float]]:
@@ -68,6 +102,10 @@ class EmbeddingProvider(ABC):
 
 
 class VectorStore(ABC):
+    @property
+    def model_fingerprint(self) -> str | None:
+        return None
+
     @abstractmethod
     async def upsert(
         self,

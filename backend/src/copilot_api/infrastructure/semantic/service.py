@@ -23,6 +23,10 @@ class IndexingMetrics:
 
 class SemanticMemoryService:
     def __init__(self, embeddings: EmbeddingProvider, store: VectorStore) -> None:
+        expected = embeddings.model_info.fingerprint
+        actual = store.model_fingerprint
+        if actual is not None and actual != expected:
+            raise ValueError("Embedding model fingerprint mismatch")
         self.embeddings = embeddings
         self.store = store
         self.metrics = IndexingMetrics()

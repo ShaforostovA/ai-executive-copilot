@@ -55,7 +55,7 @@ class AssistantContextBuilder:
                 AssistantContextDocument(
                     citation_id=citation_id,
                     source_id=str(result.source.source_id),
-                    source_type=result.source.source_type,
+                    source_type=result.document.source_type,
                     title=result.source.title,
                     content=content,
                     source_timestamp=result.source.source_timestamp,
@@ -173,6 +173,15 @@ def _relevant_document(question: str, document: AssistantContextDocument) -> boo
         return source_type in {"email", "synthetic", "yandex_email"}
     if any(token in query for token in ("встреч", "расписан", "календар", "конфликт", "пересек")):
         return source_type == "yandex_calendar"
+    if "поруч" in query:
+        return source_type == "meeting_action_item"
+    if any(token in query for token in ("протокол", "транскрип")):
+        return source_type in {
+            "transcript_segment",
+            "meeting_minutes",
+            "meeting_decision",
+            "meeting_action_item",
+        }
     content = f"{document.title} {document.content}".casefold()
     tokens = {
         token

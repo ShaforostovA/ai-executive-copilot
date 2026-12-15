@@ -10,7 +10,7 @@ $ComposeArguments = @(
     "-f", (Join-Path $Root "infra/compose.local-demo.yml")
 )
 
-foreach ($name in @("backend", "frontend")) {
+foreach ($name in @("backend", "frontend", "telegram", "transcription")) {
     $pidPath = Join-Path $StateDirectory "$name.pid"
     if (-not (Test-Path $pidPath)) { continue }
     $processId = [int](Get-Content $pidPath -Raw)

@@ -10,6 +10,10 @@ from copilot_api.infrastructure.semantic.indexing_jobs import (
     IndexingOperation,
     InMemoryIndexingJobRepository,
 )
+from copilot_api.infrastructure.semantic.mock import InMemoryVectorStore, MockEmbeddingProvider
+from copilot_api.infrastructure.semantic.processor import SemanticIndexingJobProcessor
+from copilot_api.infrastructure.semantic.qdrant import VectorStoreTemporaryError
+from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.services.indexing_worker import (
     IndexingRunOutcome,
     IndexingTemporaryError,
@@ -137,3 +141,33 @@ async def test_stale_upsert_cannot_restore_deleted_source() -> None:
     assert await asyncio.wait_for(task, timeout=1) == IndexingRunOutcome.STALE
     assert not processor.vector_present
     assert processor.deletes == 2
+
+
+@pytest.mark.asyncio
+async def test_real_processor_maps_temporary_store_failure_to_retry() -> None:
+    class TemporarilyUnavailableStore(InMemoryVectorStore):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failures = 0
+
+        async def delete(self, tenant_id, owner_id, source_ids=None) -> None:
+            if self.failures == 0:
+                self.failures += 1
+                raise VectorStoreTemporaryError("synthetic Qdrant outage")
+            await super().delete(tenant_id, owner_id, source_ids)
+
+    store = TemporarilyUnavailableStore()
+    processor = SemanticIndexingJobProcessor(
+        None,
+        SemanticMemoryService(MockEmbeddingProvider(), store),
+    )
+    repository = InMemoryIndexingJobRepository()
+    queued = await repository.enqueue(job(operation=IndexingOperation.DELETE))
+    worker = IndexingWorker(repository, processor, backoff=lambda _: 5)
+    assert await worker.run_once("worker-1", NOW) == IndexingRunOutcome.RETRY
+    assert (await repository.get(queued.job_id)).next_attempt_at == NOW + timedelta(seconds=5)
+    assert (
+        await worker.run_once("worker-1", NOW + timedelta(seconds=5))
+        == IndexingRunOutcome.SUCCEEDED
+    )
+    assert store.failures == 1

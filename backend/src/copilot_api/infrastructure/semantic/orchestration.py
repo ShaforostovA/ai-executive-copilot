@@ -62,6 +62,7 @@ class SemanticIndexingService:
                 indexed_documents=indexed,
                 deleted_vectors=deleted_vectors,
                 indexed_vectors=len(remaining),
+                embedding_fingerprint=self.memory.store.model_fingerprint,
                 data_origin=self.data_origin or _combined_origin(origins),
             )
 

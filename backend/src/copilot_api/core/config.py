@@ -85,6 +85,19 @@ class Settings(BaseSettings):
     qdrant_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     qdrant_max_concurrent: int = Field(default=2, ge=1, le=4)
     semantic_enabled: bool = False
+    semantic_index_worker_enabled: bool = False
+    semantic_embedding_provider: Literal["gigachat", "e5_small"] = "gigachat"
+    semantic_e5_model_name: str = Field(default="intfloat/multilingual-e5-small", min_length=1)
+    semantic_e5_model_revision: str = Field(
+        default="614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        min_length=1,
+    )
+    semantic_e5_model_dimension: int = Field(default=384, gt=0)
+    semantic_e5_index_schema_version: int = Field(default=1, ge=1)
+    semantic_e5_device: str = "cpu"
+    semantic_e5_allow_download: bool = False
+    semantic_e5_batch_size: int = Field(default=8, ge=1, le=64)
+    semantic_e5_threads: int = Field(default=1, ge=1, le=4)
     semantic_use_mock_providers: bool = False
     semantic_min_score: float = Field(default=0.15, ge=-1.0, le=1.0)
     semantic_max_segment_chars: int = Field(default=1200, ge=100, le=12000)
@@ -143,6 +156,12 @@ class Settings(BaseSettings):
             raise ValueError("Semantic overlap must be less than half the segment size.")
         if self.assistant_enabled and not self.semantic_enabled:
             raise ValueError("AI assistant requires semantic search to be enabled.")
+        if self.semantic_index_worker_enabled and not self.semantic_enabled:
+            raise ValueError("Semantic indexing worker requires semantic search to be enabled.")
+        if self.environment == "production" and self.semantic_embedding_provider == "e5_small":
+            raise ValueError("E5 embeddings are development/test only and must not run on the VPS.")
+        if self.environment == "production" and self.semantic_e5_allow_download:
+            raise ValueError("Embedding model downloads are forbidden in production.")
         if self.environment == "production" and self.semantic_use_mock_providers:
             raise ValueError("Mock semantic providers cannot be enabled in production.")
         if self.environment == "production" and self.assistant_use_mock_provider:

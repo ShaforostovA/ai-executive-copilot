@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
+import { sourcePath } from "../lib/sourceLinks";
 import { useAuth } from "../auth/AuthContext";
 import { OriginBadge } from "../components/OriginBadge";
 import type { AssistantCitation, DataOrigin, SemanticSourceType } from "../types";
@@ -29,6 +30,7 @@ export function AssistantPage() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState("all");
   const [origin, setOrigin] = useState<DataOrigin | null>(null);
+  const [historyPersisted, setHistoryPersisted] = useState<boolean | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,6 +65,7 @@ export function AssistantPage() {
       );
       setConversationId(response.conversation_id);
       setOrigin(response.data_origin);
+      setHistoryPersisted(response.history_persisted);
       setMessages((current) => [...current, {
         id: crypto.randomUUID(),
         role: "assistant",
@@ -86,6 +89,7 @@ export function AssistantPage() {
     setMessages([]);
     setConversationId(null);
     setOrigin(null);
+    setHistoryPersisted(null);
     setError(null);
     setQuestion("");
   }
@@ -101,7 +105,15 @@ export function AssistantPage() {
       </div>
       <div className="notice">
         <p>Ответ формируется только по проверенным источникам текущего пользователя и содержит citations.</p>
-        <p>История хранится в памяти текущей demo-сессии и не сохраняется после перезапуска. Постоянной истории в PostgreSQL пока нет.</p>
+        {historyPersisted ? (
+          <p>История диалога сохраняется в PostgreSQL текущего окружения с owner-ограничением и TTL.</p>
+        ) : null}
+        {historyPersisted === false ? (
+          <p>История хранится в памяти текущей demo-сессии и не сохраняется после перезапуска.</p>
+        ) : null}
+        {historyPersisted === null ? (
+          <p>Фактический режим хранения истории будет показан после первого ответа.</p>
+        ) : null}
         <p>Перед новыми документами <Link to="/search">обновите semantic index</Link>.</p>
       </div>
       <div className="assistant-suggestions" aria-label="Примеры вопросов">
@@ -145,7 +157,7 @@ export function AssistantPage() {
                 <ol>
                   {message.citations.map((citation) => (
                     <li key={citation.citation_id}>
-                      <Link to={`/sources/${citation.source_id}`}>{citation.title}</Link>
+                      <Link to={sourcePath(citation)}>{citation.title}</Link>
                       <span className="muted small"> · {citation.source_type}</span>
                       <p>{citation.snippet}</p>
                       {citation.start_time !== null && citation.end_time !== null ? (

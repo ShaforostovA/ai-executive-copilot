@@ -211,8 +211,11 @@ def test_f4_sweep_removes_only_old_job_directories(tmp_path) -> None:
     target.mkdir()
     (tmp_path / "job-link").symlink_to(target)
     past = time.time() - 10_000
-    for path in (old, other, tmp_path / "job-link"):
-        os.utime(path, (past, past), follow_symlinks=False)
+    for path in (old, other):
+        os.utime(path, (past, past))
+    link = tmp_path / "job-link"
+    if os.utime in os.supports_follow_symlinks:
+        os.utime(link, (past, past), follow_symlinks=False)
     assert sweep_stale_work_dirs(tmp_path, older_than_seconds=3_600) == 1
     assert not old.exists() and fresh.exists() and other.exists() and target.exists()
     assert sweep_stale_work_dirs(tmp_path / "missing", 1) == 0

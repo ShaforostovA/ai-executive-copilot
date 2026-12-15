@@ -1,6 +1,9 @@
 import asyncio
+import os
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,13 +22,24 @@ from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
 from copilot_api.infrastructure.gigachat.rag import GigaChatRAGProvider
 from copilot_api.infrastructure.semantic.conversations import InMemoryConversationRepository
 from copilot_api.infrastructure.semantic.gigachat import GigaChatEmbeddingProvider
+from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
 from copilot_api.infrastructure.semantic.mock import InMemoryVectorStore, MockEmbeddingProvider
+from copilot_api.infrastructure.semantic.postgres_conversations import (
+    PostgresConversationRepository,
+)
+from copilot_api.infrastructure.semantic.postgres_indexing_jobs import PostgresIndexingJobRepository
+from copilot_api.infrastructure.semantic.processor import SemanticIndexingJobProcessor
 from copilot_api.infrastructure.semantic.qdrant import QdrantVectorStore
 from copilot_api.infrastructure.semantic.rag import MockAssistantProvider
+from copilot_api.infrastructure.semantic.sentence_transformers import (
+    SentenceTransformerEmbeddingWorker,
+)
+from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.routers import api_v1_router
 from copilot_api.routers.health import router as health_router
 from copilot_api.services.assistant import InMemoryAssistantCompletionBudget
 from copilot_api.services.calendar_scheduler import CalendarSyncScheduler
+from copilot_api.services.indexing_worker import IndexingWorker
 from copilot_api.services.maintenance import cleanup_expired_sessions
 from copilot_api.services.yandex_scheduler import YandexSyncScheduler
 
@@ -41,14 +55,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             semantic_embeddings = MockEmbeddingProvider()
             semantic_store = InMemoryVectorStore()
         else:
-            if settings.gigachat_embedding_dimension is None:
-                raise ValueError(
-                    "COPILOT_GIGACHAT_EMBEDDING_DIMENSION is required for semantic search."
-                )
-            semantic_embeddings = GigaChatEmbeddingProvider(settings)
+            if settings.semantic_embedding_provider == "e5_small":
+                semantic_embeddings = SentenceTransformerEmbeddingWorker(settings)
+            else:
+                if settings.gigachat_embedding_dimension is None:
+                    raise ValueError(
+                        "COPILOT_GIGACHAT_EMBEDDING_DIMENSION is required for semantic search."
+                    )
+                semantic_embeddings = GigaChatEmbeddingProvider(settings)
             semantic_store = QdrantVectorStore.from_settings(
                 settings,
-                settings.gigachat_embedding_dimension,
+                semantic_embeddings.dimension,
+                model_fingerprint=semantic_embeddings.model_info.fingerprint,
             )
     assistant_provider = None
     assistant_conversations = None
@@ -59,14 +77,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if settings.assistant_use_mock_provider
             else GigaChatRAGProvider(settings)
         )
-        assistant_conversations = InMemoryConversationRepository(
-            max_conversations=settings.assistant_max_conversations,
-            max_messages_per_conversation=settings.assistant_max_messages_per_conversation,
-            ttl_seconds=settings.assistant_conversation_ttl_seconds,
+        assistant_conversations = (
+            InMemoryConversationRepository(
+                max_conversations=settings.assistant_max_conversations,
+                max_messages_per_conversation=settings.assistant_max_messages_per_conversation,
+                ttl_seconds=settings.assistant_conversation_ttl_seconds,
+            )
+            if settings.use_demo_repository
+            else PostgresConversationRepository(session_factory, settings)
         )
         assistant_memory_budget = InMemoryAssistantCompletionBudget(
             settings.gigachat_daily_request_limit
         )
+    semantic_index_worker = None
+    semantic_index_worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid4()}"
+    semantic_index_hooks = None
+    if settings.semantic_index_worker_enabled:
+        semantic_index_worker = IndexingWorker(
+            PostgresIndexingJobRepository(session_factory(), manage_transactions=True),
+            SemanticIndexingJobProcessor(
+                session_factory,
+                SemanticMemoryService(semantic_embeddings, semantic_store),
+            ),
+        )
+    if settings.semantic_enabled:
+        semantic_index_hooks = SemanticIndexHooks()
     yandex_scheduler = YandexSyncScheduler(session_factory, settings)
     calendar_scheduler = CalendarSyncScheduler(
         session_factory,
@@ -84,6 +119,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 pass
             await asyncio.sleep(settings.session_cleanup_interval_seconds)
 
+    async def semantic_indexing_loop() -> None:
+        while True:
+            try:
+                outcome = await semantic_index_worker.run_once(semantic_index_worker_id)
+                if outcome is None:
+                    await asyncio.sleep(1.0)
+            except (SQLAlchemyError, OSError, TimeoutError):
+                await asyncio.sleep(1.0)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         maintenance_task = (
@@ -95,12 +139,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         calendar_sync_task = (
             asyncio.create_task(calendar_scheduler.run()) if calendar_scheduler.active else None
         )
+        semantic_indexing_task = (
+            asyncio.create_task(semantic_indexing_loop())
+            if semantic_index_worker is not None
+            else None
+        )
+        start_embeddings = getattr(semantic_embeddings, "start", None)
+        if start_embeddings is not None:
+            await start_embeddings()
         try:
             yield
         finally:
             tasks = [
                 task
-                for task in (maintenance_task, auto_sync_task, calendar_sync_task)
+                for task in (
+                    maintenance_task,
+                    auto_sync_task,
+                    calendar_sync_task,
+                    semantic_indexing_task,
+                )
                 if task is not None
             ]
             for task in tasks:
@@ -123,6 +180,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.semantic_embeddings = semantic_embeddings
     app.state.semantic_store = semantic_store
     app.state.semantic_index_locks = {}
+    app.state.semantic_index_hooks = semantic_index_hooks
     app.state.assistant_provider = assistant_provider
     app.state.assistant_conversations = assistant_conversations
     app.state.assistant_memory_budget = assistant_memory_budget
