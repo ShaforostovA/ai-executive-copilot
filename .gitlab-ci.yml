@@ -8,6 +8,12 @@ stages:
 default:
   interruptible: true
 
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+
+secret_detection:
+  allow_failure: false
+
 workflow:
   auto_cancel:
     on_new_commit: interruptible
