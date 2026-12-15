@@ -122,8 +122,7 @@ docker run --rm -d --name copilot-integration \
   -e POSTGRES_PASSWORD=ci_postgres_only \
   -p 127.0.0.1:55432:5432 postgres:17-alpine
 # Дождаться pg_isready, затем:
-COPILOT_TEST_DATABASE_URL='postgresql+asyncpg://copilot_test:ci_postgres_only@127.0.0.1:55432/copilot_test' \
-  backend/.venv/Scripts/python.exe -m pytest -q backend/tests/integration
+COPILOT_TEST_DATABASE_URL='postgresql+asyncpg://copilot_test:ci_postgres_only@127.0.0.1:55432/copilot_test' backend/.venv/Scripts/python.exe -m pytest -q backend/tests/integration # gitleaks:allow
 docker rm -f copilot-integration
 ```
 

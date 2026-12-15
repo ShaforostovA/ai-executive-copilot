@@ -17,9 +17,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: Literal["development", "test", "production"] = "development"
     api_v1_prefix: str = "/api/v1"
-    database_url: SecretStr = (
-        "postgresql+asyncpg://copilot:replace_with_random_local_password@127.0.0.1:5432/copilot"
-    )
+    database_url: SecretStr = "postgresql+asyncpg://copilot:replace_with_random_local_password@127.0.0.1:5432/copilot"  # gitleaks:allow
     database_connect_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     use_demo_repository: bool = False
     session_cookie_name: str = "copilot_session"

@@ -9,7 +9,7 @@ $Backend = Join-Path $Root "backend"
 $Frontend = Join-Path $Root "frontend"
 $StateDirectory = Join-Path $Root ".local-demo"
 $Python = Join-Path $Backend ".venv/Scripts/python.exe"
-$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:55432/copilot_local_demo"
+$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:55432/copilot_local_demo" # gitleaks:allow
 $ComposeArguments = @(
     "compose", "-p", "copilot-local-demo",
     "-f", (Join-Path $Root "infra/compose.dev.yml"),

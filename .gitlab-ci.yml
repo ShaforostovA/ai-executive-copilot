@@ -109,7 +109,7 @@ backend:test:postgresql:
     POSTGRES_USER: copilot_test
     POSTGRES_DB: copilot_test
     POSTGRES_PASSWORD: ci_postgres_only
-    COPILOT_TEST_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test
+    COPILOT_TEST_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test # gitleaks:allow
     COPILOT_TEST_QDRANT_URL: http://qdrant:6333
   rules: *backend_rules
   before_script:
@@ -171,7 +171,7 @@ frontend:e2e:
     POSTGRES_USER: copilot_test
     POSTGRES_DB: copilot_test
     POSTGRES_PASSWORD: ci_postgres_only
-    COPILOT_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test
+    COPILOT_DATABASE_URL: postgresql+asyncpg://copilot_test:ci_postgres_only@postgres:5432/copilot_test # gitleaks:allow
     COPILOT_ENVIRONMENT: development
     COPILOT_USE_DEMO_REPOSITORY: "false"
     COPILOT_SESSION_COOKIE_SECURE: "false"
