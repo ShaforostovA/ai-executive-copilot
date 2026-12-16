@@ -9,7 +9,7 @@ $Backend = Join-Path $Root "backend"
 $Frontend = Join-Path $Root "frontend"
 $StateDirectory = Join-Path $Root ".local-demo"
 $Python = Join-Path $Backend ".venv/Scripts/python.exe"
-$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:55432/copilot_local_demo"
+$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:55432/copilot_local_demo" # gitleaks:allow
 $ComposeArguments = @(
     "compose", "-p", "copilot-local-demo",
     "-f", (Join-Path $Root "infra/compose.dev.yml"),
@@ -27,7 +27,22 @@ $env:COPILOT_SESSION_COOKIE_SECURE = "false"
 $env:COPILOT_DEMO_SEED_PASSWORD = "local_demo_password_only"
 $env:COPILOT_CREDENTIAL_ENCRYPTION_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 $env:COPILOT_GIGACHAT_ENABLED = "false"
+$env:COPILOT_GIGACHAT_REQUESTS_PER_MINUTE = "100"
+$env:COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT = "100"
 $env:COPILOT_YANDEX_AUTO_SYNC_ENABLED = "false"
+$env:COPILOT_SEMANTIC_ENABLED = "true"
+$env:COPILOT_SEMANTIC_USE_MOCK_PROVIDERS = "true"
+$env:COPILOT_SEMANTIC_INDEX_WORKER_ENABLED = "true"
+$env:COPILOT_ASSISTANT_ENABLED = "true"
+$env:COPILOT_ASSISTANT_USE_MOCK_PROVIDER = "true"
+$env:COPILOT_TELEGRAM_TRANSPORT = "mock"
+$env:COPILOT_TELEGRAM_BOT_USERNAME = "copilot_demo_bot"
+$env:COPILOT_TRANSCRIPTION_PROVIDER = "mock"
+$env:COPILOT_TRANSCRIPTION_DIARIZATION = "mock"
+$env:COPILOT_TRANSCRIPTION_ISOLATION = "inprocess"
+$env:COPILOT_TRANSCRIPTION_STORAGE_DIR = Join-Path $StateDirectory "meetings"
+$env:COPILOT_TRANSCRIPTION_WORK_DIR = Join-Path $StateDirectory "transcription-work"
+$env:COPILOT_TRANSCRIPTION_POLL_SECONDS = "0.2"
 $env:COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS = "100"
 
 & docker @ComposeArguments up -d postgres
@@ -65,7 +80,7 @@ finally {
     Pop-Location
 }
 
-foreach ($name in @("backend", "frontend")) {
+foreach ($name in @("backend", "frontend", "telegram", "transcription")) {
     $pidPath = Join-Path $StateDirectory "$name.pid"
     if (Test-Path $pidPath) {
         $existingPid = [int](Get-Content $pidPath -Raw)
@@ -87,6 +102,20 @@ $BackendProcess = Start-Process -FilePath $Python `
     -RedirectStandardOutput (Join-Path $StateDirectory "backend.out.log") `
     -RedirectStandardError (Join-Path $StateDirectory "backend.err.log")
 $BackendProcess.Id | Set-Content (Join-Path $StateDirectory "backend.pid")
+
+$TelegramProcess = Start-Process -FilePath $Python `
+    -ArgumentList "-m", "copilot_api.telegram", "all" `
+    -WorkingDirectory $Backend -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput (Join-Path $StateDirectory "telegram.out.log") `
+    -RedirectStandardError (Join-Path $StateDirectory "telegram.err.log")
+$TelegramProcess.Id | Set-Content (Join-Path $StateDirectory "telegram.pid")
+
+$TranscriptionProcess = Start-Process -FilePath $Python `
+    -ArgumentList "-m", "copilot_api.transcription", "worker" `
+    -WorkingDirectory $Backend -WindowStyle Hidden -PassThru `
+    -RedirectStandardOutput (Join-Path $StateDirectory "transcription.out.log") `
+    -RedirectStandardError (Join-Path $StateDirectory "transcription.err.log")
+$TranscriptionProcess.Id | Set-Content (Join-Path $StateDirectory "transcription.pid")
 
 $Node = (Get-Command node -ErrorAction Stop).Source
 $FrontendProcess = Start-Process -FilePath $Node `

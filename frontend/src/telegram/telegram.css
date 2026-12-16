@@ -1,0 +1,33 @@
+/* RC5 Telegram and notification settings (kept separate from shared styles.css). */
+.telegram-section { display: grid; gap: 1rem; }
+.telegram-steps { display: grid; gap: .35rem; margin: 0; padding-left: 1.25rem; color: #344c42; }
+.telegram-token { display: grid; gap: .6rem; }
+.telegram-open { justify-self: start; text-decoration: none; }
+.telegram-command { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.telegram-command code { padding: .55rem .7rem; border: 1px dashed #afc1b7; border-radius: 10px; background: #f6f9f7; overflow-wrap: anywhere; user-select: all; }
+.telegram-demo { display: grid; gap: .5rem; }
+.telegram-demo h3 { margin: 0; font-size: 1rem; }
+.telegram-mock-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.telegram-mock-list li { padding: .6rem .75rem; border: 1px solid #dce5df; border-radius: 10px; background: #fff; }
+.telegram-mock-list p { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.notifications-page { display: grid; gap: 1.5rem; max-width: 820px; }
+.settings-form { display: grid; gap: 1.25rem; }
+.settings-group { display: grid; gap: .6rem; margin: 0; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; min-width: 0; }
+.settings-group legend { padding: 0 .35rem; font-weight: 800; }
+.check-row { display: flex; align-items: flex-start; gap: .6rem; }
+.check-row input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: none; }
+.check-row small { display: block; color: #60756c; }
+.inline-fields { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+.inline-fields .field { min-width: 9rem; flex: 1 1 9rem; }
+.field select, .field input[type="time"], .field input[type="number"] { width: 100%; border: 1px solid #afc1b7; border-radius: 10px; padding: .7rem .8rem; background: #fff; font: inherit; }
+.mode-options { display: grid; gap: .5rem; }
+.sticky-actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 0; background: linear-gradient(transparent, #f4f7f5 30%); }
+.delivery-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.delivery-table th, .delivery-table td { padding: .55rem .5rem; border-bottom: 1px solid #e5ece8; text-align: left; vertical-align: top; }
+.delivery-table th { color: #527064; font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; }
+@media (max-width: 699px) {
+  .delivery-table thead { display: none; }
+  .delivery-table tr { display: grid; gap: .15rem; padding: .6rem 0; border-bottom: 1px solid #e5ece8; }
+  .delivery-table td { padding: 0; border: 0; }
+}

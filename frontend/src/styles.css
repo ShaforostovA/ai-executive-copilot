@@ -168,3 +168,94 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
 }
+
+
+/* Calendar RC4 */
+.calendar-page { display: grid; gap: 1.25rem; }
+.calendar-toolbar { display: grid; gap: .75rem; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; }
+.calendar-toolbar label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 700; }
+.calendar-toolbar input, .calendar-toolbar select { min-height: 2.75rem; border: 1px solid #afc1b7; border-radius: 9px; padding: .55rem; background: #fff; }
+.segmented-control { display: flex; width: fit-content; border-radius: 10px; background: #edf3ef; }
+.segmented-control button { border: 0; border-radius: 10px; padding: .65rem 1rem; color: #173f31; background: transparent; font-weight: 700; cursor: pointer; }
+.segmented-control button[aria-pressed="true"] { color: #fff; background: #146c4e; }
+.calendar-navigation { display: flex; flex-wrap: wrap; gap: .5rem; }
+.calendar-day-grid, .calendar-week-grid { display: grid; gap: 1rem; }
+.calendar-day { min-width: 0; padding: 1rem; border: 1px solid #dce5df; border-radius: 16px; background: #fff; }
+.calendar-day-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .75rem; }
+.calendar-day-heading h2 { margin: 0; text-transform: capitalize; }
+.calendar-day-heading span { font-size: .82rem; }
+.calendar-events { display: grid; gap: .75rem; }
+.calendar-event { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .75rem; padding: .9rem; border-left: 4px solid #2d7a5d; border-radius: 10px; background: #f6f9f7; scroll-margin-top: 1rem; }
+.calendar-event-time { display: grid; align-content: start; gap: .25rem; color: #40584d; font-weight: 800; }
+.calendar-event-time span { font-size: .75rem; font-weight: 500; }
+.calendar-event-body { min-width: 0; }
+.calendar-event-body h3 { margin: .35rem 0; overflow-wrap: anywhere; }
+.calendar-event-details { display: grid; gap: .75rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #dce5df; }
+.calendar-event-details dl { display: grid; gap: .5rem; margin: 0; }
+.calendar-event-details dl div { display: grid; gap: .15rem; }
+.calendar-event-details dt { color: #527064; font-size: .75rem; font-weight: 800; }
+.calendar-event-details dd { margin: 0; }
+.upcoming-panel { padding: 1rem 1.25rem; border: 1px solid #dce5df; border-radius: 16px; background: #fff; }
+.upcoming-panel ul { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.upcoming-panel li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.upcoming-panel time { color: #60756c; }
+.load-warning { color: #b54708; font-weight: 800; }
+.calendar-selection { display: grid; gap: .75rem; margin: 0; padding: 1rem; border: 1px solid #dce5df; border-radius: 12px; }
+.calendar-selection legend { font-weight: 800; }
+.calendar-selection label { display: flex; align-items: center; gap: .55rem; }
+.calendar-selection input { width: 1.1rem; height: 1.1rem; }
+
+@media (min-width: 700px) {
+  .calendar-toolbar { grid-template-columns: auto 1fr; align-items: end; }
+  .calendar-toolbar label { min-width: 180px; }
+}
+
+@media (min-width: 1000px) {
+  .calendar-week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .calendar-week-grid .calendar-day { padding: .75rem; }
+  .calendar-week-grid .calendar-event { grid-template-columns: 1fr; }
+}
+
+
+/* Semantic search RC6 */
+.semantic-page { display: grid; gap: 1.25rem; }
+.semantic-index-panel { display: grid; gap: .75rem; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; }
+.semantic-index-panel p { margin: 0; }
+.semantic-search-form { display: grid; gap: .75rem; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; }
+.semantic-search-form label { display: grid; gap: .35rem; font-size: .85rem; font-weight: 700; }
+.semantic-search-form input, .semantic-search-form select { min-height: 2.75rem; border: 1px solid #afc1b7; border-radius: 9px; padding: .6rem; background: #fff; }
+.semantic-results { display: grid; gap: 1rem; }
+.semantic-result { min-width: 0; padding: 1.25rem; border: 1px solid #dce5df; border-radius: 16px; background: #fff; }
+.semantic-result h2 { overflow-wrap: anywhere; }
+.semantic-result > p:not(.source-type) { line-height: 1.65; white-space: pre-wrap; }
+
+@media (min-width: 700px) {
+  .semantic-search-form { grid-template-columns: minmax(240px, 1fr) minmax(180px, .35fr) auto; align-items: end; }
+  .semantic-search-form .button { min-height: 2.75rem; }
+}
+
+
+/* AI assistant RC7 */
+.assistant-page { display: grid; gap: 1.25rem; }
+.assistant-suggestions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.assistant-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
+.assistant-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 700; }
+.assistant-controls select { min-height: 2.75rem; border: 1px solid #afc1b7; border-radius: 9px; padding: .55rem; background: #fff; }
+.assistant-history { display: grid; gap: 1rem; }
+.assistant-message { min-width: 0; padding: 1rem 1.25rem; border: 1px solid #dce5df; border-radius: 16px; background: #fff; }
+.assistant-message-user { margin-left: min(8vw, 5rem); background: #edf7f1; }
+.assistant-message-assistant { margin-right: min(8vw, 5rem); }
+.assistant-message-content { margin-bottom: 0; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-citations { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid #dce5df; }
+.assistant-citations h3 { margin-top: 0; }
+.assistant-citations ol { display: grid; gap: .75rem; margin: 0; padding-left: 1.25rem; }
+.assistant-citations li p { margin: .35rem 0; color: #40584d; line-height: 1.5; }
+.assistant-question-form { display: grid; gap: .75rem; padding: 1rem; border: 1px solid #dce5df; border-radius: 14px; background: #fff; }
+.assistant-question-form label { display: grid; gap: .35rem; font-size: .85rem; font-weight: 700; }
+.assistant-question-form textarea { width: 100%; min-height: 6rem; resize: vertical; border: 1px solid #afc1b7; border-radius: 9px; padding: .75rem; background: #fff; font: inherit; }
+.assistant-question-form textarea:focus-visible { outline: 3px solid #e9b949; outline-offset: 2px; }
+
+@media (min-width: 700px) {
+  .assistant-question-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .assistant-question-form .button { min-height: 2.75rem; }
+}

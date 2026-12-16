@@ -2,16 +2,16 @@
 
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
 
-> RC3 выпущен (`v0.1.0-rc3`), почтовый vertical slice подтвержден локальными live/mock испытаниями. VPS deployment временно отложен. Ведется локальная RC4 Calendar разработка; Claude параллельно работает над RC5 Telegram/notifications. Подробности: [CURRENT_STATE](docs/CURRENT_STATE.md).
+> `main` содержит RC3 (`v0.1.0-rc3`). Локальный кандидат `integration/kimi/rc6-rc8` добавляет Calendar, Telegram, semantic search, AI-ассистента и стенографиста с PostgreSQL persistence; merge ожидает project Runner и разрешение владельца. Подробности: [CURRENT_STATE](docs/CURRENT_STATE.md).
 
 ## Основной стек и границы
 
 - Backend: Python 3.13, FastAPI (модульный монолит).
 - PostgreSQL 17, SQLAlchemy 2, Alembic, server cookie-session auth.
-- GigaChat OAuth/structured analysis и read-only Yandex IMAP — реализованы и mock-tested, live не подтверждены.
+- GigaChat OAuth/structured analysis и read-only Yandex IMAP — реализованы; фактический mock/live статус зафиксирован в CURRENT_STATE.
 - Frontend: React + TypeScript + Vite/PWA.
 - Dev-окружение: Docker Compose. CI/E2E: GitLab CI, Vitest и Playwright.
-- Celery/Redis, Qdrant, Telegram-бот, AI-чат и стенографист — последующие этапы, не работающие компоненты текущего MVP.
+- Local candidate: Qdrant semantic memory, Telegram mock, AI-чат и стенографист; production external services по умолчанию выключены.
 
 ## Первый локальный запуск
 
@@ -47,8 +47,8 @@ backend/.venv/Scripts/python.exe -m pytest -q backend/tests --ignore=backend/tes
 
 - Только GitLab: все `push`, Issues, Merge Requests и CI — там.
 - `main` — защищенная ветка; без прямых push и force push.
-- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>` — RC4 Calendar full-stack/mail/Dashboard.
-- Claude Code: `feat/claude/<topic>`, `fix/claude/<topic>` — RC5 Telegram/notifications.
+- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>`, `integration/kimi/<topic>` — integration, RC6/RC7 и CI/CD.
+- Claude Code: `feat/claude/<topic>`, `fix/claude/<topic>` — RC5 Telegram/notifications и RC8 transcription.
 - API изменяется только после согласования по [API_CONTRACT](docs/API_CONTRACT.md).
 - Merge Request содержит задачу, проверки и ограничения; merge контролирует владелец.
 - Не записывайте в репозиторий ключи API, пользовательские данные, cookies, sessions, `.env`, логи и дампы.

@@ -7,7 +7,21 @@ from copilot_api.core.config import Settings
 from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
 from copilot_api.infrastructure.demo_repository import DemoDashboardRepository
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+from copilot_api.infrastructure.semantic.composite import CompositeSemanticSourceRepository
+from copilot_api.infrastructure.semantic.local import DemoSemanticSourceRepository
+from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
+from copilot_api.infrastructure.semantic.orchestration import SemanticIndexingService
+from copilot_api.infrastructure.semantic.postgres import PostgresSemanticSourceRepository
+from copilot_api.infrastructure.semantic.rag import AssistantContextBuilder
+from copilot_api.infrastructure.semantic.search import SemanticSearchService
+from copilot_api.infrastructure.semantic.service import SemanticMemoryService
+from copilot_api.infrastructure.semantic.sources import SemanticSourceRepository
 from copilot_api.schemas.auth import Principal
+from copilot_api.schemas.common import DataOrigin
+from copilot_api.services.assistant import (
+    AssistantService,
+    PostgresAssistantCompletionBudget,
+)
 from copilot_api.services.auth import AuthService
 from copilot_api.services.dashboard import DashboardService
 from copilot_api.services.interfaces import AnalysisProvider
@@ -63,3 +77,107 @@ async def get_analysis_provider(request: Request) -> AsyncIterator[AnalysisProvi
         raise HTTPException(status_code=503, detail="LIVE AI is disabled.")
     async with GigaChatProvider(request.app.state.settings) as provider:
         yield provider
+
+
+async def get_optional_analysis_provider(
+    request: Request,
+) -> AsyncIterator[AnalysisProvider | None]:
+    if not request.app.state.settings.gigachat_enabled:
+        yield None
+        return
+    async with GigaChatProvider(request.app.state.settings) as provider:
+        yield provider
+
+
+def _semantic_memory(request: Request) -> SemanticMemoryService:
+    embeddings = request.app.state.semantic_embeddings
+    store = request.app.state.semantic_store
+    if embeddings is None or store is None:
+        raise HTTPException(status_code=503, detail="Semantic search is disabled.")
+    return SemanticMemoryService(embeddings, store)
+
+
+def _semantic_sources(request: Request, session: AsyncSession) -> SemanticSourceRepository:
+    settings = request.app.state.settings
+    if settings.use_demo_repository:
+        return DemoSemanticSourceRepository(DemoDashboardRepository())
+    return CompositeSemanticSourceRepository(
+        [
+            PostgresSemanticSourceRepository(
+                session,
+                settings.semantic_max_segment_chars,
+                settings.semantic_overlap_chars,
+            ),
+            PostgresMeetingSemanticSourceRepository(session),
+        ]
+    )
+
+
+def _semantic_origin(request: Request) -> DataOrigin | None:
+    if request.app.state.settings.semantic_use_mock_providers:
+        return DataOrigin.DEMO
+    return None
+
+
+def get_semantic_indexing_service(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> SemanticIndexingService:
+    return SemanticIndexingService(
+        _semantic_sources(request, session),
+        _semantic_memory(request),
+        request.app.state.semantic_index_locks,
+        _semantic_origin(request),
+    )
+
+
+def build_semantic_search_service(
+    request: Request,
+    session: AsyncSession,
+) -> SemanticSearchService:
+    return SemanticSearchService(
+        _semantic_sources(request, session),
+        _semantic_memory(request),
+        _semantic_origin(request),
+        request.app.state.settings.semantic_min_score,
+        request.app.state.settings.semantic_use_mock_providers,
+    )
+
+
+def get_semantic_search_service(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> SemanticSearchService:
+    return build_semantic_search_service(request, session)
+
+
+def get_assistant_service(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> AssistantService:
+    settings = request.app.state.settings
+    provider = request.app.state.assistant_provider
+    conversations = request.app.state.assistant_conversations
+    if provider is None or conversations is None:
+        raise HTTPException(status_code=503, detail="AI assistant is disabled.")
+    if settings.use_demo_repository:
+        budget = request.app.state.assistant_memory_budget
+    else:
+        budget = PostgresAssistantCompletionBudget(
+            PostgresDashboardRepository(session),
+            settings.gigachat_requests_per_minute,
+            settings.gigachat_daily_request_limit,
+        )
+    return AssistantService(
+        build_semantic_search_service(request, session),
+        provider,
+        conversations,
+        budget,
+        AssistantContextBuilder(
+            settings.assistant_max_context_chars,
+            settings.assistant_max_history_chars,
+            settings.assistant_max_document_chars,
+        ),
+        DataOrigin.DEMO if settings.assistant_use_mock_provider else DataOrigin.LIVE,
+        not settings.use_demo_repository,
+    )

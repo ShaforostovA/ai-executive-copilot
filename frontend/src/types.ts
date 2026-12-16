@@ -106,3 +106,128 @@ export interface YandexSyncResponse {
   last_uid: number;
   uid_validity: string;
 }
+
+
+export const YANDEX_CALENDAR_PROVIDER = "yandex_calendar";
+
+export interface YandexCalendarConnectRequest {
+  email: string;
+  password: string;
+}
+
+export type CalendarView = "day" | "week";
+
+export interface CalendarCollection {
+  calendar_id: string;
+  name: string;
+  color: string | null;
+  selected: boolean;
+}
+
+export interface CalendarListResponse {
+  calendars: CalendarCollection[];
+}
+
+export interface CalendarSchedulerStatus {
+  enabled: boolean;
+  active: boolean;
+  interval_seconds: number;
+  max_concurrent_syncs: number;
+}
+
+export interface CalendarSyncResponse {
+  connection_id: string;
+  imported_events: number;
+  updated_events: number;
+  deleted_events: number;
+  analyzed_events: number;
+  range_start: string;
+  range_end: string;
+}
+
+export interface CalendarEvent {
+  event_id: string;
+  calendar_id: string;
+  uid: string;
+  occurrence_id: string;
+  summary: string;
+  description: string | null;
+  location: string | null;
+  start_at: string;
+  end_at: string;
+  time_zone: string;
+  all_day: boolean;
+  status: string;
+  conflict_event_ids: string[];
+  source_id: string | null;
+  score?: number;
+  ai_summary?: string;
+  importance_reason?: string;
+  next_step?: string;
+}
+
+export interface DailyCalendarLoad {
+  date: string;
+  event_count: number;
+  total_minutes: number;
+}
+
+export interface CalendarEventsResponse {
+  events: CalendarEvent[];
+  daily_load: DailyCalendarLoad[];
+  schedule_summary?: string;
+  deadline_event_ids?: string[];
+}
+
+
+export type SemanticSourceType =
+  | "email"
+  | "synthetic"
+  | "yandex_email"
+  | "yandex_calendar"
+  | "transcript_segment"
+  | "meeting_minutes"
+  | "meeting_decision"
+  | "meeting_action_item";
+
+export interface SemanticIndexResponse {
+  mode: "incremental" | "rebuild";
+  source_documents: number;
+  indexed_documents: number;
+  deleted_vectors: number;
+  indexed_vectors: number;
+  data_origin: DataOrigin;
+}
+
+export interface SemanticSearchHit {
+  source_id: string;
+  source_type: SemanticSourceType;
+  title: string;
+  snippet: string;
+  score: number;
+  source_timestamp: string;
+  source_url: string | null;
+  segment_id: string | null;
+  start_time: number | null;
+  end_time: number | null;
+}
+
+export interface SemanticSearchResponse {
+  results: SemanticSearchHit[];
+  data_origin: DataOrigin;
+}
+
+
+export interface AssistantCitation extends SemanticSearchHit {
+  citation_id: string;
+}
+
+export interface AssistantChatResponse {
+  conversation_id: string;
+  answer: string;
+  insufficient_context: boolean;
+  citations: AssistantCitation[];
+  follow_up_question: string | null;
+  history_persisted: boolean;
+  data_origin: DataOrigin;
+}

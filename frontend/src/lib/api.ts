@@ -1,11 +1,20 @@
 import type {
+  CalendarEventsResponse,
+  CalendarListResponse,
+  CalendarSchedulerStatus,
+  CalendarSyncResponse,
+  AssistantChatResponse,
   Digest,
   ErrorDetail,
   ErrorResponse,
   IntegrationStatus,
   LoginCredentials,
   Principal,
+  SemanticIndexResponse,
+  SemanticSearchResponse,
+  SemanticSourceType,
   SourceDetail,
+  YandexCalendarConnectRequest,
   YandexConnectRequest,
   YandexConnectResponse,
   YandexSchedulerStatus,
@@ -30,7 +39,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -67,9 +76,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-function postJson<T>(path: string, body: unknown): Promise<T> {
+export function postJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function putJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -94,4 +111,43 @@ export const api = {
   syncYandex: () =>
     request<YandexSyncResponse>("/api/v1/integrations/yandex/sync", { method: "POST" }),
   revokeYandex: () => request<void>("/api/v1/integrations/yandex", { method: "DELETE" }),
+  connectCalendar: (payload: YandexCalendarConnectRequest) =>
+    postJson<YandexConnectResponse>("/api/v1/integrations/calendar/yandex/connect", payload),
+  verifyCalendar: () =>
+    request<YandexConnectResponse>("/api/v1/integrations/calendar/yandex/verify", { method: "POST" }),
+  calendars: () => request<CalendarListResponse>("/api/v1/integrations/calendar/yandex/calendars"),
+  selectCalendars: (calendarIds: string[]) =>
+    putJson<CalendarListResponse>("/api/v1/integrations/calendar/yandex/selection", {
+      calendar_ids: calendarIds,
+    }),
+  syncCalendar: () =>
+    request<CalendarSyncResponse>("/api/v1/integrations/calendar/yandex/sync", { method: "POST" }),
+  revokeCalendar: () =>
+    request<void>("/api/v1/integrations/calendar/yandex", { method: "DELETE" }),
+  calendarScheduler: () =>
+    request<CalendarSchedulerStatus>("/api/v1/integrations/calendar/yandex/scheduler"),
+  calendarEvents: (start: string, end: string) =>
+    request<CalendarEventsResponse>(
+      `/api/v1/calendar/events?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+    ),
+  semanticIndex: (mode: "incremental" | "rebuild") =>
+    postJson<SemanticIndexResponse>("/api/v1/semantic/index", { mode }),
+  semanticSearch: (query: string, sourceTypes: SemanticSourceType[], limit = 5) =>
+    postJson<SemanticSearchResponse>("/api/v1/semantic/search", {
+      query,
+      source_types: sourceTypes,
+      limit,
+    }),
+  assistantChat: (
+    question: string,
+    conversationId: string | null,
+    sourceTypes: SemanticSourceType[],
+    limit = 5,
+  ) =>
+    postJson<AssistantChatResponse>("/api/v1/assistant/chat", {
+      question,
+      conversation_id: conversationId,
+      source_types: sourceTypes,
+      limit,
+    }),
 };

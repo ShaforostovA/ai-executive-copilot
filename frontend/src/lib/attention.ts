@@ -53,6 +53,7 @@ export function filterAttentionItems(
 
 export function sourceTypeLabel(sourceType: string): string {
   if (sourceType === "yandex_email") return "Яндекс Почта";
+  if (sourceType === "yandex_calendar") return "Яндекс Календарь";
   if (sourceType === "synthetic") return "Синтетический источник";
   if (sourceType === "email") return "Почта";
   return sourceType;

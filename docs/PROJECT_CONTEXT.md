@@ -23,10 +23,12 @@ AI Executive Co-pilot — B2B SaaS-ассистент руководителя. 
 1. **RC3 почтовый MVP:** выпущен, VPS deployment отложен и не блокирует разработку.
 2. **RC4:** read-only Yandex Calendar CalDAV, общий mail/calendar Dashboard и локальное demo.
 3. **RC5:** Claude Code — Telegram transport/notifications.
-4. **После RC4/RC5:** Qdrant/семантический поиск, AI-чат, стенографист.
-5. **Не относится к текущему этапу:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
+4. **RC6:** Kimi — Qdrant/семантическая память, PostgreSQL mappers, on-demand indexing и tenant-safe semantic search.
+5. **RC7:** Kimi — локальный read-only RAG-ассистент с citations и in-memory history; persistent history и live acceptance отсутствуют.
+6. **RC8:** Claude Code — стенографист, audio/transcription worker, meeting minutes/UI.
+7. **Не относится к текущему этапу:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
 
-Redis и Qdrant объявлены в dev Compose, Celery/aiogram упомянуты в первоначальном стеке, но рабочих worker/scheduler/bot/vector-search компонентов в коде сейчас нет. Их наличие в документации не означает готовность.
+Наличие Qdrant/vector abstractions и transcription core в feature-ветках не означает production readiness. PostgreSQL остается источником истины; Qdrant рассматривается только как восстанавливаемый индекс. Production Qdrant, transcription worker и AI-чат не включены.
 
 ## 3. Текущая архитектура
 
@@ -49,7 +51,7 @@ Caddy HTTPS → frontend Nginx → FastAPI
 - `backend/src/copilot_api/routers/`: HTTP API `/api/v1`, health/readiness.
 - `backend/src/copilot_api/schemas/`: Pydantic-контракты.
 - `backend/src/copilot_api/services/`: auth, Dashboard, AI workflow, Yandex use cases, maintenance.
-- `backend/src/copilot_api/infrastructure/`: PostgreSQL repository/models, Fernet, IMAP и GigaChat adapters.
+- `backend/src/copilot_api/infrastructure/`: PostgreSQL repository/models, Fernet, IMAP, GigaChat и isolated semantic adapters.
 - `backend/alembic/`: миграции PostgreSQL.
 - `frontend/src/`: React Router, AuthContext, typed API client, Dashboard/source pages, unit/E2E tests.
 - `infra/`: development/production Compose, Caddy, backup/restore и release scripts.
@@ -91,4 +93,4 @@ Dashboard объединяет сохраненные AnalysisResult и SourceMe
 
 ## 7. Командная модель
 
-Kimi ведет RC4 Calendar full-stack/mail/Dashboard; Claude Code — RC5 Telegram/notifications. Общий API, PostgreSQL/Alembic и scheduler dependencies заранее фиксируются в `docs/API_CONTRACT.md` и GitLab Issues. Каждый работает в своей feature-ветке; Kimi не изменяет и не объединяет Claude MR. Подробности — `docs/TEAM_WORKFLOW.md`.
+Kimi ведет общую архитектуру, RC4+RC5 integration, RC6 semantic memory, RC7 RAG и CI/CD; Claude Code — RC8 transcription/minutes/worker/UI и ранее реализованный RC5 Telegram/notifications. Общий API, PostgreSQL/Alembic и scheduler dependencies заранее фиксируются в `docs/API_CONTRACT.md` и GitLab Issues. Каждый работает в своей feature-ветке; Kimi не изменяет и не объединяет Claude MR. Подробности — `docs/TEAM_WORKFLOW.md` и `docs/RC8_SEMANTIC_HANDOFF.md`.

@@ -1,10 +1,62 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 10.12.2026.
+Дата актуализации: 15.12.2026.
 
-База: `origin/main@14d3f535071639507a0cc4f9c66c126df541e6f0` (`v0.1.0-rc3`) плюс `feat/kimi/local-demo-rc4`.
+## Актуальный RC4+RC5+RC6+RC7+RC8 integration candidate
 
-VPS deployment отложен и не блокирует локальную RC4 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет Calendar RC4; Claude вернулся к RC5 Telegram/notifications. Текущая ветка добавляет Windows local demo launcher с PostgreSQL persistence и mock providers. Launcher проверен полным restart и **18 Playwright passed + 4 live skipped** на `http://127.0.0.1:5173`; внешние API не вызывались.
+Текущая ветка — `integration/kimi/rc6-rc8`, **MR !49 ready for manual merge в `main`**, режим приемки **LOCAL PASS / CI BLOCKED**. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. Все source branches !28–!48 подтверждены ancestors кандидата. `origin/main` также ancestor, дополнительный merge с main не требуется.
+
+Реализованы RC8 semantic mappers для transcript/minutes/decision/action, stable segment/item IDs и timecodes; transactional PostgreSQL outbox с generations, SKIP LOCKED, retry/backoff, lease recovery/fencing и deletion compensation; PostgreSQL conversation history с owner isolation, TTL/retention и JSONB citations. RC8 hooks используют исходную RC8 transaction; rejected items не индексируются, mock transcripts сохраняют DEMO metadata. Qdrant не является источником полномочий.
+
+`multilingual-e5-small` — предварительный optional candidate, не production dependency. Model/revision/dimension/index schema входят в fingerprint; несовместимые embeddings не смешиваются, downloads production-запрещены. GigaChat Embeddings сохранен как альтернатива. Synthetic benchmark не является production quality acceptance.
+
+Единый Alembic graph: `20261210_0004 → rc8_20261214_0001 → rc6_20261214_0001`. Clean/RC3/RC4/RC5 upgrades, downgrade/upgrade и сохранение users/source messages/analysis results проверены на одноразовых PostgreSQL 17 databases. Опубликованные RC4/RC5/RC8 migrations не изменялись.
+
+Regression на итоговом коде: **419 Linux backend tests passed**, **119 Vitest passed**, **32 Playwright desktop/mobile passed**, всего **570 passed**. Integration suite отдельно — **115/115**. Backend имеет 2 optional/intentional skips; 4 external live E2E не запускались. Ruff/format/compileall/pip check, ESLint/TypeScript/build, fresh Docker builds, Compose validation и `npm audit 0` — PASS. Официальный secrets analyzer/gitleaks не нашел findings в current tree; 7 history findings проверены как synthetic placeholders. HTTP RC8→outbox→search→AI citation и follow-up после restart подтверждены на synthetic meeting; DELETE jobs оставляют пустой search.
+
+Локальный demo launcher запускает PostgreSQL, mock mail/calendar/GigaChat, semantic worker, Telegram mock и transcription worker. Он не вызывает внешние API и не скачивает E5. В старом local-demo volume обнаружен и исправлен schema drift отсутствующей RC5 `meeting_lead_minutes` по опубликованному DDL; чистые migrations этой проблемы не имеют.
+
+Dedicated project runner по-прежнему не зарегистрирован; последние pipelines завершились `ci_quota_exceeded` до test jobs. Владелец временно разрешил merge по локальным результатам без обязательного успешного облачного CI; это не объявляется successful CI. Исполнимый merge graph без duplicate !43/!44/!48 — `docs/RC4_RC5_INTEGRATION.md` §8. Единая инструкция владельцу — `docs/SELF_HOSTED_RUNNER.md`.
+
+Оставшиеся hardening/acceptance задачи: автоматическое heartbeat продление длительных embedding jobs, расширенный held-out benchmark, production Qdrant/resource review и live GigaChat/Yandex/Telegram/STT acceptance. Grounding guard остается conservative heuristic, а не полной защитой от галлюцинаций/prompt injection.
+
+## Исторический snapshot 14.12.2026
+
+База текущей RC6/RC7 ветки: `integration/kimi/rc4-rc5@9678fe26d90722f24931f6dff1053dcdf6c15768`, RC6/RC7 candidate и `feat/kimi/self-hosted-runner`. Shared Runner quota исчерпана, project runner не зарегистрирован; MR не объединяются до успешного обязательного CI.
+
+Подготовлены project-only Ubuntu 24.04 Docker Runner config, `docs/SELF_HOSTED_RUNNER.md` и единая CI configuration с caching/auto-cancel/rules:changes, Qdrant и FFmpeg. Main/tags сохраняют полный regression; no ci.skip. Token не запрашивался, VPS не изменялся.
+
+Опубликован Draft MR **!45** `feat/kimi/rc6-semantic-providers` → `integration/kimi/rc4-rc5`; implementation commit `df24b241d586d18f9f866f570e1db8952d1bee23`. MR pipeline `3194333180` и push pipeline `3194331347` завершились до запуска jobs с `ci_quota_exceeded`; это не test failure. Merge запрещен до green CI и retarget на актуальный main после RC4+RC5.
+
+Опубликован stacked Draft MR **!46** `feat/kimi/rc6-semantic-search` → `feat/kimi/rc6-semantic-providers`; implementation commit `e2a283afb7d77970ceccfd4f18471d2a7a98d47d`. Он добавляет RC6 search и RC7 local assistant поверх !45. Merge и retarget выполняются только после зависимостей и успешного обязательного CI.
+
+Опубликован stacked Draft MR **!47** `feat/kimi/rc6-rc7-stabilization` → `feat/kimi/rc6-semantic-search`; implementation commit `4e80ebcd733942a8dadf619985b55a45f3dad1b1`. Он добавляет grounding/retention, indexing preparation, реальные local model benchmarks и единую CI configuration с !32. Merge ожидает dependencies и green CI.
+
+Обновленная `integration/kimi/rc4-rc5` содержит RC4 final и RC5 review hardening `4f89418f72dce3a9ced46cc9a152acf1aed5939b`, merge revision `20261210_0004` с родителями `20261210_0003` и `rc5_20261210_0002`, а **337 local tests passed**. Граф — `docs/RC4_RC5_INTEGRATION.md`. !42 нельзя объединять без merge revision.
+
+**Локальный RC4 candidate собран:** read-only Yandex CalDAV, selected calendars, PostgreSQL sync/scheduler, timezones/RRULE/deletions, calendar day/week UI, conflicts/workload/deadlines, AI new/changed analysis и общий mail/calendar Dashboard. Local demo launcher подтверждает end-to-end без внешних API. Полный локальный suite: **118 backend + 85 frontend unit + 20 Playwright passed + 4 live skipped = 223 passed**.
+
+`docs/CALENDAR_LIVE_ACCEPTANCE.md` задает live protocol, статус реального Yandex — NOT TESTED. `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md` передает Claude фактический notification payload без реализации RC5. RC3 tag/artifacts не изменяются, RC4 tag не создается, VPS не изменяется.
+
+Frontend Calendar реализован и локально проверен: **84 Vitest + 20 Playwright passed + 4 live skipped**. Local demo сценарий работает на desktop/mobile без внешних API.
+
+База RC6/RC7 stabilization: проверенный RC4+RC5 integration `9678fe2`, architecture !34, providers !45, search/assistant !46 и CI !32. Текущая ветка — `feat/kimi/rc6-rc7-stabilization`; `main` остается `7cfb7826a17631f8d04a9848702295e4a173b688` до разблокировки CI и последовательного merge.
+
+VPS deployment отложен и не блокирует локальную RC4/RC5/RC6/RC7 разработку. RC3 tag/artifacts сохраняются без изменений. Kimi ведет integration/RC6/RC7/CI; Claude ведет RC8 transcription и ранее реализованный RC5 Telegram scope.
+
+RC6 теперь включает PostgreSQL mappers для mail/calendar, Unicode normalization, deterministic chunks/content hashes, safe source loading, on-demand incremental/rebuild, orphan reconciliation и authorized `/semantic/index` + `/semantic/search`. Все hits повторно проверяются через PostgreSQL organization/owner/hash. Persistent indexing outbox отсутствует; фоновая надежная доставка не заявляется. Frontend `/search` предоставляет явные index commands, filters и fresh source links.
+
+RC7 реализован как локальный read-only RAG candidate: bounded retrieval/context/history, structured claims, citation validation, insufficient context, separate embedding/completion budgets, `ConversationRepository` и in-memory implementation. Frontend `/assistant` поддерживает suggested/follow-up questions, generation/error states и citations. `history_persisted=false`; persistent history и внешние actions отсутствуют. Production semantic/assistant defaults disabled, mock providers production-запрещены.
+
+RC6/RC8 contract и handoff: `docs/architecture/RC6_RC8_INDEXING_CONTRACT.md`, `docs/RC8_SEMANTIC_HANDOFF.md`. RC7 implementation/security design: `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`. API зафиксирован в `docs/API_CONTRACT.md` и Issue #14. RC8 tests Kimi не повторял.
+
+Stabilization добавляет conservative grounded-claims guard: lexical support, dates/deadlines, assignee, counts, completion status и deterministic calendar conflicts. Это не полная защита от галлюцинаций/prompt injection. In-memory conversations получили TTL/max conversations/max messages. Добавлены `IndexingJobRepository` и worker с idempotency, lease recovery, retry/backoff и stale-generation protection против восстановления удаленных vectors; PostgreSQL migrations пока нет. Подробности — `docs/architecture/RC6_INDEXING_OUTBOX.md` и `docs/architecture/RC7_DIALOGUE_ASSISTANT.md`.
+
+Russian synthetic benchmark: Recall@5 `0.625`, MRR `0.500`, Precision@5 `0.125`, no-answer false positives `1.0`, isolation violations `0`. Это deterministic mock pipeline, не оценка реальной semantic quality; thresholds 0.5+ снижают false positives, но сильно ухудшают recall. Подробности — `docs/SEMANTIC_RETRIEVAL_BENCHMARK.md`.
+
+Реальные локальные модели проверены на отдельных calibration/evaluation fixtures. `multilingual-e5-small`: Recall@5/MRR `1.0`, no-answer FP `0`, peak RSS ~1.16 GiB. `paraphrase-multilingual-MiniLM-L12-v2`: Recall@5/MRR `1.0`, no-answer FP `0.333`, peak RSS ~1.12 GiB. Thresholds выбраны только на calibration; isolation violations `0`. Результаты не являются production quality acceptance. См. `docs/LOCAL_EMBEDDING_BENCHMARK.md`.
+
+Финальный локальный regression: **172 backend unit + 88 integration (PostgreSQL/Qdrant) + 105 Vitest + 30 Playwright = 395 passed**; 1 intentional backend duplicate skip и 4 opt-in live skips. Ruff, format, compileall, pip check, ESLint, TypeScript, production build, Docker builds, dev/prod+VPS+Telegram Compose и `npm audit` (0 vulnerabilities) — PASS. CI integration job запускает все integration files, PostgreSQL 17 и disposable Qdrant; backend tests получают pinned FFmpeg `7:7.1.6-0+deb13u1` на Debian 13. Отдельный RC8 CI worktree: **100 media tests passed, 0 skipped**, mock provider, без real faster-whisper weights. Dedicated runner еще не зарегистрирован. Новых Alembic revisions нет, head `20261210_0004`.
 
 Предыдущие аудиты Phase 0 и team bootstrap сохранены в Git history. История реализации — `docs/PHASE1_BACKBONE.md` … `docs/PHASE5_PUBLIC_MVP.md`, release runbook и MR !1–!24.
 

@@ -1,0 +1,70 @@
+# RC8 meeting transcription (optional, agreed with Kimi in Issue #13). Not part of the
+# mandatory dev/production startup. Use together with the production file:
+#   docker compose -f infra/compose.prod.yml -f infra/compose.transcription.yml \
+#     --profile transcription up -d
+#
+# VPS (2 vCPU / 4 GB): no local speech model here. In production the mock provider is
+# refused by the application, so on the VPS keep TRANSCRIPTION_PROVIDER=disabled unless a
+# real provider is configured; a local faster-whisper worker belongs on a separate compute
+# node (RC8.5). The worker never publishes ports and does not load a model at API start.
+services:
+  meetings-volume-init:
+    profiles: ["transcription"]
+    image: copilot-api:${APP_VERSION:-local}
+    user: "0"
+    command: ["sh", "-c", "mkdir -p /var/lib/copilot/meetings && chown 10001:10001 /var/lib/copilot/meetings && chmod 700 /var/lib/copilot/meetings"]
+    volumes:
+      - meeting_audio:/var/lib/copilot/meetings
+    restart: "no"
+    network_mode: none
+
+  api:
+    environment:
+      COPILOT_TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-disabled}
+      COPILOT_TRANSCRIPTION_STORAGE_DIR: /var/lib/copilot/meetings
+      COPILOT_TRANSCRIPTION_MAX_UPLOAD_MB: ${TRANSCRIPTION_MAX_UPLOAD_MB:-200}
+    volumes:
+      - meeting_audio:/var/lib/copilot/meetings
+
+  transcription-worker:
+    profiles: ["transcription"]
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile.transcription-worker
+      args:
+        BASE_IMAGE: copilot-api:${APP_VERSION:-local}
+    image: copilot-transcription-worker:${APP_VERSION:-local}
+    command: ["python", "-m", "copilot_api.transcription", "worker"]
+    environment:
+      COPILOT_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      COPILOT_ENVIRONMENT: production
+      COPILOT_TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-disabled}
+      COPILOT_TRANSCRIPTION_STORAGE_DIR: /var/lib/copilot/meetings
+      COPILOT_TRANSCRIPTION_WORK_DIR: /tmp/transcription
+      COPILOT_TRANSCRIPTION_ISOLATION: subprocess
+      COPILOT_TRANSCRIPTION_JOB_TIMEOUT_MINUTES: ${TRANSCRIPTION_JOB_TIMEOUT_MINUTES:-120}
+    volumes:
+      - meeting_audio:/var/lib/copilot/meetings
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cpus: 1
+    mem_limit: 768m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      meetings-volume-init:
+        condition: service_completed_successfully
+    # The parent process kills hung jobs itself (child process per job); `restart` covers a
+    # crashed parent. The healthcheck is informational: Docker does not restart on unhealthy.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p='/tmp/transcription/worker-heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  meeting_audio:

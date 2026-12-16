@@ -1,6 +1,6 @@
 # Фактический API contract backend/frontend
 
-Версия аудита: 08.12.2026, база `main@a1e70f6` и ветка `feat/kimi/integration-lifecycle`.
+Версия аудита: 15.12.2026, база `integration/kimi/rc6-rc8` (RC4+RC5+RC6+RC7+RC8 persistence).
 
 Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
 
@@ -18,7 +18,7 @@
 
 Каждый `POST`, `PUT`, `PATCH`, `DELETE` к `/api/*` требует header `Origin`, точно входящий в `COPILOT_ALLOWED_ORIGINS`. Иначе — `403 csrf_rejected` до handler. Это относится и к login/logout.
 
-CORS разрешает credentials, methods `GET`, `POST`, `DELETE`, headers `Content-Type`, `X-Request-ID`; wildcard origin не используется.
+CORS разрешает credentials, methods `GET`, `POST`, `PUT`, `DELETE`, headers `Content-Type`, `X-Request-ID`; wildcard origin не используется.
 
 ### Session cookie
 
@@ -394,13 +394,234 @@ Cursor продвигается только после успешной обр�
 
 Body отсутствует. 204; идемпотентно удаляет ciphertext и provider account, сбрасывает cursor/last_sync и возвращает `NOT_CONFIGURED + credentials_configured=false`. Импортированные SourceMessage/AnalysisResult не удаляются. 401; 403; 503 `Credential storage is unavailable.`
 
-## 10. Текущее покрытие frontend
+## 10. Yandex Calendar endpoints — RC4
+
+Session required для всех. Provider name — `yandex_calendar`. External access — read-only CalDAV PROPFIND/REPORT; mutation внешних календарей/событий отсутствует. Contract/dependencies зафиксированы в Issue #6.
+
+### `POST /api/v1/integrations/calendar/yandex/connect`
+
+Request: `{ "email": "technical-account@yandex.ru", "password": "<calendar-app-password>" }`. Password не сохраняется plaintext и не возвращается.
+
+200: `{ "integration": <IntegrationStatus> }`. Connect сохраняет Fernet credentials и возвращает `NOT_CONFIGURED + credentials_configured=true`, без external CalDAV call. Replace того же account сохраняет события/sync state; смена account удаляет старые calendar events/sources. Revoke сбрасывает selection/tokens, но сохраняет уже импортированные events.
+
+400 `Yandex Calendar configuration is invalid.`; 401; 403; 422.
+
+### `POST /api/v1/integrations/calendar/yandex/verify`
+
+Body отсутствует. Выполняет только PROPFIND principal/home discovery и список календарей, без VEVENT content и AI budget. Discovery не продвигает sync tokens.
+
+200: `YandexCalendarConnectResponse`, `CONNECTED + credentials_configured=true`. 429 `Too many calendar verification attempts.`; 502 `Calendar authentication failed.`; 503 `Calendar verification failed.`; 401/403.
+
+### `GET /api/v1/integrations/calendar/yandex/calendars`
+
+Возвращает локальный discovered cache, без external call:
+
+```json
+{
+  "calendars": [
+    {"calendar_id": "<stable-opaque-id>", "name": "Рабочий", "color": "#00AAFF", "selected": true}
+  ]
+}
+```
+
+### `PUT /api/v1/integrations/calendar/yandex/selection`
+
+Request `{ "calendar_ids": ["<stable-opaque-id>"] }`; пустой список приостанавливает sync. Unknown IDs → 400. Response — `CalendarListResponse`. 401/403/422.
+
+### `POST /api/v1/integrations/calendar/yandex/sync`
+
+Body отсутствует. Выполняет manual sync выбранных календарей в configured window (default -7/+60 дней). 200:
+
+```json
+{
+  "connection_id": "<connection-uuid>",
+  "imported_events": 2,
+  "updated_events": 1,
+  "deleted_events": 0,
+  "analyzed_events": 0,
+  "range_start": "2026-12-03T00:00:00Z",
+  "range_end": "2027-02-08T00:00:00Z"
+}
+```
+
+`analyzed_events` — число новых анализов только для новых/измененных events; 0 при disabled AI или unchanged events. Per-owner AI budget и persistent live acceptance limiter сохраняются. Per-owner advisory lock сериализует manual/scheduler operations. Sync tokens коммитятся per-calendar только после обработки. Полностью успешная sync обновляет `last_sync_at`.
+
+429 `Calendar request limit exceeded.`; 502 `Calendar authentication failed.`; 503 `Calendar synchronization failed.` для not connected/no selection/network/credential errors; 401/403.
+
+### `DELETE /api/v1/integrations/calendar/yandex`
+
+204. Удаляет ciphertext, сбрасывает account/selection/tokens/last_sync и останавливает scheduler candidates. Импортированные events сохраняются. 401/403; 503 `Credential storage is unavailable.`
+
+### `GET /api/v1/integrations/calendar/yandex/scheduler`
+
+```json
+{"enabled": false, "active": false, "interval_seconds": 300, "max_concurrent_syncs": 2}
+```
+
+Default production `COPILOT_CALENDAR_AUTO_SYNC_ENABLED=false`. Endpoint не вызывает CalDAV/GigaChat. 401.
+
+### `GET /api/v1/calendar/events?start=<ISO-8601>&end=<ISO-8601>`
+
+Читает только PostgreSQL текущего tenant/owner, без external call. Возвращает:
+
+```json
+{
+  "events": [
+    {
+      "event_id": "<uuid>",
+      "calendar_id": "<stable-opaque-id>",
+      "uid": "<icalendar-uid>",
+      "occurrence_id": "<uid>:<recurrence-id-or-master>",
+      "summary": "Стратегическая сессия",
+      "description": "...",
+      "location": "...",
+      "start_at": "2026-12-15T07:00:00Z",
+      "end_at": "2026-12-15T08:00:00Z",
+      "time_zone": "Europe/Moscow",
+      "all_day": false,
+      "status": "CONFIRMED",
+      "conflict_event_ids": ["<event-uuid>"],
+      "source_id": "<source-message-uuid>",
+      "score": 88,
+      "ai_summary": "Краткое AI-резюме встречи",
+      "importance_reason": "Причина важности",
+      "next_step": "Подготовить решение"
+    }
+  ],
+  "daily_load": [{"date": "2026-12-15", "event_count": 2, "total_minutes": 120}],
+  "schedule_summary": "Событий: 2; занято 120 мин.; конфликтов: 1; ближайших дедлайнов: 1.",
+  "deadline_event_ids": ["<event-uuid>"]
+}
+```
+
+Conflicts, daily minutes, schedule summary и deadline flags (keyword heuristic + 72h) вычисляются детерминированно без AI. `score`/`ai_summary`/`importance_reason`/`next_step` optional и появляются только при сохраненном AnalysisResult. `source_id` связывает event с существующим `GET /sources/{id}` и будущими RC5 notification payloads; external URL не выдумывается. 400 invalid range; 401.
+
+## 11. Semantic search endpoints — RC6
+
+Все routes требуют session principal и существующие CSRF/Origin checks. `COPILOT_SEMANTIC_ENABLED=false` по умолчанию; disabled route возвращает `503 Semantic search is disabled.` Organization/owner не принимаются в payload.
+
+### `POST /api/v1/semantic/index`
+
+Явный on-demand incremental/rebuild текущего пользователя. RC8 changes также используют durable PostgreSQL outbox; optional worker включается `COPILOT_SEMANTIC_INDEX_WORKER_ENABLED=true`. Request:
+
+```json
+{"mode":"incremental"}
+```
+
+`mode` — `incremental` или `rebuild`. Response 200:
+
+```json
+{
+  "mode":"incremental",
+  "source_documents":2,
+  "indexed_documents":1,
+  "deleted_vectors":0,
+  "indexed_vectors":2,
+  "embedding_fingerprint":"sha256-model-and-index-schema-fingerprint",
+  "data_origin":"DEMO"
+}
+```
+
+`source_documents` — число segments после нормализации/chunking; `indexed_documents` — new/changed embeddings; `deleted_vectors` — orphan/rebuild cleanup; `indexed_vectors` — итог после reconciliation. `embedding_fingerprint` связывает provider/model/revision/dimension/index schema; несовместимая collection требует новую collection и rebuild. Mock runtime явно возвращает DEMO. PostgreSQL outbox сохраняет jobs после restart; включение фоновой обработки управляется отдельным flag.
+
+### `POST /api/v1/semantic/search`
+
+Request:
+
+```json
+{"query":"срок согласования","source_types":["yandex_email"],"limit":5}
+```
+
+- `query`: 1–2000 non-blank chars;
+- `source_types`: optional set до 8 values (`email`, `synthetic`, `yandex_email`, `yandex_calendar`, `transcript_segment`, `meeting_minutes`, `meeting_decision`, `meeting_action_item`);
+- `limit`: 1–20, default 5.
+
+Response 200:
+
+```json
+{
+  "results":[{
+    "source_id":"<source-uuid>",
+    "source_type":"yandex_email",
+    "title":"Согласование бюджета",
+    "snippet":"Подготовить решение до пятницы.",
+    "score":0.82,
+    "source_timestamp":"2026-12-14T10:00:00Z",
+    "source_url":null,
+    "segment_id":null,
+    "start_time":null,
+    "end_time":null
+  }],
+  "data_origin":"DEMO"
+}
+```
+
+Каждый hit повторно загружается из PostgreSQL с `organization_id + owner_id`; deleted/stale hash/unauthorized sources отбрасываются. `snippet` строится из свежего источника, не из Qdrant payload. Qdrant не является источником полномочий.
+
+Embedding budget exhaustion → `429 Embedding request limit exceeded.` Provider/index failure → `503 Semantic provider is temporarily unavailable.` Validation — обычный 422 envelope.
+
+## 12. AI assistant endpoint — RC7
+
+`COPILOT_ASSISTANT_ENABLED=false` по умолчанию и требует semantic search. Все источники и история — untrusted data. Completion budget отдельный от embedding budget и использует существующий per-owner `AIRequest` ledger в PostgreSQL mode.
+
+### `POST /api/v1/assistant/chat`
+
+Request:
+
+```json
+{
+  "question":"А какой срок?",
+  "conversation_id":"<optional-conversation-uuid>",
+  "source_types":["yandex_email"],
+  "limit":5
+}
+```
+
+`question` — 1–2000 non-blank chars; `limit` 1–8, default 5. Новый диалог создается при `conversation_id=null`; follow-up использует возвращенный UUID. Чужой/несуществующий диалог → `404 Conversation not found.`
+
+Response 200:
+
+```json
+{
+  "conversation_id":"<conversation-uuid>",
+  "answer":"Срок — пятница.",
+  "insufficient_context":false,
+  "citations":[{
+    "citation_id":"citation-1",
+    "source_id":"<source-uuid>",
+    "source_type":"yandex_email",
+    "title":"Согласование бюджета",
+    "snippet":"Согласовать до пятницы.",
+    "score":0.82,
+    "source_timestamp":"2026-12-14T10:00:00Z",
+    "source_url":null,
+    "segment_id":null,
+    "start_time":null,
+    "end_time":null
+  }],
+  "follow_up_question":null,
+  "history_persisted":true,
+  "data_origin":"DEMO"
+}
+```
+
+Ответ собирается из structured claims, все citation IDs проверяются против fresh authorized candidate map. При insufficient context возвращается явное сообщение и пустой `citations`; unsupported/invented citation → безопасная 503, а не ответ с выдуманным источником. В PostgreSQL mode history хранится в `assistant_conversations`/`assistant_messages` с owner predicates, TTL и retention limits; `history_persisted=true`. Demo in-memory repository возвращает `false` и не сохраняет history после restart. Meeting citations сохраняют конкретный `source_type` документа и optional transcript timecodes.
+
+Errors: 401 auth, 403 CSRF, 404 conversation, 422 validation, 429 embedding/assistant/provider budget, 503 disabled или ungrounded/provider failure.
+
+## 13. Текущее покрытие frontend
 
 Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
 
 `POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 
-## 11. Порядок изменения контракта
+RC4 frontend реализует typed Calendar client и все endpoints §10. Отдельная страница `/calendar` показывает day/week, upcoming, search/calendar filters, conflicts, daily load, meeting details и optional AI fields. Integration UI поддерживает Calendar connect/verify/selection/sync/revoke/scheduler. Просмотр events не вызывает CalDAV; source_id ведет на существующий internal source. Secrets не сохраняются в browser storage.
+
+RC6 `/search` предоставляет on-demand incremental/rebuild, source filters, DEMO/LIVE badges и internal source links. RC7 `/assistant` предоставляет suggested/follow-up questions, PostgreSQL history в non-demo mode, generation/error/insufficient states и citations с internal links. Meeting sources открываются через `/meetings/{recording_id}`, остальные — `/sources/{source_id}`. Browser не получает tenant/owner controls или integration secrets.
+
+Для Claude RC5 notification integration фактические calendar fields/source_id и idempotency guidance зафиксированы в `docs/RC5_TELEGRAM_NOTIFICATION_CONTRACT.md`. Live protocol — `docs/CALENDAR_LIVE_ACCEPTANCE.md`.
+
+## 14. Порядок изменения контракта
 
 1. Предложить exact request/response/error diff и совместимость второму разработчику до реализации.
 2. После согласования обновить Pydantic schemas, TypeScript types/client, tests и этот документ в связанных MR.

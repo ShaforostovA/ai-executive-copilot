@@ -6,14 +6,16 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
 from copilot_api.core.config import Settings
+from copilot_api.infrastructure.calendar.mock import MockCalendarProvider
 from copilot_api.infrastructure.credentials import CredentialCipher
 from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
 from copilot_api.infrastructure.yandex_imap import MailboxBatch, MailboxMessage
 from copilot_api.main import create_app
-from copilot_api.routers import yandex
+from copilot_api.routers import calendar, yandex
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import AttentionItem, SourceDetail
-from copilot_api.services.dependencies import get_analysis_provider
+from copilot_api.services.calendar import CalendarService
+from copilot_api.services.dependencies import get_analysis_provider, get_optional_analysis_provider
 from copilot_api.services.yandex_mail import YandexMailService
 
 
@@ -76,9 +78,17 @@ def create_mock_application():
         raise RuntimeError("Mock vertical slice server is development-only.")
     if settings.credential_encryption_key is None:
         settings.credential_encryption_key = SecretStr(Fernet.generate_key().decode("ascii"))
+    settings.semantic_enabled = True
+    settings.semantic_use_mock_providers = True
+    settings.assistant_enabled = True
+    settings.assistant_use_mock_provider = True
     imap_client = MockIMAPClient()
+    calendar_client = MockCalendarProvider()
     application = create_app(settings)
     application.dependency_overrides[get_analysis_provider] = lambda: MockAnalysisProvider()
+    application.dependency_overrides[get_optional_analysis_provider] = lambda: (
+        MockAnalysisProvider()
+    )
 
     def mock_service(request, session) -> YandexMailService:
         return YandexMailService(
@@ -90,6 +100,16 @@ def create_mock_application():
         )
 
     yandex._service = mock_service
+
+    def mock_calendar_service(request, session) -> CalendarService:
+        return CalendarService(
+            session,
+            calendar_client,
+            CredentialCipher(settings.credential_encryption_key),
+            settings,
+        )
+
+    calendar._service = mock_calendar_service
     return application
 
 

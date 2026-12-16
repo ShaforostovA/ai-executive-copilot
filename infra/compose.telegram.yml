@@ -1,0 +1,26 @@
+# RC5 telegram-service. Use together with the production file:
+#   docker compose -f infra/compose.prod.yml -f infra/compose.telegram.yml --profile telegram up -d
+# Secrets come only from the environment / .env on the server, never from Git.
+services:
+  api:
+    environment:
+      COPILOT_TELEGRAM_TRANSPORT: ${TELEGRAM_TRANSPORT:-disabled}
+      COPILOT_TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      COPILOT_TELEGRAM_WEB_APP_URL: https://${DOMAIN}
+
+  telegram:
+    profiles: ["telegram"]
+    image: copilot-api:${APP_VERSION:-local}
+    command: python -m copilot_api.telegram all
+    environment:
+      COPILOT_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      COPILOT_ENVIRONMENT: production
+      COPILOT_TELEGRAM_TRANSPORT: ${TELEGRAM_TRANSPORT:-disabled}
+      COPILOT_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      COPILOT_TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      COPILOT_TELEGRAM_WEB_APP_URL: https://${DOMAIN}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 192m
