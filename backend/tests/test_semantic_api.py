@@ -102,6 +102,21 @@ def test_assistant_chat_api_and_completion_budget() -> None:
         assert follow_up.status_code == 200
         assert follow_up.json()["conversation_id"] == payload["conversation_id"]
 
+        listed = client.get("/api/v1/assistant/conversations")
+        assert listed.status_code == 200
+        assert listed.json()[0]["message_count"] == 4
+        assert "письма" in listed.json()[0]["preview"]
+        restored = client.get(f"/api/v1/assistant/conversations/{payload['conversation_id']}")
+        assert restored.status_code == 200
+        assert len(restored.json()["messages"]) == 4
+        deleted = client.delete(f"/api/v1/assistant/conversations/{payload['conversation_id']}")
+        assert deleted.status_code == 204
+        assert (
+            client.get(f"/api/v1/assistant/conversations/{payload['conversation_id']}").status_code
+            == 404
+        )
+        assert client.get("/api/v1/assistant/conversations").json() == []
+
         insufficient = client.post(
             "/api/v1/assistant/chat",
             json={"question": "Какая погода в Сочи?"},

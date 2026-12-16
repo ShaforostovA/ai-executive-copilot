@@ -73,6 +73,7 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 .attention-filters input:focus-visible, .attention-filters select:focus-visible { outline: 3px solid #e9b949; outline-offset: 2px; }
 .action-item { display: grid; gap: .3rem; margin: 1rem 0; padding: .9rem; border-left: 4px solid #2d7a5d; border-radius: 6px; background: #edf7f1; }
 .action-item span { color: #527064; font-size: .75rem; text-transform: uppercase; }
+.deadline-note { padding: .65rem .8rem; border-left: 4px solid #b67b16; border-radius: 6px; background: #fff7e4; overflow-wrap: anywhere; }
 .card-footer { align-items: flex-end; font-size: .8rem; }
 .card-footer time { color: #60756c; }
 .integrations-panel, .source-panel { padding: 1.25rem; }
@@ -241,6 +242,10 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 .assistant-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
 .assistant-controls label { display: grid; gap: .3rem; font-size: .85rem; font-weight: 700; }
 .assistant-controls select { min-height: 2.75rem; border: 1px solid #afc1b7; border-radius: 9px; padding: .55rem; background: #fff; }
+.conversation-list ul { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.conversation-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .65rem .8rem; border: 1px solid #dce5df; border-radius: 10px; background: #fff; }
+.conversation-list li .link-button { flex: 1 1 16rem; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.conversation-list time { flex: 0 1 auto; }
 .assistant-history { display: grid; gap: 1rem; }
 .assistant-message { min-width: 0; padding: 1rem 1.25rem; border: 1px solid #dce5df; border-radius: 16px; background: #fff; }
 .assistant-message-user { margin-left: min(8vw, 5rem); background: #edf7f1; }

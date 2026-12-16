@@ -98,6 +98,8 @@ async def add_analysis(
     source_type: str = "yandex_email",
     created_at: datetime | None = None,
     source_timestamp: datetime | None = None,
+    deadline_at: datetime | None = None,
+    deadline_text: str | None = None,
 ) -> tuple[UUID, UUID]:
     source_id, analysis_id = uuid4(), uuid4()
     async with factory() as session:
@@ -128,6 +130,8 @@ async def add_analysis(
                 next_step=f"Synthetic step {score}",
                 model="rc5-fixture",
                 data_origin="DEMO",
+                deadline_at=deadline_at,
+                deadline_text=deadline_text,
                 **({"created_at": created_at} if created_at else {}),
             )
         )

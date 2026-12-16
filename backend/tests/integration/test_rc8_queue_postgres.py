@@ -21,6 +21,7 @@ from rc8_support import (  # noqa: F401
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
+from copilot_api.telegram.models import NotificationOutbox
 from copilot_api.transcription.media import MediaInfo
 from copilot_api.transcription.minutes import ActionItem, Decision, MeetingMinutes
 from copilot_api.transcription.models import (
@@ -36,9 +37,11 @@ from copilot_api.transcription.pipeline import PipelineResult
 from copilot_api.transcription.provider import Transcript, TranscriptSegment
 from copilot_api.transcription.queue import backoff_seconds, run_maintenance
 from copilot_api.transcription.repository import MeetingError, MeetingRepository, Quotas
+from copilot_api.transcription.runtime import build_pipeline
 from copilot_api.transcription.schemas import ProcessingStage
+from copilot_api.transcription.settings import TranscriptionSettings
 from copilot_api.transcription.storage import AudioStorage
-from copilot_api.transcription.worker import JobOutcome
+from copilot_api.transcription.worker import JobOutcome, TranscriptionWorker
 
 pytestmark = pytest.mark.asyncio
 
@@ -118,7 +121,7 @@ async def test_rc3_to_rc4_rc5_to_rc8_upgrade_and_rollback_keep_existing_data(
     alembic(rc8_migrated, "upgrade", "head")  # RC8 + RC6 persistence
     async with factory() as session:
         assert await session.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "rc6_20261214_0001"
+            "rc7_20261216_0001"
         )
         assert await session.scalar(text("SELECT count(*) FROM semantic_index_jobs")) == 0
         assert await session.scalar(text("SELECT count(*) FROM assistant_conversations")) == 0
@@ -128,7 +131,7 @@ async def test_rc3_to_rc4_rc5_to_rc8_upgrade_and_rollback_keep_existing_data(
             )
             == 1
         )
-    alembic(rc8_migrated, "downgrade", "-2")  # rollback RC6 and RC8 only
+    alembic(rc8_migrated, "downgrade", "20261210_0004")  # rollback to RC4 + RC5 only
     async with factory() as session:
         tables = set(
             await session.scalars(
@@ -610,3 +613,32 @@ async def test_meeting_date_uses_the_given_zone_only(factory, storage, tmp_path)
     await uploaded_recording(factory, owner, storage, tmp_path, meeting_at=late_evening)
     claimed = await job_source(factory, storage, "worker-b").claim()
     assert claimed.spec.meeting_date is None  # no zone → no date is invented
+
+
+async def test_ready_meeting_enqueues_protocol_notification(factory, tmp_path) -> None:  # noqa: ANN001
+    principal, meeting_owner = await create_owner(factory)
+    storage = AudioStorage(tmp_path / "store", min_free_percent=0)
+    uploaded = await uploaded_recording(factory, meeting_owner, storage, tmp_path, seconds=10.0)
+    settings = TranscriptionSettings(
+        _env_file=None,
+        provider="mock",
+        storage_dir=storage.root,
+        work_dir=tmp_path / "work",
+        storage_min_free_percent=0,
+        isolation="inprocess",
+    )
+    worker = TranscriptionWorker(
+        job_source(factory, storage),
+        build_pipeline(settings, settings.work_dir),
+    )
+    assert await worker.run_once() is JobOutcome.READY
+    async with factory() as session:
+        notification = await session.scalar(
+            select(NotificationOutbox).where(
+                NotificationOutbox.organization_id == principal.organization_id,
+                NotificationOutbox.owner_id == principal.user_id,
+                NotificationOutbox.category == "MEETING_READY",
+            )
+        )
+        assert notification is not None
+        assert notification.payload["recording_id"] == str(uploaded.id)

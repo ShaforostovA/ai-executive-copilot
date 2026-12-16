@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from copilot_api.core.config import Settings
 from copilot_api.infrastructure.semantic.conversations import ConversationNotFoundError
 from copilot_api.infrastructure.semantic.models import ConversationMessageRecord, ConversationRecord
-from copilot_api.schemas.assistant import Conversation, ConversationMessage
+from copilot_api.schemas.assistant import (
+    Conversation,
+    ConversationMessage,
+    ConversationSummary,
+)
 
 
 class PostgresConversationRepository:
@@ -169,6 +173,69 @@ class PostgresConversationRepository:
                         ConversationMessageRecord.message_id.in_(outdated)
                     )
                 )
+
+    async def list_conversations(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        limit: int = 50,
+    ) -> list[ConversationSummary]:
+        now = self._clock()
+        message_count = (
+            select(func.count(ConversationMessageRecord.message_id))
+            .where(ConversationMessageRecord.conversation_id == ConversationRecord.conversation_id)
+            .scalar_subquery()
+        )
+        preview = (
+            select(ConversationMessageRecord.content)
+            .where(
+                ConversationMessageRecord.conversation_id == ConversationRecord.conversation_id,
+                ConversationMessageRecord.role == "user",
+            )
+            .order_by(ConversationMessageRecord.created_at, ConversationMessageRecord.message_id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        async with self.session_factory() as session:
+            rows = (
+                await session.execute(
+                    select(ConversationRecord, message_count, preview)
+                    .where(
+                        ConversationRecord.organization_id == organization_id,
+                        ConversationRecord.owner_id == owner_id,
+                        ConversationRecord.expires_at > now,
+                    )
+                    .order_by(ConversationRecord.updated_at.desc())
+                    .limit(limit)
+                )
+            ).all()
+            return [
+                ConversationSummary(
+                    conversation_id=record.conversation_id,
+                    created_at=record.created_at,
+                    updated_at=record.updated_at,
+                    message_count=count,
+                    preview=(text or "")[:200],
+                )
+                for record, count, text in rows
+            ]
+
+    async def delete(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        conversation_id: UUID,
+    ) -> None:
+        async with self.session_factory() as session, session.begin():
+            result = await session.execute(
+                delete(ConversationRecord).where(
+                    ConversationRecord.conversation_id == conversation_id,
+                    ConversationRecord.organization_id == organization_id,
+                    ConversationRecord.owner_id == owner_id,
+                )
+            )
+            if result.rowcount != 1:
+                raise ConversationNotFoundError("Conversation not found.")
 
 
 def _message_model(message: ConversationMessageRecord) -> ConversationMessage:

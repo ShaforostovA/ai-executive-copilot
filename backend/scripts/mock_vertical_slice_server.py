@@ -93,7 +93,10 @@ def create_mock_application():
     def mock_service(request, session) -> YandexMailService:
         return YandexMailService(
             session,
-            PostgresDashboardRepository(session),
+            PostgresDashboardRepository(
+                session,
+                getattr(request.app.state, "semantic_index_hooks", None),
+            ),
             imap_client,
             CredentialCipher(settings.credential_encryption_key),
             settings.allowed_folder_set,
@@ -107,6 +110,7 @@ def create_mock_application():
             calendar_client,
             CredentialCipher(settings.credential_encryption_key),
             settings,
+            getattr(request.app.state, "semantic_index_hooks", None),
         )
 
     calendar._service = mock_calendar_service

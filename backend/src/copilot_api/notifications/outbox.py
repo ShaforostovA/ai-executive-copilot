@@ -45,9 +45,12 @@ async def enqueue(
     dedup_key: str,
     payload: dict[str, Any],
     now: datetime | None = None,
+    *,
+    next_attempt_at: datetime | None = None,
 ) -> UUID | None:
     """Insert once per (owner, dedup_key). Returns None for duplicates. Caller commits."""
     now = now or datetime.now(UTC)
+    next_attempt_at = next_attempt_at or now
     result = await session.execute(
         insert(NotificationOutbox)
         .values(
@@ -58,7 +61,7 @@ async def enqueue(
             status=DeliveryStatus.PENDING.value,
             payload=payload,
             attempts=0,
-            next_attempt_at=now,
+            next_attempt_at=next_attempt_at,
             created_at=now,
             updated_at=now,
         )

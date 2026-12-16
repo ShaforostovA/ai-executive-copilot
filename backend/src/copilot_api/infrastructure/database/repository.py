@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
 from sqlalchemy import func, select, text
@@ -20,10 +21,16 @@ from copilot_api.schemas.dashboard import (
     SourceDetail,
 )
 
+if TYPE_CHECKING:
+    from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
+
 
 class PostgresDashboardRepository:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self, session: AsyncSession, semantic_hooks: "SemanticIndexHooks | None" = None
+    ) -> None:
         self.session = session
+        self.semantic_hooks = semantic_hooks
 
     async def get_current_digest(
         self,
@@ -54,6 +61,9 @@ class PostgresDashboardRepository:
                 summary=analysis.summary,
                 importance_reason=analysis.importance_reason,
                 next_step=analysis.next_step,
+                deadline_at=analysis.deadline_at,
+                deadline_text=analysis.deadline_text,
+                deadline_timezone=analysis.deadline_timezone,
                 source_timestamp=source.source_timestamp,
                 data_origin=DataOrigin(analysis.data_origin),
             )
@@ -152,8 +162,22 @@ class PostgresDashboardRepository:
                     )
                 )
             ).scalar_one()
+            if self.semantic_hooks is not None:
+                await self.semantic_hooks.source_upsert(
+                    self.session,
+                    source.tenant_id,
+                    source.owner_id,
+                    existing.id,
+                )
             await self.session.commit()
             return self._to_source_detail(existing)
+        if self.semantic_hooks is not None:
+            await self.semantic_hooks.source_upsert(
+                self.session,
+                source.tenant_id,
+                source.owner_id,
+                inserted_id,
+            )
         await self.session.commit()
         stored = await self.session.get(SourceMessage, inserted_id)
         if stored is None:
@@ -199,6 +223,9 @@ class PostgresDashboardRepository:
                 summary=analysis.summary,
                 importance_reason=analysis.importance_reason,
                 next_step=analysis.next_step,
+                deadline_at=analysis.deadline_at,
+                deadline_text=analysis.deadline_text,
+                deadline_timezone=analysis.deadline_timezone,
                 model=model_name,
                 data_origin=analysis.data_origin.value,
             )
@@ -277,6 +304,9 @@ class PostgresDashboardRepository:
             summary=analysis.summary,
             importance_reason=analysis.importance_reason,
             next_step=analysis.next_step,
+            deadline_at=analysis.deadline_at,
+            deadline_text=analysis.deadline_text,
+            deadline_timezone=analysis.deadline_timezone,
             source_timestamp=source.source_timestamp,
             data_origin=DataOrigin(analysis.data_origin),
         )

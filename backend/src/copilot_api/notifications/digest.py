@@ -61,12 +61,16 @@ class DigestService:
         else:
             agenda_start, agenda_end = day_end, day_end + timedelta(days=1)
         # Deadlines are flagged by RC4 up to 72 hours ahead, so read that far.
+        agenda_deadline_end = max(agenda_end, now + timedelta(hours=72))
         calendar = await self.calendar.snapshot(
             self.session,
             organization_id,
             owner_id,
             agenda_start,
-            max(agenda_end, now + timedelta(hours=72)),
+            agenda_deadline_end,
+        )
+        email_deadlines = await self.reader.upcoming_email_deadlines(
+            organization_id, owner_id, agenda_start, agenda_deadline_end
         )
         return DigestData(
             kind=kind,
@@ -76,4 +80,5 @@ class DigestService:
             problems=problems,
             calendar=calendar,
             meetings_until=agenda_end,
+            email_deadlines=email_deadlines,
         )

@@ -21,6 +21,9 @@ class AttentionItem(DashboardModel):
     importance_reason: str = Field(min_length=1)
     next_step: str = Field(min_length=1)
     source_timestamp: AwareDatetime
+    deadline_at: AwareDatetime | None = None
+    deadline_text: str | None = Field(default=None, max_length=500)
+    deadline_timezone: str | None = Field(default=None, max_length=100)
     data_origin: DataOrigin
 
 

@@ -17,7 +17,9 @@ from copilot_api.schemas.assistant import (
     AssistantChatResponse,
     AssistantCitation,
     AssistantCompletionResponse,
+    Conversation,
     ConversationMessage,
+    ConversationSummary,
 )
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.services.grounding import GroundingError, validate_claim_grounding
@@ -154,6 +156,21 @@ class AssistantService:
             history_persisted=self.history_persisted,
             data_origin=self.data_origin,
         )
+
+    async def list_conversations(
+        self, organization_id: UUID, owner_id: UUID, limit: int = 50
+    ) -> list[ConversationSummary]:
+        return await self.conversations.list_conversations(organization_id, owner_id, limit)
+
+    async def get_conversation(
+        self, organization_id: UUID, owner_id: UUID, conversation_id: UUID
+    ) -> Conversation:
+        return await self.conversations.get_or_create(organization_id, owner_id, conversation_id)
+
+    async def delete_conversation(
+        self, organization_id: UUID, owner_id: UUID, conversation_id: UUID
+    ) -> None:
+        await self.conversations.delete(organization_id, owner_id, conversation_id)
 
     @staticmethod
     def _validate_completion(

@@ -146,6 +146,9 @@ class AnalysisResult(Base):
     next_step: Mapped[str] = mapped_column(String)
     model: Mapped[str] = mapped_column(String(200))
     data_origin: Mapped[str] = mapped_column(String(16))
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deadline_text: Mapped[str | None] = mapped_column(String(500))
+    deadline_timezone: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

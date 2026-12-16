@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 class OAuthTokenResponse(BaseModel):
@@ -13,6 +13,17 @@ class GigaChatAnalysis(BaseModel):
     summary: str = Field(min_length=1)
     importance_reason: str = Field(min_length=1)
     next_step: str = Field(min_length=1)
+    deadline_at: AwareDatetime | None = None
+    deadline_text: str | None = Field(default=None, min_length=1, max_length=500)
+    deadline_timezone: str | None = Field(default=None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def deadline_has_source_text(self) -> "GigaChatAnalysis":
+        if self.deadline_at is not None and self.deadline_text is None:
+            raise ValueError("deadline_at requires deadline_text")
+        if self.deadline_timezone is not None and self.deadline_text is None:
+            raise ValueError("deadline_timezone requires deadline_text")
+        return self
 
 
 class CompletionMessage(BaseModel):

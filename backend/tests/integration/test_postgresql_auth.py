@@ -1675,6 +1675,7 @@ def calendar_service(
     session: AsyncSession,
     provider: MockCalendarProvider,
     encryption_key: str,
+    semantic_hooks=None,
 ) -> CalendarService:
     settings = Settings(
         _env_file=None,
@@ -1686,6 +1687,7 @@ def calendar_service(
         provider,
         CredentialCipher(SecretStr(encryption_key)),
         settings,
+        semantic_hooks,
     )
 
 
@@ -1699,7 +1701,9 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
     principal = calendar_principal(organization, owner)
     provider = MockCalendarProvider()
     key = Fernet.generate_key().decode("ascii")
-    service = calendar_service(db_session, provider, key)
+    from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
+
+    service = calendar_service(db_session, provider, key, SemanticIndexHooks())
     app_password = "synthetic-calendar-app-password"
 
     integration = await service.connect(principal, owner.email, app_password)
@@ -1717,6 +1721,11 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
     result = await service.sync(principal)
     assert result.imported_events == 2
     assert result.analyzed_events == 0
+    assert (
+        await db_session.scalar(
+            text("SELECT count(*) FROM semantic_index_jobs WHERE operation = 'UPSERT'")
+        )
+    ) == 2
     assert (
         await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
     ).scalar_one() == 2
@@ -1736,6 +1745,7 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
     assert repeated.imported_events == 0
     assert repeated.updated_events == 0
     assert repeated.deleted_events == 0
+    assert (await db_session.scalar(text("SELECT count(*) FROM semantic_index_jobs"))) == 2
 
     changed = provider.events[0]
     changed.summary = "DEMO: Updated strategy"
@@ -1743,6 +1753,11 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
     changed.sequence = 2
     changed_result = await service.sync(principal)
     assert changed_result.updated_events == 1
+    assert (
+        await db_session.scalar(
+            text("SELECT max(generation) FROM semantic_index_jobs WHERE operation = 'UPSERT'")
+        )
+    ) == 2
     updated_source = await db_session.get(
         SourceMessage,
         uuid5(
@@ -1755,6 +1770,11 @@ async def test_calendar_lifecycle_updates_deletions_and_credentials(
     provider.deleted_hrefs.add(changed.resource_href)
     deleted_result = await service.sync(principal)
     assert deleted_result.deleted_events == 1
+    assert (
+        await db_session.scalar(
+            text("SELECT count(*) FROM semantic_index_jobs WHERE operation = 'DELETE'")
+        )
+    ) == 1
     assert (
         await db_session.execute(select(func.count()).select_from(CalendarEventRecord))
     ).scalar_one() == 1

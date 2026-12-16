@@ -445,3 +445,63 @@ def test_empty_ca_bundle_uses_system_default(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("COPILOT_GIGACHAT_CA_BUNDLE", "")
 
     assert Settings(_env_file=None).gigachat_ca_bundle is None
+
+
+@pytest.mark.asyncio
+async def test_explicit_deadline_is_bounded_by_source_text_and_timezone(
+    provider_settings: Settings,
+    synthetic_source: SourceDetail,
+) -> None:
+    synthetic_source.content = "Согласовать договор до 20.12.2026 15:30 +03:00."
+    analysis = {
+        **_ANALYSIS,
+        "deadline_at": "2026-12-20T15:30:00+03:00",
+        "deadline_text": "20.12.2026 15:30 +03:00",
+        "deadline_timezone": "+03:00",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return (
+            oauth_response()
+            if request.url.path == "/api/v2/oauth"
+            else completion_response(analysis)
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await GigaChatProvider(provider_settings, client=client).analyze(synthetic_source)
+    assert result.deadline_at.isoformat() == "2026-12-20T15:30:00+03:00"
+    assert result.deadline_text == "20.12.2026 15:30 +03:00"
+    assert result.deadline_timezone == "+03:00"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "deadline",
+    [
+        {
+            "deadline_at": "2026-12-20T15:30:00+03:00",
+            "deadline_text": "выдуманный срок",
+        },
+        {
+            "deadline_at": "2026-12-20T15:30:00",
+            "deadline_text": "20.12.2026 15:30 +03:00",
+        },
+    ],
+)
+async def test_deadline_rejects_hallucinated_or_naive_values(
+    provider_settings: Settings,
+    synthetic_source: SourceDetail,
+    deadline: dict[str, str],
+) -> None:
+    synthetic_source.content = "Согласовать договор до 20.12.2026 15:30 +03:00."
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return (
+            oauth_response()
+            if request.url.path == "/api/v2/oauth"
+            else completion_response({**_ANALYSIS, **deadline})
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GigaChatResponseError):
+            await GigaChatProvider(provider_settings, client=client).analyze(synthetic_source)

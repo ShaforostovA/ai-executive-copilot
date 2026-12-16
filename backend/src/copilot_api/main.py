@@ -2,7 +2,7 @@ import asyncio
 import os
 import socket
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -90,22 +90,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings.gigachat_daily_request_limit
         )
     semantic_index_worker = None
+    semantic_index_session = None
     semantic_index_worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid4()}"
     semantic_index_hooks = None
     if settings.semantic_index_worker_enabled:
+        semantic_index_session = session_factory()
         semantic_index_worker = IndexingWorker(
-            PostgresIndexingJobRepository(session_factory(), manage_transactions=True),
+            PostgresIndexingJobRepository(semantic_index_session, manage_transactions=True),
             SemanticIndexingJobProcessor(
                 session_factory,
                 SemanticMemoryService(semantic_embeddings, semantic_store),
+                settings.semantic_max_segment_chars,
+                settings.semantic_overlap_chars,
             ),
         )
     if settings.semantic_enabled:
         semantic_index_hooks = SemanticIndexHooks()
-    yandex_scheduler = YandexSyncScheduler(session_factory, settings)
+    yandex_scheduler = YandexSyncScheduler(
+        session_factory, settings, semantic_hooks=semantic_index_hooks
+    )
     calendar_scheduler = CalendarSyncScheduler(
         session_factory,
         settings,
+        semantic_hooks=semantic_index_hooks,
         analysis_provider_factory=(
             (lambda: GigaChatProvider(settings)) if settings.gigachat_enabled else None
         ),
@@ -126,6 +133,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if outcome is None:
                     await asyncio.sleep(1.0)
             except (SQLAlchemyError, OSError, TimeoutError):
+                if semantic_index_session is not None:
+                    with suppress(SQLAlchemyError):
+                        await semantic_index_session.rollback()
                 await asyncio.sleep(1.0)
 
     @asynccontextmanager
@@ -168,6 +178,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 close = getattr(resource, "aclose", None)
                 if close is not None:
                     await close()
+            if semantic_index_session is not None:
+                await semantic_index_session.close()
             await engine.dispose()
 
     app = FastAPI(

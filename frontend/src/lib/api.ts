@@ -4,6 +4,8 @@ import type {
   CalendarSchedulerStatus,
   CalendarSyncResponse,
   AssistantChatResponse,
+  Conversation,
+  ConversationSummary,
   Digest,
   ErrorDetail,
   ErrorResponse,
@@ -150,4 +152,13 @@ export const api = {
       source_types: sourceTypes,
       limit,
     }),
+  assistantConversations: () =>
+    request<ConversationSummary[]>("/api/v1/assistant/conversations"),
+  assistantConversation: (conversationId: string) =>
+    request<Conversation>(`/api/v1/assistant/conversations/${encodeURIComponent(conversationId)}`),
+  deleteAssistantConversation: (conversationId: string) =>
+    request<void>(
+      `/api/v1/assistant/conversations/${encodeURIComponent(conversationId)}`,
+      { method: "DELETE" },
+    ),
 };

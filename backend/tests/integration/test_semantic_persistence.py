@@ -18,6 +18,7 @@ from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
 from copilot_api.infrastructure.semantic.indexing_jobs import IndexingJob, IndexingOperation
 from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
 from copilot_api.infrastructure.semantic.mock import InMemoryVectorStore, MockEmbeddingProvider
+from copilot_api.infrastructure.semantic.postgres import PostgresSemanticSourceRepository
 from copilot_api.infrastructure.semantic.postgres_conversations import (
     PostgresConversationRepository,
 )
@@ -266,9 +267,11 @@ async def test_outbox_generation_concurrent_claim_and_stale_delete(
             first_repo.claim("worker-1", now),
             second_repo.claim("worker-2", now),
         )
+        assert (leased is None) != (other is None)
+        leased = leased or other
         assert leased is not None
-        assert other is None
         assert leased.attempts == 1
+        lease_owner = leased.lease_owner
 
     deleted = await repository.enqueue(
         job.model_copy(
@@ -291,7 +294,7 @@ async def test_outbox_generation_concurrent_claim_and_stale_delete(
 
     processor = DeleteProcessor()
     worker = IndexingWorker(repository, processor)
-    assert await worker._discard_stale(leased, "worker-1", now) == IndexingRunOutcome.STALE
+    assert await worker._discard_stale(leased, lease_owner, now) == IndexingRunOutcome.STALE
     assert processor.calls == 1
     await engine.dispose()
 
@@ -385,6 +388,25 @@ async def test_postgres_conversation_history_and_retention(
     ).conversation_id == other_owner.conversation_id
     with pytest.raises(ConversationNotFoundError):
         await repository.get_or_create(organization.id, user.id, first.conversation_id)
+    conversations = await repository.list_conversations(organization.id, user.id)
+    assert len(conversations) == 2
+    await repository.append(
+        organization.id,
+        user.id,
+        third.conversation_id,
+        ConversationMessage(
+            message_id=uuid4(),
+            role="user",
+            content="Persistent preview",
+            created_at=now[0] + timedelta(seconds=4),
+        ),
+    )
+    conversations = await repository.list_conversations(organization.id, user.id)
+    assert conversations[0].conversation_id == third.conversation_id
+    assert conversations[0].preview == "Persistent preview"
+    await repository.delete(organization.id, second_user.id, other_owner.conversation_id)
+    with pytest.raises(ConversationNotFoundError):
+        await repository.get_or_create(organization.id, second_user.id, other_owner.conversation_id)
 
     now[0] += timedelta(minutes=2)
     with pytest.raises(ConversationNotFoundError):
@@ -602,5 +624,69 @@ async def test_rc6_downgrade_upgrade_preserves_business_data(
     ).one()
     assert row == expected
     assert await db_session.scalar(text("SELECT version_num FROM alembic_version")) == (
-        "rc6_20261214_0001"
+        "rc7_20261216_0001"
     )
+
+
+@pytest.mark.asyncio
+async def test_source_message_outbox_search_and_delete(
+    db_session: AsyncSession,
+    database_url: str,
+) -> None:
+    from copilot_api.infrastructure.database.models import SourceMessage
+    from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
+    from copilot_api.schemas.common import DataOrigin
+    from copilot_api.schemas.dashboard import SourceDetail
+
+    organization, user = await owner(db_session)
+    hooks = SemanticIndexHooks()
+    repository = PostgresDashboardRepository(db_session, hooks)
+    source = await repository.record_source_message(
+        SourceDetail(
+            source_id=uuid4(),
+            tenant_id=organization.id,
+            owner_id=user.id,
+            external_id="source-outbox-fixture",
+            source_type="yandex_email",
+            title="Synthetic outbox email",
+            content="Подготовить согласование договора до пятницы.",
+            source_timestamp=NOW,
+            source_url=None,
+            data_origin=DataOrigin.DEMO,
+        )
+    )
+    engine = create_async_engine(database_url, connect_args={"timeout": 2})
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    store = InMemoryVectorStore()
+    processor = SemanticIndexingJobProcessor(
+        factory,
+        SemanticMemoryService(MockEmbeddingProvider(), store),
+    )
+    async with factory() as worker_session:
+        worker = IndexingWorker(
+            PostgresIndexingJobRepository(worker_session, manage_transactions=True),
+            processor,
+        )
+        assert await worker.run_once("source-worker") == IndexingRunOutcome.SUCCEEDED
+    assert len(store.records) == 1
+
+    search = SemanticSearchService(
+        PostgresSemanticSourceRepository(db_session),
+        SemanticMemoryService(MockEmbeddingProvider(), store),
+    )
+    hits = await search.search(organization.id, user.id, "договора", {"yandex_email"}, 5)
+    assert len(hits) == 1
+    assert hits[0].source.source_id == source.source_id
+
+    stored = await db_session.get(SourceMessage, source.source_id)
+    await db_session.delete(stored)
+    await hooks.source_deleted(db_session, organization.id, user.id, source.source_id)
+    await db_session.commit()
+    async with factory() as worker_session:
+        worker = IndexingWorker(
+            PostgresIndexingJobRepository(worker_session, manage_transactions=True),
+            processor,
+        )
+        assert await worker.run_once("delete-worker") == IndexingRunOutcome.SUCCEEDED
+    assert store.records == {}
+    await engine.dispose()

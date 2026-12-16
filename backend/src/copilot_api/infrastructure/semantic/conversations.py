@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from copilot_api.schemas.assistant import Conversation, ConversationMessage
+from copilot_api.schemas.assistant import Conversation, ConversationMessage, ConversationSummary
 
 
 class ConversationNotFoundError(Exception):
@@ -19,12 +19,19 @@ class ConversationRepository(Protocol):
     ) -> Conversation:
         pass
 
-    async def append(
+    async def list_conversations(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        limit: int = 50,
+    ) -> list[ConversationSummary]:
+        pass
+
+    async def delete(
         self,
         organization_id: UUID,
         owner_id: UUID,
         conversation_id: UUID,
-        message: ConversationMessage,
     ) -> None:
         pass
 
@@ -97,6 +104,41 @@ class InMemoryConversationRepository:
         conversation.messages = conversation.messages[-self.max_messages_per_conversation :]
         conversation.updated_at = message.created_at
 
+    async def list_conversations(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        limit: int = 50,
+    ) -> list[ConversationSummary]:
+        self._purge_expired()
+        conversations = sorted(
+            (
+                conversation
+                for conversation in self.conversations.values()
+                if conversation.organization_id == organization_id
+                and conversation.owner_id == owner_id
+            ),
+            key=lambda conversation: conversation.updated_at,
+            reverse=True,
+        )
+        return [_conversation_summary(conversation) for conversation in conversations[:limit]]
+
+    async def delete(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        conversation_id: UUID,
+    ) -> None:
+        self._purge_expired()
+        conversation = self.conversations.get(conversation_id)
+        if (
+            conversation is None
+            or conversation.organization_id != organization_id
+            or conversation.owner_id != owner_id
+        ):
+            raise ConversationNotFoundError("Conversation not found.")
+        del self.conversations[conversation_id]
+
     def _purge_expired(self) -> None:
         now = self._clock()
         expired = [
@@ -106,3 +148,17 @@ class InMemoryConversationRepository:
         ]
         for conversation_id in expired:
             del self.conversations[conversation_id]
+
+
+def _conversation_summary(conversation: Conversation) -> ConversationSummary:
+    preview = next(
+        (message.content for message in conversation.messages if message.role == "user"),
+        "",
+    )
+    return ConversationSummary(
+        conversation_id=conversation.conversation_id,
+        created_at=conversation.created_at,
+        updated_at=conversation.updated_at,
+        message_count=len(conversation.messages),
+        preview=preview[:200],
+    )

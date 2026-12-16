@@ -10,6 +10,7 @@ from copilot_api.infrastructure.gigachat.errors import (
 )
 from copilot_api.infrastructure.semantic.indexing_jobs import IndexingJob
 from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
+from copilot_api.infrastructure.semantic.postgres import PostgresSemanticSourceRepository
 from copilot_api.infrastructure.semantic.qdrant import VectorStoreTemporaryError
 from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.services.indexing_worker import IndexingTemporaryError
@@ -24,9 +25,17 @@ _TEMPORARY_ERRORS = (
 
 
 class SemanticIndexingJobProcessor:
-    def __init__(self, session_factory: async_sessionmaker, memory: SemanticMemoryService) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker,
+        memory: SemanticMemoryService,
+        max_segment_chars: int = 1200,
+        overlap_chars: int = 200,
+    ) -> None:
         self.session_factory = session_factory
         self.memory = memory
+        self.max_segment_chars = max_segment_chars
+        self.overlap_chars = overlap_chars
 
     async def upsert(self, job: IndexingJob) -> None:
         try:
@@ -36,7 +45,13 @@ class SemanticIndexingJobProcessor:
 
     async def _upsert(self, job: IndexingJob) -> None:
         async with self.session_factory() as session:
-            sources = PostgresMeetingSemanticSourceRepository(session)
+            sources = (
+                PostgresSemanticSourceRepository(
+                    session, self.max_segment_chars, self.overlap_chars
+                )
+                if job.source_type == "source_message"
+                else PostgresMeetingSemanticSourceRepository(session)
+            )
             snapshots = await sources.get_sources(
                 job.organization_id,
                 job.owner_id,

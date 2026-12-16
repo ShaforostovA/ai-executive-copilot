@@ -26,6 +26,9 @@ export interface AttentionItem {
   importance_reason: string;
   next_step: string;
   source_timestamp: string;
+  deadline_at?: string | null;
+  deadline_text?: string | null;
+  deadline_timezone?: string | null;
   data_origin: DataOrigin;
 }
 
@@ -230,4 +233,29 @@ export interface AssistantChatResponse {
   follow_up_question: string | null;
   history_persisted: boolean;
   data_origin: DataOrigin;
+}
+
+export interface ConversationMessage {
+  message_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+  citations: AssistantCitation[];
+}
+
+export interface Conversation {
+  conversation_id: string;
+  organization_id: string;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+  messages: ConversationMessage[];
+}
+
+export interface ConversationSummary {
+  conversation_id: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  preview: string;
 }

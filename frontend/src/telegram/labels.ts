@@ -4,9 +4,11 @@ import type { OperationErrorView } from "../lib/integrations";
 export const CATEGORY_LABELS: Record<string, string> = {
   URGENT_EMAIL: "Срочное письмо",
   IMPORTANT_EVENT: "Важное событие",
-  DEADLINE: "Дедлайн",
+  DEADLINE: "Дедлайн в календаре",
+  EMAIL_DEADLINE: "Срок из письма",
   IMPORTANT_MEETING: "Важная встреча",
   MEETING: "Скорая встреча",
+  MEETING_READY: "Протокол встречи готов",
   SCHEDULE_CONFLICT: "Конфликт расписания",
   MORNING_DIGEST: "Утренний дайджест",
   EVENING_SUMMARY: "Вечерняя сводка",

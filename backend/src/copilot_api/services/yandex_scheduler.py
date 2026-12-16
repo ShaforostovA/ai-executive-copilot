@@ -49,9 +49,11 @@ class YandexSyncScheduler:
         imap_client_factory: _IMAPFactory | None = None,
         credential_cipher: CredentialCipher | None = None,
         clock: Callable[[], float] = time.monotonic,
+        semantic_hooks=None,
     ) -> None:
         self.session_factory = session_factory
         self.settings = settings
+        self.semantic_hooks = semantic_hooks
         self.credential_cipher = credential_cipher
         self.provider_factory = provider_factory or (lambda: GigaChatProvider(settings))
         self.imap_client_factory = imap_client_factory or (
@@ -114,7 +116,7 @@ class YandexSyncScheduler:
         try:
             async with self.semaphore:
                 async with self.session_factory() as session:
-                    repository = PostgresDashboardRepository(session)
+                    repository = PostgresDashboardRepository(session, self.semantic_hooks)
                     service = YandexMailService(
                         session,
                         repository,

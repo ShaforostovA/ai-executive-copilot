@@ -8,10 +8,23 @@ import { AssistantPage } from "./AssistantPage";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, api: { ...actual.api, assistantChat: vi.fn() } };
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      assistantChat: vi.fn(),
+      assistantConversations: vi.fn(),
+      assistantConversation: vi.fn(),
+      deleteAssistantConversation: vi.fn(),
+    },
+  };
 });
 
 const chatMock = vi.mocked(api.assistantChat);
+const conversationsMock = vi.mocked(api.assistantConversations);
+const conversationMock = vi.mocked(api.assistantConversation);
+const deleteMock = vi.mocked(api.deleteAssistantConversation);
+conversationsMock.mockResolvedValue([]);
 const response: AssistantChatResponse = {
   conversation_id: "conversation-1",
   answer: "Срок — пятница.",
@@ -85,5 +98,53 @@ describe("AssistantPage", () => {
     await user.type(screen.getByLabelText("Ваш вопрос"), "Еще вопрос");
     await user.click(screen.getByRole("button", { name: "Спросить" }));
     await vi.waitFor(() => expect(auth.expireSession).toHaveBeenCalled());
+  });
+});
+
+
+describe("conversation history management", () => {
+  it("restores and deletes a previous conversation", async () => {
+    conversationsMock.mockResolvedValueOnce([{
+      conversation_id: "conversation-1",
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:05:00Z",
+      message_count: 2,
+      preview: "Первый вопрос",
+    }]);
+    conversationMock.mockResolvedValueOnce({
+      conversation_id: "conversation-1",
+      organization_id: "organization-1",
+      owner_id: "owner-1",
+      created_at: "2026-12-14T10:00:00Z",
+      updated_at: "2026-12-14T10:05:00Z",
+      messages: [
+        {
+          message_id: "message-1",
+          role: "user",
+          content: "Первый вопрос",
+          created_at: "2026-12-14T10:00:00Z",
+          citations: [],
+        },
+        {
+          message_id: "message-2",
+          role: "assistant",
+          content: "Сохраненный ответ",
+          created_at: "2026-12-14T10:01:00Z",
+          citations: [],
+        },
+      ],
+    });
+    deleteMock.mockResolvedValueOnce(undefined);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<AssistantPage />, { wrapper: withAuth(createAuthValue(), ["/assistant"]) });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Первый вопрос" }));
+    expect(await screen.findByText("Сохраненный ответ")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Удалить диалог Первый вопрос" }));
+    await vi.waitFor(() => expect(deleteMock).toHaveBeenCalledWith("conversation-1"));
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(await screen.findByText("Сохраненных диалогов пока нет.")).toBeInTheDocument();
+    confirmSpy.mockRestore();
   });
 });

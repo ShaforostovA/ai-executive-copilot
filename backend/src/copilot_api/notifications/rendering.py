@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
+from uuid import UUID
 
 from copilot_api.notifications.calendar_feed import CalendarOccurrence, CalendarSnapshot
 from copilot_api.notifications.categories import (
@@ -30,7 +31,6 @@ BAND_LABELS = (
     ("medium", "Средний"),
     ("low", "Низкий"),
 )
-EMAIL_DEADLINES_NOTE = "Сроки из писем пока не выделяются."
 
 
 def h(value: object) -> str:
@@ -100,6 +100,21 @@ def render_event(category: NotificationCategory, item: EventItem, context: Rende
     return clip(f"{title}\n{event_block(item, context)}")
 
 
+def render_email_deadline(item: EventItem, offset_minutes: int, context: RenderContext) -> str:
+    assert item.deadline_at is not None
+    lines = [
+        "⏰ <b>Срок из письма</b>",
+        f"Напоминание за {offset_minutes // 60} ч · "
+        f"{h(format_local_time(item.deadline_at, context.timezone))}",
+    ]
+    if context.content_mode is not ContentMode.MINIMAL and item.deadline_text:
+        lines.append(f"Указано в письме: {h(short(item.deadline_text, 200))}")
+    if context.content_mode is ContentMode.EXTENDED:
+        lines.append(f"Тема: {h(short(item.title, 200))}")
+    lines.append(link(context.url(f"/sources/{item.source_id}"), "Открыть письмо"))
+    return clip("\n".join(lines))
+
+
 def render_integration_problem(
     problem: IntegrationProblem | None, status: str, provider: str, context: RenderContext
 ) -> str:
@@ -122,6 +137,14 @@ def render_test(context: RenderContext) -> str:
     )
 
 
+def render_meeting_ready(recording_id: UUID, title: str, context: RenderContext) -> str:
+    lines = ["✅ <b>Протокол встречи готов</b>"]
+    if context.content_mode is not ContentMode.MINIMAL and title:
+        lines.append(h(short(title, 200)))
+    lines.append(link(context.url(f"/meetings/{recording_id}"), "Открыть встречу и протокол"))
+    return clip("\n".join(lines))
+
+
 def content_mode_label(mode: ContentMode) -> str:
     return {
         ContentMode.MINIMAL: "минимальный (без содержания писем)",
@@ -139,6 +162,7 @@ class DigestData:
     problems: Sequence[IntegrationProblem]
     calendar: CalendarSnapshot
     meetings_until: datetime | None = None
+    email_deadlines: Sequence[EventItem] = ()
 
 
 def render_counts(counts: dict[str, int]) -> str:
@@ -164,15 +188,37 @@ def meeting_title(item: CalendarOccurrence, context: RenderContext) -> str:
     return h(short(item.summary, 120)) or "встреча"
 
 
+def _email_deadline_lines(items: Sequence[EventItem], context: RenderContext) -> list[str]:
+    lines: list[str] = []
+    for item in items[:5]:
+        if item.deadline_at is None:
+            continue
+        title = (
+            "письмо" if context.content_mode is ContentMode.MINIMAL else h(short(item.title, 120))
+        )
+        lines.append(
+            f"• {format_local_time(item.deadline_at, context.timezone)} — {title} (из письма)"
+        )
+    if len(items) > 5:
+        lines.append(f"…и еще {len(items) - 5} сроков из писем")
+    return lines
+
+
 def render_agenda(
     calendar: CalendarSnapshot,
     context: RenderContext,
     meetings_until: datetime | None = None,
+    email_deadlines: Sequence[EventItem] = (),
 ) -> list[str]:
     if not calendar.available:
+        email_lines = _email_deadline_lines(email_deadlines, context)
         return [
             f"Встречи: {h(calendar.reason or 'календарь недоступен')}",
-            f"Дедлайны: {h(calendar.reason or 'календарь недоступен')} {EMAIL_DEADLINES_NOTE}",
+            *(
+                ["<b>Сроки из писем</b>", *email_lines]
+                if email_lines
+                else [f"Дедлайны: {h(calendar.reason or 'календарь недоступен')}"]
+            ),
         ]
     meetings = [
         item
@@ -201,7 +247,11 @@ def render_agenda(
         lines.append("<b>Ближайшие дедлайны</b>")
         for item in deadlines[:5]:
             lines.append(f"• {meeting_time(item, context)} — {meeting_title(item, context)}")
-    else:
+    email_lines = _email_deadline_lines(email_deadlines, context)
+    if email_lines:
+        lines.append("<b>Сроки из писем</b>")
+        lines.extend(email_lines)
+    elif not deadlines:
         lines.append("Ближайших дедлайнов в календаре нет.")
     return lines
 
@@ -313,9 +363,7 @@ def render_digest(data: DigestData, context: RenderContext, title: str | None = 
         names = ", ".join(sorted({provider_label(problem.provider) for problem in data.problems}))
         lines.append(f"⚠️ Требуют внимания интеграции: {h(names)}")
     lines.append("")
-    lines.extend(render_agenda(data.calendar, context, data.meetings_until))
-    if data.calendar.available:
-        lines.append(EMAIL_DEADLINES_NOTE)
+    lines.extend(render_agenda(data.calendar, context, data.meetings_until, data.email_deadlines))
     lines.append("")
     lines.append(link(context.url("/"), "Открыть AI Executive Co-pilot"))
     return clip("\n".join(lines))

@@ -47,6 +47,11 @@ PROBLEM_STATUSES = ("ERROR", "DEGRADED")
 # outbox dedup key prevents double enqueueing.
 WATERMARK_LOOKBACK = timedelta(minutes=2)
 _ZERO_UUID = UUID(int=0)
+_QUEUED = (
+    DeliveryStatus.PENDING.value,
+    DeliveryStatus.DEFERRED.value,
+    DeliveryStatus.RETRY.value,
+)
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,8 @@ class EventItem:
     source_type: str
     source_timestamp: datetime
     created_at: datetime
+    deadline_at: datetime | None = None
+    deadline_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,8 @@ def _to_item(analysis: AnalysisResult, source: SourceMessage) -> EventItem:
         source_type=source.source_type,
         source_timestamp=source.source_timestamp,
         created_at=analysis.created_at,
+        deadline_at=analysis.deadline_at,
+        deadline_text=analysis.deadline_text,
     )
 
 
@@ -114,6 +123,41 @@ class EventReader:
             )
         ).one_or_none()
         return _to_item(*row) if row else None
+
+    async def email_deadline(
+        self, organization_id: UUID, owner_id: UUID, analysis_id: UUID
+    ) -> EventItem | None:
+        row = (
+            await self.session.execute(
+                _owner_query(organization_id, owner_id).where(
+                    AnalysisResult.id == analysis_id,
+                    AnalysisResult.deadline_at.is_not(None),
+                    SourceMessage.source_type.in_(EMAIL_SOURCE_TYPES),
+                )
+            )
+        ).one_or_none()
+        return _to_item(*row) if row else None
+
+    async def upcoming_email_deadlines(
+        self,
+        organization_id: UUID,
+        owner_id: UUID,
+        start: datetime,
+        end: datetime,
+        *,
+        limit: int = 20,
+    ) -> list[EventItem]:
+        query = (
+            _owner_query(organization_id, owner_id)
+            .where(
+                AnalysisResult.deadline_at > start,
+                AnalysisResult.deadline_at <= end,
+                SourceMessage.source_type.in_(EMAIL_SOURCE_TYPES),
+            )
+            .order_by(AnalysisResult.deadline_at, AnalysisResult.id)
+            .limit(limit)
+        )
+        return [_to_item(*row) for row in (await self.session.execute(query)).all()]
 
     async def top(
         self,
@@ -387,6 +431,94 @@ class AnalysisNotificationSource:
             )
 
 
+class EmailDeadlineNotificationSource:
+    """Schedules 24h/2h reminders from validated analysis fields without another AI call."""
+
+    offsets_minutes = (24 * 60, 2 * 60)
+
+    def __init__(self, batch_size: int = 100) -> None:
+        self.batch_size = batch_size
+
+    async def produce(self, session: AsyncSession, owner: LinkedOwner, now: datetime) -> int:
+        if not owner.settings.deadlines_enabled:
+            return 0
+        await self._cancel_stale(session, owner, now)
+        handled = select(NotificationOutbox.id).where(
+            NotificationOutbox.organization_id == owner.organization_id,
+            NotificationOutbox.owner_id == owner.owner_id,
+            NotificationOutbox.dedup_key.in_(
+                tuple(
+                    func.concat("deadline:", AnalysisResult.id, ":", offset)
+                    for offset in self.offsets_minutes
+                )
+            ),
+        )
+        rows = (
+            await session.execute(
+                _owner_query(owner.organization_id, owner.owner_id)
+                .where(
+                    AnalysisResult.deadline_at > now,
+                    AnalysisResult.deadline_at <= now + timedelta(hours=24),
+                    SourceMessage.source_type.in_(EMAIL_SOURCE_TYPES),
+                    ~handled.exists(),
+                )
+                .order_by(AnalysisResult.deadline_at, AnalysisResult.id)
+                .limit(self.batch_size)
+            )
+        ).all()
+        enqueued = 0
+        for analysis, source in rows:
+            assert analysis.deadline_at is not None
+            for offset in self.offsets_minutes:
+                created = await enqueue(
+                    session,
+                    owner.organization_id,
+                    owner.owner_id,
+                    NotificationCategory.EMAIL_DEADLINE,
+                    f"deadline:{analysis.id}:{offset}",
+                    {
+                        "analysis_id": str(analysis.id),
+                        "source_id": str(source.id),
+                        "deadline_at": analysis.deadline_at.astimezone(UTC).isoformat(),
+                        "offset_minutes": offset,
+                    },
+                    now,
+                    next_attempt_at=max(now, analysis.deadline_at - timedelta(minutes=offset)),
+                )
+                enqueued += int(created is not None)
+        await session.commit()
+        return enqueued
+
+    async def _cancel_stale(self, session: AsyncSession, owner: LinkedOwner, now: datetime) -> None:
+        rows = list(
+            (
+                await session.scalars(
+                    select(NotificationOutbox).where(
+                        NotificationOutbox.organization_id == owner.organization_id,
+                        NotificationOutbox.owner_id == owner.owner_id,
+                        NotificationOutbox.category == NotificationCategory.EMAIL_DEADLINE.value,
+                        NotificationOutbox.status.in_(_QUEUED),
+                    )
+                )
+            ).all()
+        )
+        reader = EventReader(session)
+        for row in rows:
+            item = await reader.email_deadline(
+                owner.organization_id, owner.owner_id, UUID(str(row.payload["analysis_id"]))
+            )
+            if (
+                item is not None
+                and item.deadline_at is not None
+                and item.deadline_at > now
+                and item.deadline_at.astimezone(UTC).isoformat() == row.payload.get("deadline_at")
+            ):
+                continue
+            row.status = DeliveryStatus.CANCELLED.value
+            row.last_error = DeliveryError.SOURCE_CHANGED.value
+            row.updated_at = now
+
+
 class IntegrationErrorSource:
     """One notification per connection, status and local day while a problem persists."""
 
@@ -414,11 +546,6 @@ class IntegrationErrorSource:
 
 
 CALENDAR_HORIZON = timedelta(hours=72)
-_QUEUED = (
-    DeliveryStatus.PENDING.value,
-    DeliveryStatus.DEFERRED.value,
-    DeliveryStatus.RETRY.value,
-)
 
 
 def meeting_payload(item: CalendarOccurrence) -> dict[str, object]:

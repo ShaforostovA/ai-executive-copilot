@@ -50,6 +50,7 @@ def _service(request: Request, session: AsyncSession) -> CalendarService:
         ),
         CredentialCipher(settings.credential_encryption_key),
         settings,
+        getattr(request.app.state, "semantic_index_hooks", None),
     )
 
 

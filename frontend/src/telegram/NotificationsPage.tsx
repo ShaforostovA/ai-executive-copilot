@@ -32,8 +32,8 @@ const CATEGORY_FIELDS: Array<{
 }> = [
   { field: "urgent_enabled", label: "Срочные письма", hint: "Оценка важности от 80", categories: ["URGENT_EMAIL"] },
   { field: "email_enabled", label: "Важные письма", hint: "Не ниже минимальной оценки", categories: ["IMPORTANT_EVENT"] },
-  { field: "meetings_enabled", label: "Встречи и конфликты расписания", hint: "Яндекс Календарь: напоминания, важные встречи, пересечения", categories: ["MEETING", "IMPORTANT_MEETING", "SCHEDULE_CONFLICT"] },
-  { field: "deadlines_enabled", label: "Напоминания о дедлайнах", hint: "События календаря со сроком в ближайшие 72 часа", categories: ["DEADLINE"] },
+  { field: "meetings_enabled", label: "Встречи и конфликты расписания", hint: "Календарь, готовность протоколов, важные встречи и пересечения", categories: ["MEETING", "MEETING_READY", "IMPORTANT_MEETING", "SCHEDULE_CONFLICT"] },
+  { field: "deadlines_enabled", label: "Напоминания о дедлайнах", hint: "Явные сроки из писем за 24 и 2 часа; события календаря со сроком", categories: ["DEADLINE", "EMAIL_DEADLINE"] },
   { field: "integration_errors_enabled", label: "Ошибки интеграций", hint: "Не чаще раза в день на интеграцию", categories: ["INTEGRATION_ERROR"] },
 ];
 

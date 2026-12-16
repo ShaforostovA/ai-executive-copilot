@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from copilot_api.notifications.calendar_feed import (
@@ -34,9 +35,11 @@ from copilot_api.notifications.rendering import (
     render_conflict,
     render_deadline,
     render_digest,
+    render_email_deadline,
     render_event,
     render_important_meeting,
     render_integration_problem,
+    render_meeting_ready,
     render_outdated_calendar_notice,
     render_test,
     render_upcoming_meeting,
@@ -51,6 +54,7 @@ from copilot_api.notifications.sources import (
     AnalysisNotificationSource,
     CalendarNotificationSource,
     DigestScheduler,
+    EmailDeadlineNotificationSource,
     EventReader,
     IntegrationErrorSource,
     LinkedOwner,
@@ -73,6 +77,7 @@ from copilot_api.telegram.transport import (
     TelegramRetryAfter,
     TelegramTransport,
 )
+from copilot_api.transcription.models import MeetingRecording
 
 logger = logging.getLogger(__name__)
 Clock = Callable[[], datetime]
@@ -392,6 +397,18 @@ class NotificationDispatcher:
                 row.organization_id, row.owner_id, UUID(str(payload["analysis_id"]))
             )
             return render_event(category, item, context) if item else None
+        if category is NotificationCategory.EMAIL_DEADLINE:
+            item = await EventReader(session).email_deadline(
+                row.organization_id, row.owner_id, UUID(str(payload["analysis_id"]))
+            )
+            if (
+                item is None
+                or item.deadline_at is None
+                or item.deadline_at <= self.clock()
+                or item.deadline_at.astimezone(UTC).isoformat() != payload.get("deadline_at")
+            ):
+                return None
+            return render_email_deadline(item, int(payload["offset_minutes"]), context)
         if category is NotificationCategory.INTEGRATION_ERROR:
             problems = await EventReader(session).integration_problems(
                 row.organization_id, row.owner_id
@@ -407,6 +424,20 @@ class NotificationDispatcher:
                 row.organization_id, row.owner_id, UUID(str(payload["analysis_id"]))
             )
             return render_important_meeting(item, context) if item else None
+        if category is NotificationCategory.MEETING_READY:
+            recording = await session.scalar(
+                select(MeetingRecording).where(
+                    MeetingRecording.id == UUID(str(payload["recording_id"])),
+                    MeetingRecording.organization_id == row.organization_id,
+                    MeetingRecording.owner_id == row.owner_id,
+                    MeetingRecording.status == "READY",
+                )
+            )
+            return (
+                render_meeting_ready(recording.id, recording.title, context)
+                if recording is not None
+                else None
+            )
         if category in (
             NotificationCategory.MEETING,
             NotificationCategory.DEADLINE,
@@ -451,6 +482,7 @@ class NotificationWorker:
         self.settings = settings
         self.clock = clock
         self.analysis_source = AnalysisNotificationSource(settings.producer_batch_size)
+        self.email_deadline_source = EmailDeadlineNotificationSource(settings.producer_batch_size)
         self.calendar_source = CalendarNotificationSource(dispatcher.calendar)
         self.integration_source = IntegrationErrorSource()
         self.digest_scheduler = DigestScheduler()
@@ -475,6 +507,7 @@ class NotificationWorker:
         produced = 0
         async with self.session_factory() as session:
             produced += await self.analysis_source.produce(session, owner, now)
+            produced += await self.email_deadline_source.produce(session, owner, now)
             produced += await self.integration_source.produce(session, owner, now)
             produced += await self.digest_scheduler.produce(session, owner, now)
             produced += await self.calendar_source.produce(session, owner, now)

@@ -14,6 +14,7 @@ from copilot_api.notifications.rendering import (
     RenderContext,
     clip,
     render_digest,
+    render_email_deadline,
     render_event,
     render_test,
 )
@@ -60,6 +61,20 @@ def test_minimal_mode_has_no_message_content() -> None:
     assert f'href="https://app.test/sources/{event.source_id}"' in text
     for private in ("Согласовать", "Срок оплаты", "Подписать", "Счет", BODY):
         assert private not in text
+
+
+def test_email_deadline_respects_content_mode() -> None:
+    event = item(
+        deadline_at=datetime(2026, 12, 11, 9, 30, tzinfo=UTC),
+        deadline_text="до 11 декабря 12:30",
+    )
+    minimal = render_email_deadline(event, 120, context(ContentMode.MINIMAL))
+    assert "Срок из письма" in minimal and "11.12 14:30" in minimal
+    assert "до 11 декабря" not in minimal and "Счет" not in minimal
+    standard = render_email_deadline(event, 120, context(ContentMode.STANDARD))
+    assert "до 11 декабря 12:30" in standard and "Счет" not in standard
+    extended = render_email_deadline(event, 120, context(ContentMode.EXTENDED))
+    assert "Счет №4512 &lt;script&gt;" in extended
 
 
 def test_standard_and_extended_modes_escape_html() -> None:

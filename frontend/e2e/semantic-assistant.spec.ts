@@ -65,4 +65,17 @@ test("AI assistant answers with citations, supports follow-up and abstains", asy
   await page.getByLabel("Ваш вопрос").fill("Какая погода будет в Сочи?");
   await page.getByRole("button", { name: "Спросить" }).click();
   await expect(page.getByText("В доступных источниках недостаточно информации для ответа.")).toBeVisible();
+
+  await page.reload();
+  const previous = page.getByLabel("Предыдущие диалоги")
+    .getByRole("button", { name: "Какие письма сегодня требуют моего внимания?", exact: true });
+  await expect(previous).toBeVisible();
+  await previous.click();
+  await expect(page.getByText(/Mock invoice approval/).first()).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", {
+    name: "Удалить диалог Какие письма сегодня требуют моего внимания?",
+    exact: true,
+  }).click();
+  await expect(page.getByText("Сохраненных диалогов пока нет.")).toBeVisible();
 });

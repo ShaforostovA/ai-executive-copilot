@@ -8,7 +8,7 @@ Telegram transport → delivery confirmation.
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -25,9 +25,10 @@ from rc5_support import (  # noqa: F401
 from sqlalchemy import func, select, update
 
 from copilot_api.core.config import Settings
+from copilot_api.infrastructure.database.models import AnalysisResult
 from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
 from copilot_api.main import create_app
-from copilot_api.notifications.categories import DeliveryStatus
+from copilot_api.notifications.categories import DeliveryStatus, NotificationCategory
 from copilot_api.notifications.outbox import claim_batch, enqueue
 from copilot_api.notifications.settings_service import (
     NotificationSettingsService,
@@ -54,6 +55,7 @@ from copilot_api.telegram.transport import (
     TelegramRetryAfter,
     TelegramServerError,
 )
+from copilot_api.transcription.models import MeetingRecording
 
 pytestmark = pytest.mark.asyncio
 CHAT = 800000001
@@ -487,3 +489,125 @@ async def test_live_transport_logs_contain_no_secrets(session_factory, caplog) -
         ).scalar_one()
         await session.execute(update(NotificationOutbox).values(payload={}))
     assert count == 1
+
+
+async def test_email_deadlines_schedule_dedup_and_replace_without_ai(session_factory) -> None:
+    principal = await create_owner(session_factory)
+    await link_owner(session_factory, principal)
+    worker, transport, clock = stack(session_factory)
+    deadline = clock.now + timedelta(hours=12)
+    source_id, analysis_id = await add_analysis(
+        session_factory,
+        principal,
+        score=20,
+        title="Confidential deadline subject",
+        deadline_at=deadline,
+        deadline_text="Confidential exact deadline",
+    )
+
+    assert await worker.produce() == 2
+    assert await worker.produce() == 0
+    rows = [row for row in await outbox_rows(session_factory) if row.category == "EMAIL_DEADLINE"]
+    assert {row.dedup_key for row in rows} == {
+        f"deadline:{analysis_id}:1440",
+        f"deadline:{analysis_id}:120",
+    }
+    assert {row.next_attempt_at for row in rows} == {clock.now, deadline - timedelta(hours=2)}
+
+    clock.advance(seconds=1)
+    await worker.dispatcher.run_once()
+    assert len(transport.sent) == 1
+    assert "Срок из письма" in transport.sent[0].text
+    assert "Confidential" not in transport.sent[0].text
+
+    replacement_id = uuid4()
+    replacement_deadline = deadline + timedelta(hours=2)
+    async with session_factory() as session:
+        old = await session.get(AnalysisResult, analysis_id)
+        await session.delete(old)
+        await session.flush()
+        session.add(
+            AnalysisResult(
+                id=replacement_id,
+                organization_id=principal.organization_id,
+                owner_id=principal.user_id,
+                source_message_id=source_id,
+                score=20,
+                summary="Replacement",
+                importance_reason="Replacement",
+                next_step="Replacement",
+                deadline_at=replacement_deadline,
+                deadline_text="Replacement exact deadline",
+                model="fixture",
+                data_origin="DEMO",
+            )
+        )
+        await session.commit()
+    assert await worker.produce() == 2
+    rows = [row for row in await outbox_rows(session_factory) if row.category == "EMAIL_DEADLINE"]
+    by_key = {row.dedup_key: row for row in rows}
+    assert by_key[f"deadline:{analysis_id}:120"].status == "CANCELLED"
+    assert by_key[f"deadline:{replacement_id}:1440"].status == "PENDING"
+    assert by_key[f"deadline:{replacement_id}:120"].status == "PENDING"
+    assert await worker.produce() == 0
+
+
+async def test_meeting_ready_notification_preserves_minimal_privacy_and_deletion(
+    session_factory,
+) -> None:  # noqa: ANN001
+    principal = await create_owner(session_factory)
+    await link_owner(session_factory, principal)
+    worker, transport, clock = stack(session_factory)
+
+    async def add_ready(title: str) -> UUID:
+        recording_id = uuid4()
+        now = datetime.now(UTC)
+        async with session_factory() as session:
+            session.add(
+                MeetingRecording(
+                    id=recording_id,
+                    organization_id=principal.organization_id,
+                    owner_id=principal.user_id,
+                    title=title,
+                    file_name="synthetic.wav",
+                    audio_format="wav",
+                    size_bytes=1000,
+                    storage_key=uuid4(),
+                    retention_policy="delete_after_processing",
+                    status="READY",
+                    stage="DONE",
+                    provider="mock",
+                    transcript_provider="mock",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await enqueue(
+                session,
+                principal.organization_id,
+                principal.user_id,
+                NotificationCategory.MEETING_READY,
+                f"meeting_ready:{recording_id}:1",
+                {"recording_id": str(recording_id), "title": title},
+            )
+            await session.commit()
+        return recording_id
+
+    await add_ready("Confidential synthetic meeting title")
+    clock.advance(seconds=1)
+    await worker.dispatcher.run_once()
+    rows = await outbox_rows(session_factory)
+    assert len(transport.sent) == 1, [(row.status, row.last_error) for row in rows]
+    text = transport.sent[0].text
+    assert "Протокол встречи готов" in text
+    assert "Confidential synthetic meeting title" not in text
+    assert "/meetings/" in text
+
+    deleted = await add_ready("Deleted meeting")
+    async with session_factory() as session:
+        recording = await session.get(MeetingRecording, deleted)
+        await session.delete(recording)
+        await session.commit()
+    clock.advance(seconds=1)
+    await worker.dispatcher.run_once()
+    assert len(transport.sent) == 1

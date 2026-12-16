@@ -1,6 +1,7 @@
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import delete, select
@@ -37,6 +38,9 @@ from copilot_api.services.calendar_read import CalendarIntegrationError, read_ca
 from copilot_api.services.locking import run_owner_integration_lock
 from copilot_api.services.workflow import AnalysisWorkflowService
 
+if TYPE_CHECKING:
+    from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
+
 _PROVIDER = "yandex_calendar"
 _SOURCE_NAMESPACE = UUID("66666666-6666-4666-8666-666666666666")
 _DETAIL_UNVERIFIED = "Yandex Calendar credentials saved; CalDAV verification has not completed."
@@ -54,11 +58,13 @@ class CalendarService:
         client: CalendarProvider,
         cipher: CredentialCipher,
         settings: Settings,
+        semantic_hooks: "SemanticIndexHooks | None" = None,
     ) -> None:
         self.session = session
         self.client = client
         self.cipher = cipher
         self.settings = settings
+        self.semantic_hooks = semantic_hooks
 
     async def connect(
         self,
@@ -471,10 +477,20 @@ class CalendarService:
                     **values,
                 )
             )
-            return "imported", analysis_count
-        for key, value in values.items():
-            setattr(existing, key, value)
-        return "updated", analysis_count
+            result = "imported"
+        else:
+            for key, value in values.items():
+                setattr(existing, key, value)
+            result = "updated"
+        await self.session.flush()
+        if self.semantic_hooks is not None:
+            await self.semantic_hooks.source_upsert(
+                self.session,
+                principal.organization_id,
+                principal.user_id,
+                source_id,
+            )
+        return result, analysis_count
 
     async def _delete_event(self, record: CalendarEventRecord) -> None:
         source_id = record.source_message_id
@@ -484,6 +500,13 @@ class CalendarService:
             source = await self.session.get(SourceMessage, source_id)
             if source is not None:
                 await self.session.delete(source)
+            if self.semantic_hooks is not None:
+                await self.semantic_hooks.source_deleted(
+                    self.session,
+                    record.organization_id,
+                    record.owner_id,
+                    source_id,
+                )
 
     async def _event_by_occurrence(
         self,

@@ -227,9 +227,13 @@ def category_allowed(
         return settings.email_enabled and (score is None or score >= settings.min_score)
     if category is NotificationCategory.IMPORTANT_MEETING:
         return settings.meetings_enabled and (score is None or score >= settings.min_score)
-    if category in (NotificationCategory.MEETING, NotificationCategory.SCHEDULE_CONFLICT):
+    if category in (
+        NotificationCategory.MEETING,
+        NotificationCategory.MEETING_READY,
+        NotificationCategory.SCHEDULE_CONFLICT,
+    ):
         return settings.meetings_enabled
-    if category is NotificationCategory.DEADLINE:
+    if category in (NotificationCategory.DEADLINE, NotificationCategory.EMAIL_DEADLINE):
         return settings.deadlines_enabled
     if category is NotificationCategory.MORNING_DIGEST:
         return settings.morning_digest_enabled

@@ -8,6 +8,8 @@
 
 Текущая разработка v1 ведется в `feat/kimi/v1-product-completion` от принятого `main`. Kimi — единственный активный full-stack AI-агент; Claude временно неактивен и не является блокирующей зависимостью. Следующий этап — фактический функциональный аудит, устранение пользовательских пробелов, reliability hardening, полная приемка и offline release candidate. Статус предыдущей приемки — **570 локальных проверок passed / CI BLOCKED**, не successful cloud CI.
 
+В текущем кандидате добавлены owner-scoped список/восстановление/удаление AI-диалогов, heartbeat renewal semantic jobs, transactional semantic outbox для mail/calendar в дополнение к RC8, явные сроки писем (`deadline_at`, точная цитата и timezone) с migration `rc7_20261216_0001`, напоминания `EMAIL_DEADLINE` за 24/2 часа и приватное `MEETING_READY`. Реальные внешние API не вызывались. Эти изменения еще не являются финальным release acceptance.
+
 ## Исторический integration candidate до merge
 
 Текущая ветка — `integration/kimi/rc6-rc8`, **MR !49 ready for manual merge в `main`**, режим приемки **LOCAL PASS / CI BLOCKED**. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. Все source branches !28–!48 подтверждены ancestors кандидата. `origin/main` также ancestor, дополнительный merge с main не требуется.

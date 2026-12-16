@@ -26,4 +26,10 @@ describe("AttentionCard", () => {
     expect(screen.getByLabelText("Оценка важности 91 из 100")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Открыть источник" })).toHaveAttribute("href", "/sources/source-1");
   });
+  it("shows an explicit source deadline without inventing a date", () => {
+    render(<AttentionCard item={{ ...item, deadline_text: "до пятницы" }} />, {
+      wrapper: MemoryRouter,
+    });
+    expect(screen.getByText(/Срок:/).closest("p")).toHaveTextContent("Срок: до пятницы");
+  });
 });

@@ -40,7 +40,10 @@ def _service(request: Request, session: AsyncSession) -> YandexMailService:
     settings = request.app.state.settings
     return YandexMailService(
         session,
-        PostgresDashboardRepository(session),
+        PostgresDashboardRepository(
+            session,
+            getattr(request.app.state, "semantic_index_hooks", None),
+        ),
         YandexIMAPClient(settings.yandex_imap_host, settings.yandex_imap_port),
         CredentialCipher(settings.credential_encryption_key),
         settings.allowed_folder_set,
@@ -116,7 +119,10 @@ async def sync_yandex(
 ) -> YandexSyncResponse:
     settings = request.app.state.settings
     workflow = AnalysisWorkflowService(
-        PostgresDashboardRepository(session),
+        PostgresDashboardRepository(
+            session,
+            getattr(request.app.state, "semantic_index_hooks", None),
+        ),
         provider,
         settings.gigachat_model,
         settings.gigachat_requests_per_minute,

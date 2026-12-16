@@ -39,7 +39,10 @@ async def run_analysis(
         raise HTTPException(status_code=503, detail="Analysis workflow requires PostgreSQL.")
     settings = request.app.state.settings
     service = AnalysisWorkflowService(
-        PostgresDashboardRepository(session),
+        PostgresDashboardRepository(
+            session,
+            getattr(request.app.state, "semantic_index_hooks", None),
+        ),
         provider,
         settings.gigachat_model,
         settings.gigachat_requests_per_minute,

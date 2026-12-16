@@ -609,6 +609,18 @@ Response 200:
 
 Errors: 401 auth, 403 CSRF, 404 conversation, 422 validation, 429 embedding/assistant/provider budget, 503 disabled или ungrounded/provider failure.
 
+### История диалогов
+
+- `GET /api/v1/assistant/conversations?limit=20` — owner-scoped список summaries (`conversation_id`, `created_at`, `updated_at`, `message_count`, `preview`), limit 1–50.
+- `GET /api/v1/assistant/conversations/{conversation_id}` — сохраненные messages с citations; чужой/несуществующий ID → 404.
+- `DELETE /api/v1/assistant/conversations/{conversation_id}` — 204; чужой/несуществующий ID → 404.
+
+В in-memory demo список доступен только внутри текущего процесса; в PostgreSQL mode история восстанавливается после restart. Удаление не затрагивает источники и semantic index.
+
+### Уведомления о сроках и протоколах
+
+`NotificationCategory` дополнен значениями `EMAIL_DEADLINE` и `MEETING_READY`; старые клиенты могут показывать неизвестное значение как строку. `EMAIL_DEADLINE` использует общий `deadlines_enabled`, создается из сохраненного `AnalysisResult.deadline_at` за 24 и 2 часа без AI call. Payload содержит analysis/source IDs, точный UTC deadline и offset; sender повторно проверяет актуальность и owner. `MEETING_READY` использует `meetings_enabled`, deduplicated по recording ID и transcript revision, а удаленная/неготовая встреча не отправляется. MINIMAL mode скрывает темы писем, цитаты сроков и названия встреч.
+
 ## 13. Текущее покрытие frontend
 
 Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.

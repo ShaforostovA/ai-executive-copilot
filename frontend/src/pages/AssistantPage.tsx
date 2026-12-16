@@ -1,10 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
 import { sourcePath } from "../lib/sourceLinks";
 import { useAuth } from "../auth/AuthContext";
 import { OriginBadge } from "../components/OriginBadge";
-import type { AssistantCitation, DataOrigin, SemanticSourceType } from "../types";
+import type {
+  AssistantCitation,
+  ConversationSummary,
+  DataOrigin,
+  SemanticSourceType,
+} from "../types";
 
 interface DisplayMessage {
   id: string;
@@ -31,6 +36,8 @@ export function AssistantPage() {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [origin, setOrigin] = useState<DataOrigin | null>(null);
   const [historyPersisted, setHistoryPersisted] = useState<boolean | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +48,73 @@ export function AssistantPage() {
       return ["transcript_segment", "meeting_minutes", "meeting_decision", "meeting_action_item"];
     }
     return [];
+  }
+
+  const handleError = useCallback((reason: unknown) => {
+    if (reason instanceof ApiError && reason.status === 401) {
+      auth.expireSession();
+      return;
+    }
+    setError(reason instanceof Error ? reason.message : "Неизвестная ошибка.");
+  }, [auth]);
+
+  const loadConversations = useCallback(async () => {
+    try {
+      setConversations(await api.assistantConversations());
+    } catch (reason) {
+      handleError(reason);
+    }
+  }, [handleError]);
+
+  useEffect(() => {
+    let active = true;
+    api.assistantConversations()
+      .then((items) => {
+        if (active) setConversations(items);
+      })
+      .catch((reason: unknown) => {
+        if (active) handleError(reason);
+      });
+    return () => {
+      active = false;
+    };
+  }, [handleError]);
+
+  async function restoreConversation(selectedId: string) {
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      const restored = await api.assistantConversation(selectedId);
+      setConversationId(selectedId);
+      setMessages(restored.messages.map((message) => ({
+        id: message.message_id,
+        role: message.role,
+        content: message.content,
+        citations: message.citations,
+        followUp: null,
+      })));
+      setOrigin(null);
+      setQuestion("");
+    } catch (reason) {
+      handleError(reason);
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function deleteConversation(summary: ConversationSummary) {
+    if (!window.confirm("Удалить этот диалог и его историю?")) return;
+    setHistoryBusy(true);
+    setError(null);
+    try {
+      await api.deleteAssistantConversation(summary.conversation_id);
+      if (conversationId === summary.conversation_id) resetConversation();
+      await loadConversations();
+    } catch (reason) {
+      handleError(reason);
+    } finally {
+      setHistoryBusy(false);
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -74,12 +148,9 @@ export function AssistantPage() {
         followUp: response.follow_up_question,
         origin: response.data_origin,
       }]);
+      void loadConversations();
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 401) {
-        auth.expireSession();
-        return;
-      }
-      setError(reason instanceof Error ? reason.message : "Неизвестная ошибка.");
+      handleError(reason);
     } finally {
       setGenerating(false);
     }
@@ -139,6 +210,33 @@ export function AssistantPage() {
           Новый диалог
         </button>
       </div>
+      <section className="conversation-list" aria-label="Предыдущие диалоги">
+        <h2>Предыдущие диалоги</h2>
+        {historyBusy ? <p role="status">Загружаем историю…</p> : null}
+        {!historyBusy && conversations.length === 0 ? (
+          <p className="muted small">Сохраненных диалогов пока нет.</p>
+        ) : null}
+        <ul>
+          {conversations.map((summary) => (
+            <li key={summary.conversation_id}>
+              <button className="link-button" type="button"
+                onClick={() => void restoreConversation(summary.conversation_id)}
+                disabled={historyBusy || generating}>
+                {summary.preview || "Диалог без сообщений"}
+              </button>
+              <time className="muted small" dateTime={summary.updated_at}>
+                {new Date(summary.updated_at).toLocaleString("ru-RU")}
+              </time>
+              <button className="button button-danger-outline button-small" type="button"
+                aria-label={`Удалить диалог ${summary.preview || "без сообщений"}`}
+                onClick={() => void deleteConversation(summary)}
+                disabled={historyBusy || generating}>
+                Удалить
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
       {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
       <section className="assistant-history" aria-label="История диалога" aria-live="polite">
         {messages.length === 0 ? (

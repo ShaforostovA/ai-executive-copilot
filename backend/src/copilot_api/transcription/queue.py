@@ -24,6 +24,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from copilot_api.notifications.categories import NotificationCategory
+from copilot_api.notifications.outbox import enqueue
+from copilot_api.notifications.settings_service import (
+    NotificationSettingsService,
+    category_allowed,
+)
 from copilot_api.transcription.indexing import NOOP_HOOKS, SemanticIndexHooks
 from copilot_api.transcription.models import (
     ACTIVE_JOB_STATUSES,
@@ -368,6 +374,22 @@ class PostgresJobSource:
             await self.hooks.transcript_ready(
                 session, recording.organization_id, recording.owner_id, recording.id
             )
+            settings = await NotificationSettingsService(session).get(
+                recording.organization_id, recording.owner_id
+            )
+            if category_allowed(settings, NotificationCategory.MEETING_READY):
+                await enqueue(
+                    session,
+                    recording.organization_id,
+                    recording.owner_id,
+                    NotificationCategory.MEETING_READY,
+                    f"meeting_ready:{recording.id}:{recording.transcript_revision}",
+                    {
+                        "recording_id": str(recording.id),
+                        "title": recording.title,
+                    },
+                    now,
+                )
         if delete_now is not None and self.storage.delete(*delete_now):
             async with self.session_factory() as session, session.begin():
                 await session.execute(

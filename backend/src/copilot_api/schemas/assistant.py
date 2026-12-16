@@ -47,6 +47,16 @@ class ConversationMessage(BaseModel):
     citations: list[AssistantCitation] = Field(default_factory=list)
 
 
+class ConversationSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: UUID
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    message_count: int = Field(ge=0)
+    preview: str = Field(default="", max_length=200)
+
+
 class Conversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

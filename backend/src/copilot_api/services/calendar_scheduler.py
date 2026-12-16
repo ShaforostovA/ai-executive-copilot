@@ -47,9 +47,11 @@ class CalendarSyncScheduler:
         analysis_provider_factory: _AnalysisFactory | None = None,
         credential_cipher: CredentialCipher | None = None,
         clock: Callable[[], float] = time.monotonic,
+        semantic_hooks=None,
     ) -> None:
         self.session_factory = session_factory
         self.settings = settings
+        self.semantic_hooks = semantic_hooks
         self.calendar_client_factory = calendar_client_factory or (
             lambda: YandexCalDAVClient(
                 str(settings.calendar_caldav_base_url),
@@ -117,6 +119,7 @@ class CalendarSyncScheduler:
                             self.credential_cipher
                             or CredentialCipher(self.settings.credential_encryption_key),
                             self.settings,
+                            self.semantic_hooks,
                         )
                         if self.analysis_provider_factory is None:
                             result = await service.sync(principal)

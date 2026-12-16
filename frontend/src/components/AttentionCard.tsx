@@ -31,6 +31,15 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
         <span>Предложенное действие</span>
         <strong>{item.next_step}</strong>
       </div>
+      {item.deadline_at || item.deadline_text ? (
+        <p className="deadline-note">
+          <strong>Срок: </strong>
+          {item.deadline_at
+            ? timestamp.format(new Date(item.deadline_at))
+            : item.deadline_text}
+          {item.deadline_timezone ? ` (${item.deadline_timezone})` : ""}
+        </p>
+      ) : null}
       <div className="card-footer">
         <time dateTime={item.source_timestamp}>
           {timestamp.format(new Date(item.source_timestamp))}

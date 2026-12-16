@@ -171,3 +171,69 @@ async def test_real_processor_maps_temporary_store_failure_to_retry() -> None:
         == IndexingRunOutcome.SUCCEEDED
     )
     assert store.failures == 1
+
+
+@pytest.mark.asyncio
+async def test_long_embedding_job_renews_lease_and_stops_on_lease_loss() -> None:
+    class RenewingRepository(InMemoryIndexingJobRepository):
+        def __init__(self) -> None:
+            super().__init__()
+            self.renewals = 0
+
+        async def heartbeat(self, job_id, worker_id, now, lease_seconds=300):
+            self.renewals += 1
+            return await super().heartbeat(job_id, worker_id, now, lease_seconds)
+
+    class SlowProcessor:
+        def __init__(self) -> None:
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+            self.finished = False
+
+        async def upsert(self, job):
+            self.started.set()
+            await self.release.wait()
+            self.finished = True
+
+        async def delete(self, job):
+            return None
+
+    repository = RenewingRepository()
+    await repository.enqueue(job())
+    processor = SlowProcessor()
+    worker = IndexingWorker(
+        repository,
+        processor,
+        heartbeat_interval_seconds=0.01,
+        clock=lambda: NOW,
+    )
+    task = asyncio.create_task(worker.run_once("worker-1", NOW))
+    await asyncio.wait_for(processor.started.wait(), timeout=1)
+    for _ in range(100):
+        if repository.renewals >= 2:
+            break
+        await asyncio.sleep(0.01)
+    processor.release.set()
+    assert await asyncio.wait_for(task, timeout=1) == IndexingRunOutcome.SUCCEEDED
+    assert repository.renewals >= 2
+    assert processor.finished
+
+    lost_repository = RenewingRepository()
+    await lost_repository.enqueue(job(source_id="lease-lost"))
+    lost_processor = SlowProcessor()
+
+    async def lose_lease(*args, **kwargs):
+        return False
+
+    lost_repository.heartbeat = lose_lease
+    lost_worker = IndexingWorker(
+        lost_repository,
+        lost_processor,
+        heartbeat_interval_seconds=0.01,
+        clock=lambda: NOW,
+    )
+    assert (
+        await asyncio.wait_for(lost_worker.run_once("worker-1", NOW), timeout=1)
+        == IndexingRunOutcome.STALE
+    )
+    assert not lost_processor.finished
