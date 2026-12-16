@@ -63,6 +63,7 @@ async def test_qdrant_lifecycle_and_owner_isolation() -> None:
         vectors = [[1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 0.0]]
         try:
             await store.upsert(documents, vectors)
+            await store.healthcheck()
             assert await store.content_hashes(TENANT, OWNER) == {
                 document.index_key: document.content_hash for document in documents[:2]
             }

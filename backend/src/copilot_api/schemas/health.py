@@ -10,6 +10,7 @@ class HealthResponse(BaseModel):
 class ReadinessChecks(BaseModel):
     application: Literal["ok"] = "ok"
     database: Literal["ok", "disabled", "error"] = "disabled"
+    semantic: Literal["ok", "disabled", "error"] = "disabled"
 
 
 class ReadinessResponse(BaseModel):

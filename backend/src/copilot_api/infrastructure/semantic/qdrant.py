@@ -89,6 +89,10 @@ class QdrantVectorStore(VectorStore):
         if self._owns_client:
             await self._client.aclose()
 
+    async def healthcheck(self) -> None:
+        await self._ensure_collection()
+        await self._request("GET", f"/collections/{self.collection}")
+
     async def upsert(
         self,
         documents: list[SemanticDocument],

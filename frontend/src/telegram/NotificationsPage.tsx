@@ -266,7 +266,7 @@ export function NotificationsPage() {
           })}
           <div className="field">
             <label htmlFor="meeting-lead">Напоминать о встрече за, минут</label>
-            <input id="meeting-lead" type="number" min={5} max={240} step={5} value={form.meeting_lead_minutes}
+            <input id="meeting-lead" type="number" min={5} max={240} step={5} value={Number.isNaN(form.meeting_lead_minutes) ? "" : form.meeting_lead_minutes}
               onChange={(event) => update("meeting_lead_minutes", event.target.valueAsNumber)}
               disabled={disabled || !form.meetings_enabled} aria-describedby={leadInvalid ? "meeting-lead-error" : undefined} />
             {leadInvalid ? (

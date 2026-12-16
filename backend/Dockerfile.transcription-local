@@ -1,0 +1,11 @@
+# Optional local STT worker. Models are mounted separately and never baked into the image.
+ARG WORKER_IMAGE=copilot-transcription-worker:local
+FROM ${WORKER_IMAGE}
+USER root
+COPY backend/requirements.lock /app/backend/requirements.lock
+COPY backend/requirements-transcription.txt /app/backend/requirements-transcription.txt
+RUN python -m pip install --no-cache-dir \
+    -c /app/backend/requirements.lock \
+    -r /app/backend/requirements-transcription.txt
+USER appuser
+CMD ["python", "-m", "copilot_api.transcription", "worker"]

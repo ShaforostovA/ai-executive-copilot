@@ -107,7 +107,16 @@ test("mock Yandex Calendar connects, syncs and renders conflicts", async ({ page
   await page.getByRole("button", { name: "Синхронизировать календарь" }).click();
   await expect(page.getByText(/Синхронизация завершена: новых/)).toBeVisible();
   await page.getByRole("link", { name: "Открыть календарь" }).click();
-  await page.getByRole("button", { name: "Вперед" }).click();
+  // Mock events are relative to UTC and can cross the local midnight boundary.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.getByRole("button", { name: "Вперед" }).click();
+    try {
+      await expect(page.getByRole("heading", { name: "DEMO: Стратегическая сессия" })).toBeVisible();
+      break;
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+  }
   await expect(page.getByRole("heading", { name: "DEMO: Стратегическая сессия" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "DEMO: Пересекающееся ревью" })).toBeVisible();
   await expect(page.getByText(/Конфликт расписания/).first()).toBeVisible();

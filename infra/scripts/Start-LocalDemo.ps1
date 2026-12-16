@@ -18,6 +18,37 @@ $ComposeArguments = @(
     "-f", (Join-Path $Root "infra/compose.local-demo.yml")
 )
 
+function Test-LocalPort([int]$Port) {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        $null = $client.ConnectAsync("127.0.0.1", $Port).Wait(300)
+        return $client.Connected
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+foreach ($command in @("docker", "node", "npm.cmd", "ffmpeg", "ffprobe")) {
+    if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
+        throw "Required dependency '$command' is not available in PATH."
+    }
+}
+foreach ($endpoint in @(@("Backend", 8000), @("Frontend", 5173))) {
+    if (Test-LocalPort $endpoint[1]) {
+        throw "$($endpoint[0]) port $($endpoint[1]) is already in use. Stop the local demo or free the port first."
+    }
+}
+if (Test-LocalPort $PostgresPort) {
+    $existing = & docker @ComposeArguments ps --status running -q postgres 2>$null
+    if (-not $existing) {
+        throw "PostgreSQL port $PostgresPort is already in use. Choose another port with -PostgresPort; do not stop other projects."
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
 $env:POSTGRES_USER = "copilot_local_demo"
 $env:POSTGRES_DB = "copilot_local_demo"

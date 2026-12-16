@@ -189,18 +189,18 @@ Public, 200:
 
 ### `GET /readyz`
 
-Public. PostgreSQL mode выполняет `SELECT 1`.
+Public. PostgreSQL mode выполняет `SELECT 1`. При `COPILOT_SEMANTIC_ENABLED=true` также проверяется semantic store; Qdrant подтверждает collection и model metadata, in-memory demo store не делает сетевых вызовов.
 
 200:
 
 ```json
-{"status":"ready","checks":{"application":"ok","database":"ok"}}
+{"status":"ready","checks":{"application":"ok","database":"ok","semantic":"ok"}}
 ```
 
-DEMO mode: 200 с `database="disabled"`. DB failure: **503**:
+`semantic="disabled"` при выключенном semantic mode. DEMO mode использует `database="disabled"`. DB или semantic failure: **503**, соответствующее поле `error` и status `not_ready`:
 
 ```json
-{"status":"not_ready","checks":{"application":"ok","database":"error"}}
+{"status":"not_ready","checks":{"application":"ok","database":"error","semantic":"disabled"}}
 ```
 
 ## 6. Auth endpoints

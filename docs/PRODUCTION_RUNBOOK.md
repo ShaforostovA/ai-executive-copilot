@@ -2,6 +2,7 @@
 
 > Эксплуатационный runbook, а не текущий отчет. Фактическое состояние staging и проверки: `docs/CURRENT_STATE.md`.
 > Для нестабильного Docker Hub используйте офлайн-перенос образов: `docs/OFFLINE_DEPLOYMENT.md`.
+> Актуальные minimal/full/separate-compute профили и resource limits: `docs/PRODUCTION_PROFILES.md`.
 
 **Статус:** конфигурация подготовлена, VPS не изменялся. Нужны домен и явное разрешение владельца перед выполнением команд на сервере.
 

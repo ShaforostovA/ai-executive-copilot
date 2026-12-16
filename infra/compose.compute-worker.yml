@@ -1,0 +1,43 @@
+# Standalone heavy STT/AI-minutes worker for a separate compute node.
+# Requires external PostgreSQL and the SAME shared audio filesystem as the API.
+services:
+  transcription-compute:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile.transcription-local
+      args:
+        WORKER_IMAGE: copilot-transcription-worker:${APP_VERSION:-local}
+    image: copilot-transcription-local:${APP_VERSION:-local}
+    command: ["python", "-m", "copilot_api.transcription", "worker"]
+    environment:
+      COPILOT_ENVIRONMENT: production
+      COPILOT_DATABASE_URL: ${COMPUTE_DATABASE_URL:?Set an external PostgreSQL asyncpg URL}
+      COPILOT_GIGACHAT_ENABLED: ${GIGACHAT_ENABLED:-false}
+      COPILOT_GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      COPILOT_GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT: ${AI_DAILY_LIMIT:-20}
+      COPILOT_TRANSCRIPTION_PROVIDER: faster_whisper
+      COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: gigachat
+      COPILOT_TRANSCRIPTION_STORAGE_DIR: /var/lib/copilot/meetings
+      COPILOT_TRANSCRIPTION_WORK_DIR: /tmp/transcription
+      COPILOT_TRANSCRIPTION_ISOLATION: subprocess
+      COPILOT_TRANSCRIPTION_JOB_TIMEOUT_MINUTES: ${TRANSCRIPTION_JOB_TIMEOUT_MINUTES:-120}
+      COPILOT_TRANSCRIPTION_WHISPER_MODEL_PATH: /models/faster-whisper-small
+      COPILOT_TRANSCRIPTION_WHISPER_ALLOW_DOWNLOAD: "false"
+      COPILOT_TRANSCRIPTION_WHISPER_DEVICE: cpu
+    volumes:
+      - ${COMPUTE_AUDIO_DIR:?Set the shared meeting-audio directory}:/var/lib/copilot/meetings
+      - ${WHISPER_MODEL_DIR:?Mount the pinned CTranslate2 model directory}:/models/faster-whisper-small:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=2g,mode=1777
+    cpus: 2
+    mem_limit: 3072m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p='/tmp/transcription/worker-heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

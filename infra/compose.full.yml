@@ -1,0 +1,56 @@
+# Full product profile. Use with compose.prod.yml, compose.telegram.yml and
+# compose.transcription.yml. Requires at least 4 vCPU / 8 GiB RAM; not the current 4 GB VPS.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/6333'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1
+
+  api:
+    environment:
+      COPILOT_SEMANTIC_ENABLED: "true"
+      COPILOT_SEMANTIC_USE_MOCK_PROVIDERS: "false"
+      COPILOT_SEMANTIC_INDEX_WORKER_ENABLED: "true"
+      COPILOT_SEMANTIC_RECONCILE_ON_STARTUP: "false"
+      COPILOT_SEMANTIC_EMBEDDING_PROVIDER: gigachat
+      COPILOT_GIGACHAT_EMBEDDING_DIMENSION: ${GIGACHAT_EMBEDDING_DIMENSION:?Set the verified GigaChat embedding dimension}
+      COPILOT_QDRANT_URL: http://qdrant:6333
+      COPILOT_QDRANT_COLLECTION: ${QDRANT_COLLECTION:-copilot_semantic}
+      COPILOT_ASSISTANT_ENABLED: "true"
+      COPILOT_ASSISTANT_USE_MOCK_PROVIDER: "false"
+      COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: gigachat
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  transcription-worker:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile.transcription-local
+      args:
+        WORKER_IMAGE: copilot-transcription-worker:${APP_VERSION:-local}
+    image: copilot-transcription-local:${APP_VERSION:-local}
+    environment:
+      COPILOT_TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-faster_whisper}
+      COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: gigachat
+      COPILOT_TRANSCRIPTION_WHISPER_MODEL_PATH: /models/faster-whisper-small
+      COPILOT_TRANSCRIPTION_WHISPER_ALLOW_DOWNLOAD: "false"
+      COPILOT_TRANSCRIPTION_WHISPER_DEVICE: cpu
+      COPILOT_TRANSCRIPTION_WHISPER_RESERVE_MB: "1024"
+    volumes:
+      - ${WHISPER_MODEL_DIR:?Mount the pinned CTranslate2 model directory}:/models/faster-whisper-small:ro
+    cpus: 2
+    mem_limit: 2048m
+
+volumes:
+  qdrant_data:
