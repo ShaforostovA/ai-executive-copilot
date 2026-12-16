@@ -132,6 +132,12 @@ Persistent conversation history и indexing outbox созданы одной rev
 
 Следующие шаги: ручной merge !49 владельцем в режиме **LOCAL PASS / CI BLOCKED** по **570 локальным проверкам**, проверка main/GitHub mirror/Alembic head, закрытие redundant MR только после ancestry proof и запуск всего приложения из main. Регистрация project runner по единому runbook остается инфраструктурной задачей; pipelines не объявляются успешными. Дополнительные hardening задачи: автоматическое heartbeat продление для длительных embedding jobs, расширенный held-out quality benchmark и production capacity/live acceptance без mock.
 
-## 13. Definition of Done
+## 13. V1 product completion
+
+!49 принят владельцем: `main` и GitHub mirror имеют merge `22738cc8198135f1ff6c4a0d615e2af58ffa4e27`, integration SHA `e6255fcacc78521a797ddf2f5c928943056af8e0`, head `rc6_20261214_0001`. История Kimi/Claude сохранена, redundant MR закрыты/merged со ссылкой на !49, ветки не удалены. Текущая работа идет в `feat/kimi/v1-product-completion`; Kimi — единственный активный агент.
+
+Цель — не новые абстракции, а завершенные пользовательские сценарии, надежные workers, единый local/production configuration, полная приемка и offline `v1.0.0-rc.1`. Предыдущий режим — 570 local tests / CI BLOCKED. Реальные live/deployment шаги остаются отдельными и явно обозначаются.
+
+## 14. Definition of Done
 
 Готово = соответствующий небольшой MR + self-review + tests на итоговом diff + актуальные docs + зеленый CI + merge в пределах разрешения + обновленный `main` и mirror check. Mock-tested не называть live-подтвержденным; endpoint не называть завершенным пользовательским сценарием.

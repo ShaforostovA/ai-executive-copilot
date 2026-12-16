@@ -1,8 +1,14 @@
 # Фактическое состояние проекта
 
-Дата актуализации: 15.12.2026.
+Дата актуализации: 16.12.2026.
 
-## Актуальный RC4+RC5+RC6+RC7+RC8 integration candidate
+## Main после принятия !49
+
+Владелец вручную объединил MR !49. `origin/main` и GitHub mirror совпадают на merge commit `22738cc8198135f1ff6c4a0d615e2af58ffa4e27`; исходный integration HEAD `e6255fcacc78521a797ddf2f5c928943056af8e0` сохранен без squash. Все ветки !28–!48 подтверждены ancestors `main`, авторы Claude Code и Kimi/Andrey сохранены. Redundant MR автоматически отмечены merged или закрыты с комментарием и ссылкой на !49; рабочие ветки не удалены. Alembic head — `rc6_20261214_0001`.
+
+Текущая разработка v1 ведется в `feat/kimi/v1-product-completion` от принятого `main`. Kimi — единственный активный full-stack AI-агент; Claude временно неактивен и не является блокирующей зависимостью. Следующий этап — фактический функциональный аудит, устранение пользовательских пробелов, reliability hardening, полная приемка и offline release candidate. Статус предыдущей приемки — **570 локальных проверок passed / CI BLOCKED**, не successful cloud CI.
+
+## Исторический integration candidate до merge
 
 Текущая ветка — `integration/kimi/rc6-rc8`, **MR !49 ready for manual merge в `main`**, режим приемки **LOCAL PASS / CI BLOCKED**. Она содержит !47 `0f157c8ababdfcc1a3a655477f3b8cc999ea5f78`, RC8 persistence !48 `e65fcd3b453328bb3cd04e843be7ddebb5257a1b` (включая !43/!44) и merge conflict resolution `be539c9` без изменения рабочих веток Claude. Все source branches !28–!48 подтверждены ancestors кандидата. `origin/main` также ancestor, дополнительный merge с main не требуется.
 

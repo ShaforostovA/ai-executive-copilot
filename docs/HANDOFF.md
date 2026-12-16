@@ -213,7 +213,13 @@ CI lint/dry-run PASS. Добавлены lockfile caches, auto-cancel, rules:cha
 
 E5 остается optional candidate с fingerprint и без production downloads/dependency. Project Runner не зарегистрирован, pipelines `ci_quota_exceeded`; CI не считается пройденным. Следующий hardening — heartbeat renewal для длительных embedding jobs и production/live acceptance. Подробности — `CURRENT_STATE.md`, `architecture/RC6_INDEXING_OUTBOX.md`, `RC4_RC5_INTEGRATION.md` §8.
 
-## 21. Как продолжить
+## 21. Main принят и переход к v1.0.0
+
+16.12.2026 владелец объединил !49. Merge commit `22738cc8198135f1ff6c4a0d615e2af58ffa4e27` совпадает в GitLab и GitHub mirror; integration SHA `e6255fcacc78521a797ddf2f5c928943056af8e0` и история обоих разработчиков сохранены. Все !28–!48 являются ancestors `main`; redundant MR автоматически merged или закрыты со ссылкой на !49, ветки не удалены. Alembic head `rc6_20261214_0001`.
+
+Новая ветка `feat/kimi/v1-product-completion` начинается от этого main. Kimi — единственный активный агент и отвечает за RC8 и все остальные модули. Сохраненная работа Claude используется как база. Приемка предыдущего этапа — 570 local tests, CI BLOCKED по quota; это не successful CI.
+
+## 22. Как продолжить
 
 1. Прочитать `AGENTS.md` и актуальные обязательные документы.
 2. Обновить `origin/main`, проверить фактические MR/issues и не полагаться только на этот SHA.

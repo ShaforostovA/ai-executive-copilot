@@ -20,15 +20,11 @@ AI Executive Co-pilot — B2B SaaS-ассистент руководителя. 
 
 ## 2. Приоритеты продукта
 
-1. **RC3 почтовый MVP:** выпущен, VPS deployment отложен и не блокирует разработку.
-2. **RC4:** read-only Yandex Calendar CalDAV, общий mail/calendar Dashboard и локальное demo.
-3. **RC5:** Claude Code — Telegram transport/notifications.
-4. **RC6:** Kimi — Qdrant/семантическая память, PostgreSQL mappers, on-demand indexing и tenant-safe semantic search.
-5. **RC7:** Kimi — локальный read-only RAG-ассистент с citations и in-memory history; persistent history и live acceptance отсутствуют.
-6. **RC8:** Claude Code — стенографист, audio/transcription worker, meeting minutes/UI.
-7. **Не относится к текущему этапу:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
+1. **Объединенная база:** RC3 mail, RC4 Calendar, RC5 Telegram/notifications, RC6 semantic memory, RC7 RAG и RC8 transcription находятся в `main` после !49.
+2. **V1 completion:** единый пользовательский workflow, надежные workers, настройки, local/production hardening и offline release candidate.
+3. **Не относится к MVP:** автономные действия от имени руководителя, публичная регистрация, password reset, полноценная admin-панель.
 
-Наличие Qdrant/vector abstractions и transcription core в feature-ветках не означает production readiness. PostgreSQL остается источником истины; Qdrant рассматривается только как восстанавливаемый индекс. Production Qdrant, transcription worker и AI-чат не включены.
+Наличие тестов или абстракций не означает production readiness. PostgreSQL остается источником истины; Qdrant — восстанавливаемый индекс. Production external services по умолчанию выключены; mock/local проверки не заменяют live acceptance.
 
 ## 3. Текущая архитектура
 
@@ -93,4 +89,4 @@ Dashboard объединяет сохраненные AnalysisResult и SourceMe
 
 ## 7. Командная модель
 
-Kimi ведет общую архитектуру, RC4+RC5 integration, RC6 semantic memory, RC7 RAG и CI/CD; Claude Code — RC8 transcription/minutes/worker/UI и ранее реализованный RC5 Telegram/notifications. Общий API, PostgreSQL/Alembic и scheduler dependencies заранее фиксируются в `docs/API_CONTRACT.md` и GitLab Issues. Каждый работает в своей feature-ветке; Kimi не изменяет и не объединяет Claude MR. Подробности — `docs/TEAM_WORKFLOW.md` и `docs/RC8_SEMANTIC_HANDOFF.md`.
+Kimi — единственный активный full-stack AI-агент и отвечает за все модули. Claude Code временно неактивен; его код, история и авторство сохраняются. RC4/RC5/RC6/RC7/RC8 уже объединены в `main` через !49. Подробности — `docs/TEAM_WORKFLOW.md` и `docs/CURRENT_STATE.md`.
