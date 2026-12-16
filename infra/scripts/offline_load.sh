@@ -13,8 +13,8 @@ esac
 MANIFEST="copilot-release-${VERSION}.manifest.json"
 for file in "$MANIFEST" "copilot-images-${VERSION}.tar" "copilot-release-${VERSION}.tar.gz"; do
   read -r digest target < "$file.sha256"
-  [[ "$target" == "$file" ]] || { echo "Unexpected checksum target" >&2; exit 1; }
-  printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+  [[ "${target#\*}" == "$file" ]] || { echo "Unexpected checksum target" >&2; exit 1; }
+  printf '%s *%s\n' "$digest" "$file" | sha256sum -c -
 done
 
 tar -xOzf "copilot-release-${VERSION}.tar.gz" ./release-manifest.json | cmp - "$MANIFEST"

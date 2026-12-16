@@ -38,7 +38,7 @@ Optional local models, отдельно от mock:
 
 ### Повторная локальная приёмка 16.12.2026
 
-**LOCAL PASS / CI BLOCKED**. Изменения после исходной регрессии 436/2 включают тест разделения настроек Telegram. API принимает username без bot token, сервис доставки по-прежнему требует token. В Full выровнены STT provider, порядок инициализации тома и настройки AI для протокола. Загрузчик сверяет внешний и вложенный manifest и image IDs.
+**LOCAL PASS / CI BLOCKED**. Изменения после исходной регрессии 436/2 включают тест разделения настроек Telegram. API принимает username без bot token, сервис доставки по-прежнему требует token. В Full выровнены STT provider, порядок инициализации тома и настройки AI для протокола. Загрузчик поддерживает текстовый и бинарный формат sidecar sha256sum, сверяет внешний и вложенный manifest и image IDs.
 
 - Python 3.13 Linux, PostgreSQL 17, Qdrant — **437 passed, 2 skipped**. Пропущены альтернативный путь без RC4 и benchmark без faster-whisper в тестовом образе. Ruff, format, compileall и pip check прошли. Есть предупреждения Starlette TestClient о httpx и httpx о строковом verify.
 - npm ci, ESLint, TypeScript, Vitest **122**, production build, npm audit **0**. npm предупреждает об окончании поддержки ESLint 9.39.5.
