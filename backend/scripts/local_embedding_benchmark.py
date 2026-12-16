@@ -20,6 +20,7 @@ MODELS = {
         "license": "mit",
         "dimension": 384,
         "weights_bytes": 470641600,
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
         "query_prefix": "query: ",
         "passage_prefix": "passage: ",
     },
@@ -43,6 +44,7 @@ async def evaluate_model(args: argparse.Namespace) -> dict:
         allow_download=args.allow_download,
         batch_size=args.batch_size,
         threads=args.threads,
+        revision=profile.get("revision", "1"),
     )
     candidates = []
     for step in range(2, 19):
@@ -79,6 +81,8 @@ async def evaluate_model(args: argparse.Namespace) -> dict:
         "license": profile["license"],
         "dimension": profile["dimension"],
         "weights_bytes": profile["weights_bytes"],
+        "model_revision": provider.model_info.revision,
+        "model_fingerprint": provider.model_info.fingerprint,
         "threshold_selected_on": "russian_retrieval_calibration.json",
         "selected_threshold": threshold,
         "calibration": calibration,

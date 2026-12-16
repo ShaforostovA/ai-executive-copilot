@@ -66,4 +66,29 @@ Peak RSS: **1 203 249 152 bytes (~1.12 GiB)**. На evaluation один из т�
 
 ## Сравнение и ограничения
 
-Маленький synthetic набор не доказывает качество на реальной деловой переписке, устойчивость threshold к другим темам или отсутствие галлюцинаций RAG. Precision@5 ограничен наличием одного relevant документа на answered query. Latency относится к конкретному ПК и не переносится на VPS. До production нужен расширенный held-out benchmark, capacity test и отдельная оценка grounded answers.
+Маленький synthetic набор не доказывает качество на реальной деловой переписке, устойчивость threshold к другим темам или отсутствие галлюцинаций RAG. Precision@5 ограничен наличием одного relevant документа на answered query. Latency относится к конкретному ПК и не переносится на VPS. До production нужны capacity test и отдельная оценка grounded answers.
+
+## Расширенный benchmark 16.12.2026 — выполнен
+
+Отдельные `russian_retrieval_extended_calibration.json` (14 documents/16 queries) и `russian_retrieval_extended_evaluation.json` (18 documents/20 queries) содержат новые synthetic темы, парафразы, no-answer и owner/tenant cases. Threshold выбран только на calibration. Использован реальный `intfloat/multilingual-e5-small`, pinned revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`, CPU, threads=1. Фактический `revision` передается SentenceTransformer и входит в fingerprint.
+
+| Метрика | Calibration | Evaluation |
+|---|---:|---:|
+| Recall@5 | 1.000 | 1.000 |
+| MRR | 1.000 | 1.000 |
+| Precision@5 | 0.200 | 0.200 |
+| No-answer FP | 0.000 | 0.000 |
+| Isolation violations | 0 | 0 |
+| Mean query latency | 22.00 ms | 21.89 ms |
+| Incremental rebuild | 203.35 ms | 280.06 ms |
+
+Threshold `0.8`, peak RSS `1 289 945 088` bytes (~1.20 GiB). Это расширенная synthetic проверка, а не доказательство production quality на реальных корпоративных данных.
+
+```bash
+HF_HOME=/tmp/copilot-v1-models/hf /tmp/copilot-v1-models/Scripts/python.exe \
+  backend/scripts/local_embedding_benchmark.py \
+  --model intfloat/multilingual-e5-small \
+  --calibration backend/tests/fixtures/russian_retrieval_extended_calibration.json \
+  --evaluation backend/tests/fixtures/russian_retrieval_extended_evaluation.json \
+  --allow-download --threads 1
+```

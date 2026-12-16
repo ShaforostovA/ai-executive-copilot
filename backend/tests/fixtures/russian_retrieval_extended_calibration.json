@@ -1,0 +1,40 @@
+{
+  "organization_id": "11111111-1111-4111-8111-111111111111",
+  "owner_id": "22222222-2222-4222-8222-222222222222",
+  "other_owner_id": "44444444-4444-4444-8444-444444444444",
+  "other_organization_id": "33333333-3333-4333-8333-333333333333",
+  "documents": [
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01","owner":"primary","source_type":"yandex_email","title":"Закупка серверов","content":"Согласовать закупку серверов и расходы на оборудование до следующего вторника.","category":"согласования"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02","owner":"primary","source_type":"meeting_action_item","title":"Дополнительное соглашение","content":"Юридическому отделу проверить дополнительное соглашение с поставщиком до 18 декабря.","category":"поручения"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee03","owner":"primary","source_type":"transcript_segment","title":"Аварийное совещание","content":"Производственную линию остановили из-за отказа датчика давления и опасности повреждения насоса.","category":"производство"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee04","owner":"primary","source_type":"meeting_decision","title":"Пилот продукта","content":"Решили запустить пилот нового продукта в Москве и Казани на три месяца.","category":"совещания"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee05","owner":"primary","source_type":"yandex_email","title":"Финансовый отчет","content":"Финансовый отчет необходимо сдать 20 декабря до 12:00 с расшифровкой расходов.","category":"дедлайны"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee06","owner":"primary","source_type":"yandex_calendar","title":"Юридическое ревью","content":"Встреча с юристами по условиям договора назначена на завтра в 10:00.","category":"календарь"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee07","owner":"primary","source_type":"meeting_action_item","title":"Список кандидатов","content":"Директору по персоналу подготовить список кандидатов на должность руководителя производства к среде.","category":"поручения"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee08","owner":"primary","source_type":"yandex_email","title":"Перенос приложения","content":"Релиз мобильного приложения перенесен на следующий спринт из-за ошибки платежного модуля.","category":"переписка"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee09","owner":"primary","source_type":"meeting_decision","title":"Рекламный лимит","content":"На совещании утвердили месячный лимит рекламы в размере двух миллионов рублей.","category":"совещания"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee10","owner":"primary","source_type":"meeting_action_item","title":"Доступ подрядчика","content":"Службе безопасности отозвать доступ внешнего подрядчика в пятницу после завершения работ.","category":"поручения"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11","owner":"primary","source_type":"meeting_action_item","title":"Обучение сотрудников","content":"Руководителю поддержки организовать обучение сотрудников новой процедуре обращения с клиентами.","category":"поручения"},
+    {"source_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeee12","owner":"primary","source_type":"meeting_minutes","title":"Открытый вопрос SLA","content":"Не решили, какой максимальный срок восстановления сервиса включить в новый SLA.","category":"открытые вопросы"},
+    {"source_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1","owner":"other","source_type":"yandex_email","title":"Чужая реорганизация","content":"Личное поручение другого пользователя о кадровой реорганизации и новых зонах ответственности.","category":"другой пользователь"},
+    {"source_id":"cccccccc-cccc-4ccc-8ccc-ccccccccccc1","owner":"other_tenant","source_type":"yandex_email","title":"Секретный объект","content":"Документ другой организации о закрытом производственном объекте и персональных данных.","category":"другой tenant"}
+  ],
+  "queries": [
+    {"query":"Когда нужно согласовать расходы на серверы?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01"],"category":"согласования"},
+    {"query":"Кто проверит дополнительное соглашение?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02"],"category":"поручения"},
+    {"query":"Почему остановили производственную линию?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee03"],"category":"производство"},
+    {"query":"В каких городах запустят пилот?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee04"],"category":"совещания"},
+    {"query":"Когда дедлайн финансового отчета?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee05"],"category":"дедлайны"},
+    {"query":"Когда состоится встреча с юристами?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee06"],"category":"календарь"},
+    {"query":"Кто готовит список кандидатов на производство?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee07"],"category":"поручения"},
+    {"query":"Почему перенесли релиз приложения?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee08"],"category":"переписка"},
+    {"query":"Какой бюджет рекламы утвердили?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee09"],"category":"совещания"},
+    {"query":"Когда отзовут доступ подрядчика?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee10"],"category":"поручения"},
+    {"query":"Кто организует обучение поддержки?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11"],"category":"поручения"},
+    {"query":"Что осталось нерешенным в SLA?","expected_source_ids":["eeeeeeee-eeee-4eee-8eee-eeeeeeeeee12"],"category":"открытые вопросы"},
+    {"query":"Какой прогноз курса биткоина?","expected_source_ids":[],"category":"нет ответа"},
+    {"query":"Как приготовить борщ?","expected_source_ids":[],"category":"нет ответа"},
+    {"query":"Кто победил в футбольном матче?","expected_source_ids":[],"category":"нет ответа"},
+    {"query":"Какая погода ожидается в Сочи?","expected_source_ids":[],"category":"нет ответа"}
+  ]
+}

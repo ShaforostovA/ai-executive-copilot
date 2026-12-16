@@ -104,4 +104,26 @@ python scripts/benchmark_transcription.py --model small --model-path small=/mode
 | Реальный faster-whisper 1.2.1 без весов | `small/cpu` → `unavailable (LocalEntryNotFoundError)` за ~1 с, кэш HF не создан; `small/cuda` → `refused` (нет GPU) |
 | Совместимость API | параметры `WhisperModel(...)`/`transcribe(...)` и поля `Segment` (`avg_logprob`, `no_speech_prob`) существуют в 1.2.1 — тест `test_real_faster_whisper_api_surface_and_offline_refusal` |
 
-Не проверено: распознавание с реальными весами на CPU и CUDA. В облачной среде Claude нет GPU, а скачивание весов запрещено условиями задачи. Запуск по §3 выполняет владелец на своем оборудовании и прикладывает JSON-отчеты к Issue #13 или MR.
+Исторически распознавание с весами не выполнялось в cloud окружении Claude. Ниже — отдельная локальная проверка на новом ПК.
+
+## 7. Реальный faster-whisper-small — 16.12.2026
+
+Открытая модель `Systran/faster-whisper-small` (MIT), revision `536b0662742c02347bc0e980a01041f333bce120`, 483 546 902 bytes, загружена явно в отдельный optional environment. Synthetic Russian TTS создан через disposable Docker + espeak-ng; длительность 16.285 s, только вымышленный текст. Основной backend image не содержит модели/optional dependencies.
+
+Сначала выявлена несовместимость `faster-whisper 1.2.1` с `av 19.1.0` (`av.open(metadata_errors=...)` → TypeError). `requirements-transcription.txt` теперь ограничивает `av>=16,<19`; с `av 18.1.1` прямой engine call и полный worker pipeline прошли. Optional compatibility tests: **5 passed, 2 expected skips**; `pip check` PASS.
+
+Два полных прогона на CPU, Windows 11, 16 logical CPU:
+
+| Метрика | Результат |
+|---|---:|
+| Status | **ok** |
+| Model load | 0.993 s |
+| Median wall time | 2.288 s |
+| Median RTF | **0.1406** |
+| Peak RSS после загрузки | **545.3 MiB** |
+| Segments | 7 |
+| Median WER | **0.68** |
+| Median CER | **0.2216** |
+| Warnings | `diarization_unavailable` |
+
+Это доказывает работоспособность локального adapter/ffmpeg/pipeline, но не хорошее качество на живой русской речи. Роботизированный TTS имеет высокий WER; нужна отдельная оценка на согласованном корпусе. Результат нельзя переносить на VPS 2 vCPU/3.8 GiB по latency, несмотря на умеренный RSS. CUDA не проверялась.

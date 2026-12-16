@@ -11,4 +11,6 @@
 # System packages for the worker image: ffmpeg (ffprobe included); espeak-ng only for the
 # synthetic benchmark (docs/architecture/MEETING_TRANSCRIPTION_BENCHMARK.md).
 # Verified 14.12.2026: faster-whisper 1.2.1 with ctranslate2 4.9.3.
+# av 19 removed metadata_errors= used by faster-whisper 1.2.1; 18.1.1 verified locally.
+av>=16,<19
 faster-whisper>=1.1,<2

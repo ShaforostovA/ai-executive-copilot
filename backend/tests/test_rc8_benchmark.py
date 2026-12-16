@@ -197,6 +197,7 @@ def test_real_faster_whisper_api_surface_and_offline_refusal(tmp_path) -> None:
     """With the optional dependency installed: our kwargs exist, and no weights → no download."""
     import inspect
 
+    import av
     import faster_whisper
     from faster_whisper.transcribe import Segment
 
@@ -211,7 +212,10 @@ def test_real_faster_whisper_api_surface_and_offline_refusal(tmp_path) -> None:
         Segment.__dataclass_fields__
     )
     if HAS_FFMPEG:
-        audio = operator_audio(write_wav(tmp_path / "t.wav", 1.0), None, permitted=True)
+        audio_path = write_wav(tmp_path / "t.wav", 1.0)
+        with av.open(str(audio_path), mode="r", metadata_errors="ignore"):
+            pass
+        audio = operator_audio(audio_path, None, permitted=True)
         report = run_benchmark(
             audio,
             BenchmarkOptions(

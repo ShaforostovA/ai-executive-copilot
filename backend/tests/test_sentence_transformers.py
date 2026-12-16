@@ -93,5 +93,6 @@ async def test_e5_worker_starts_lazily_and_stops(monkeypatch) -> None:
     assert worker._provider is None
     assert (await worker.embed_query("question"))[0] == 0.1
     assert worker._provider is not None
+    assert worker._provider._model.kwargs["revision"] == "614241f622f53c4eeff9890bdc4f31cfecc418b3"
     await worker.aclose()
     assert worker._provider is None

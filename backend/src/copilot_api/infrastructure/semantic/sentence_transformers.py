@@ -45,6 +45,7 @@ class SentenceTransformerEmbeddingProvider(EmbeddingProvider):
             self._model = SentenceTransformer(
                 model_name,
                 device=device,
+                revision=None if revision == "1" else revision,
                 local_files_only=not allow_download,
             )
         except Exception as exc:
