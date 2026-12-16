@@ -55,7 +55,7 @@ CADDY_ID=$(docker image inspect --format '{{.Id}}' caddy:2-alpine)
 WORKER_ID=$(docker image inspect --format '{{.Id}}' "$WORKER_IMAGE")
 LOCAL_WORKER_ID=$(docker image inspect --format '{{.Id}}' "$LOCAL_WORKER_IMAGE")
 QDRANT_ID=$(docker image inspect --format '{{.Id}}' qdrant/qdrant:v1.20.2)
-ALEMBIC_HEAD=$("$PYTHON" -c "from alembic.script import ScriptDirectory; print(ScriptDirectory('backend/alembic').get_heads()[0])")
+ALEMBIC_HEAD=$("$PYTHON" -c "from alembic.script import ScriptDirectory; head, = ScriptDirectory('backend/alembic').get_heads(); print(head)")
 if git diff --quiet v0.1.0-rc2..HEAD -- backend/alembic; then
   MIGRATIONS_CHANGED=false
 else
