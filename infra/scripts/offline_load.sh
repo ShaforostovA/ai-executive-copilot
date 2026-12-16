@@ -15,6 +15,9 @@ docker load -i "/opt/copilot-staging/images/copilot-images-${VERSION}.tar"
 docker image inspect --format '{{.RepoTags}} {{.Os}}/{{.Architecture}}' \
   "copilot-api:${VERSION}" \
   "copilot-frontend:${VERSION}" \
+  "copilot-transcription-worker:${VERSION}" \
+  "copilot-transcription-local:${VERSION}" \
   postgres:17-alpine \
-  caddy:2-alpine
+  caddy:2-alpine \
+  qdrant/qdrant:v1.20.2
 printf 'Offline images and release files are ready: %s\n' "$VERSION"
