@@ -20,6 +20,8 @@ from copilot_api.services.yandex_mail import YandexMailService
 
 
 class MockIMAPClient:
+    data_origin = DataOrigin.DEMO
+
     def __init__(self) -> None:
         self.messages = [
             MailboxMessage(

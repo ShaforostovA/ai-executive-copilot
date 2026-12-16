@@ -452,7 +452,7 @@ async def test_ai_workflow_is_idempotent_and_updates_dashboard(
     payload = workflow_payload()
     first = await service.run(payload, principal)
     second = await service.run(payload, principal)
-    assert first.analysis.data_origin is DataOrigin.LIVE
+    assert first.analysis.data_origin is DataOrigin.DEMO
     assert first.idempotent_replay is False
     assert second.idempotent_replay is True
     assert second.analysis.item_id == first.analysis.item_id
@@ -462,7 +462,7 @@ async def test_ai_workflow_is_idempotent_and_updates_dashboard(
     ).scalar_one()
     assert count == 1
     dashboard = await repository.get_current_digest(organization.id, owner.id)
-    assert dashboard.attention_items[0].data_origin is DataOrigin.LIVE
+    assert dashboard.attention_items[0].data_origin is DataOrigin.DEMO
 
 
 @pytest.mark.asyncio

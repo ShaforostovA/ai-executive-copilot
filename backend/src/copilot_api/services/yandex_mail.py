@@ -50,6 +50,7 @@ class YandexMailService:
         self.session = session
         self.repository = repository
         self.client = client
+        self.data_origin = getattr(client, "data_origin", DataOrigin.LIVE)
         self.cipher = cipher
         self.allowed_folders = allowed_folders
 
@@ -82,7 +83,7 @@ class YandexMailService:
                 provider=_PROVIDER,
                 status=IntegrationState.NOT_CONFIGURED.value,
                 detail=_DETAIL_UNVERIFIED,
-                data_origin=DataOrigin.LIVE.value,
+                data_origin=self.data_origin.value,
             )
             self.session.add(connection)
             await self.session.flush()
@@ -211,7 +212,7 @@ class YandexMailService:
                 content=message.content,
                 source_timestamp=message.timestamp,
                 source_url=None,
-                data_origin=DataOrigin.LIVE,
+                data_origin=self.data_origin,
             )
             existing = await self.repository.get_source_by_id(
                 source.source_id,

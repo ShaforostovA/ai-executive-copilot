@@ -65,7 +65,11 @@ class PostgresDashboardRepository:
                 deadline_text=analysis.deadline_text,
                 deadline_timezone=analysis.deadline_timezone,
                 source_timestamp=source.source_timestamp,
-                data_origin=DataOrigin(analysis.data_origin),
+                data_origin=(
+                    DataOrigin.DEMO
+                    if DataOrigin(source.data_origin) is DataOrigin.DEMO
+                    else DataOrigin(analysis.data_origin)
+                ),
             )
             for analysis, source in rows
         ]
@@ -308,7 +312,11 @@ class PostgresDashboardRepository:
             deadline_text=analysis.deadline_text,
             deadline_timezone=analysis.deadline_timezone,
             source_timestamp=source.source_timestamp,
-            data_origin=DataOrigin(analysis.data_origin),
+            data_origin=(
+                DataOrigin.DEMO
+                if DataOrigin(source.data_origin) is DataOrigin.DEMO
+                else DataOrigin(analysis.data_origin)
+            ),
         )
 
     @staticmethod
