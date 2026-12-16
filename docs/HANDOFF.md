@@ -6,7 +6,7 @@
 
 Semantic worker получил heartbeat renewal, per-claim `lease_token`, актуальное finish time, запрет поздних complete/retry/fail и recovery без ложного SUCCEEDED. Alembic head — `v1_20261216_0001`. Полный backend+Qdrant regression: **431 passed, 4 intentional/optional skips**; 10 отдельных concurrency серий: **90/90 passed**. Demo `COPILOT_SEMANTIC_RECONCILE_ON_STARTUP=true` восстанавливает in-memory index из PostgreSQL через существующий incremental algorithm; external providers требуют explicit per-owner reconciliation и не запускают automatic paid backfill.
 
-Следующие задачи: доказать automatic recovery через полный restart launcher, проверить production GigaChat minutes provider, выполнить optional real faster-whisper/E5 acceptance, завершить production profiles, полный regression, документацию и offline RC artifacts. VPS, платные API и release tags не изменяются.
+Automatic recovery подтвержден полным restart launcher и браузерным AI-ответом с citation без ручной индексации. Следующие задачи: проверить/завершить production GigaChat minutes provider, выполнить optional real faster-whisper/E5 acceptance, завершить production profiles, полный regression, документацию и offline RC artifacts. VPS, платные API и release tags не изменяются.
 
 ## 1. Организация разработки
 

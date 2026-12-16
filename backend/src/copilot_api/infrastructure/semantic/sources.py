@@ -180,16 +180,16 @@ def explicit_assignee(content: str) -> str | None:
 def _assignee_subject_match(question: str, content: str) -> bool:
     intent_prefixes = ("ответствен", "отвеча", "исполн")
     query_tokens = {
-        token[:6]
+        token[:5]
         for token in re.findall(r"[а-яa-z0-9-]{4,}", question.casefold().replace("ё", "е"))
         if not token.startswith(intent_prefixes)
     }
     if not query_tokens:
         return True
     content_tokens = {
-        token[:6] for token in re.findall(r"[а-яa-z0-9-]{4,}", content.casefold().replace("ё", "е"))
+        token[:5] for token in re.findall(r"[а-яa-z0-9-]{4,}", content.casefold().replace("ё", "е"))
     }
-    return bool(query_tokens & content_tokens)
+    return query_tokens <= content_tokens
 
 
 def lexical_relevance_score(

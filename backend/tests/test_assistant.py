@@ -260,8 +260,8 @@ async def test_mock_assistant_answers_explicit_action_assignee() -> None:
         documents[0].model_copy(
             update={
                 "citation_id": "citation-2",
-                "title": "Другое совещание",
-                "content": "Другое совещание Согласовать цены Ответственный: Иван",
+                "title": "Синтетическая планерка",
+                "content": "Синтетическая планерка Согласовать цены Ответственный: Иван",
             }
         )
     )
