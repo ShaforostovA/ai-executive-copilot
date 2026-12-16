@@ -1,5 +1,13 @@
 # Фактическое состояние проекта
 
+## v1.0.0-rc.1 · 16.12.2026
+
+**LOCAL PASS / CI BLOCKED**. Linux 437 passed, 2 skipped, Vitest 122, Playwright 32. Проверены PostgreSQL 17, Qdrant и mock-интеграции. GitLab job secret_detection в pipeline 3209610832 остановлен по ci_quota_exceeded. Облачный CI, внешняя приёмка и развёртывание остаются открытыми.
+
+Ветка `feat/kimi/v1-product-completion`, база `22738cc8198135f1ff6c4a0d615e2af58ffa4e27`. Исправления приложения и профилей в `4e8753e`, проверка offline-пакета в `f4b3ebe`. Итоговый SHA берите из поля `commit` в manifest и сверяйте с HEAD итогового MR. [Протокол RC](V1_RELEASE_CANDIDATE.md) описывает проверки и ограничения.
+
+## Исторические записи до финальной проверки RC
+
 Дата актуализации: 16.12.2026.
 
 ## Main после принятия !49

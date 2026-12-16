@@ -2,7 +2,7 @@
 
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
 
-> `main` содержит объединенный integration MR !49. Финальный v1 candidate разрабатывается в `feat/kimi/v1-product-completion`: persistence/recovery, production AI minutes, release profiles и полная приемка. Точный статус и ограничения: [CURRENT_STATE](docs/CURRENT_STATE.md).
+> [v1.0.0-rc.1](docs/V1_RELEASE_CANDIDATE.md) · [Руководство пользователя](docs/USER_GUIDE.md) · [Запуск и установка](docs/ADMIN_GUIDE.md) · [Статус проверок](docs/CURRENT_STATE.md)
 
 ## Основной стек и границы
 

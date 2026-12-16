@@ -36,7 +36,18 @@ Optional local models, отдельно от mock:
 - faster-whisper-small: 2/2 runs ok, RTF 0.1406, peak RSS 545 MiB; WER 0.68/CER 0.2216 на robotic synthetic Russian TTS — техническая работоспособность есть, качество не принято.
 - multilingual-e5-small extended calibration/evaluation: Recall@5/MRR 1.0, no-answer FP 0, isolation violations 0; peak RSS ~1.20 GiB. Это synthetic benchmark, не production-quality acceptance.
 
-Финальный Linux regression, exact SHA и offline archive checksums дополняются после выполнения соответствующих команд; пропущенные проверки не переименовываются в PASS.
+### Повторная локальная приёмка 16.12.2026
+
+**LOCAL PASS / CI BLOCKED**. Изменения после исходной регрессии 436/2 включают тест разделения настроек Telegram. API принимает username без bot token, сервис доставки по-прежнему требует token. В Full выровнены STT provider, порядок инициализации тома и настройки AI для протокола. Загрузчик сверяет внешний и вложенный manifest и image IDs.
+
+- Python 3.13 Linux, PostgreSQL 17, Qdrant — **437 passed, 2 skipped**. Пропущены альтернативный путь без RC4 и benchmark без faster-whisper в тестовом образе. Ruff, format, compileall и pip check прошли. Есть предупреждения Starlette TestClient о httpx и httpx о строковом verify.
+- npm ci, ESLint, TypeScript, Vitest **122**, production build, npm audit **0**. npm предупреждает об окончании поддержки ESLint 9.39.5.
+- Playwright **32** на Chromium desktop/mobile, включая upload, очередь, mock STT, протокол и удаление. Проверены вход, mock IMAP/CalDAV, AI, Dashboard, Telegram UI, поиск, ссылки и история. Уведомления и сроки дополнительно проверены backend-тестами. После перезапуска локального demo повторно получен ответ с цитатой без ручной индексации. Внешние live-сценарии исключены из этого прогона.
+- GitLab Secrets 7.44.1, стандартные правила 0.30.0, снимок Git — 0 findings. Первое прежнее совпадение относится к локальному env для проверки профилей вне Git, второе к тесту недоступной БД. Из тестового URL убраны ненужные реквизиты. Сканирование снимка не проверяет всю историю.
+- Проверены Compose base, minimal, Telegram, transcription, full и compute. При отключённой сети и синтетических параметрах инициализированы production API и оба STT pipeline. С mock overlay проверены PostgreSQL, Qdrant, API, Telegram service, heartbeat и restart API/worker.
+- Проверены HTTPS с локальным CA, CORS, CSRF 403, cookie flags, 429, memory limits, pg_dump/restore и Fernet. Для внутреннего CA использован Schannel с best-effort проверкой отзыва. На отдельной синтетической БД применены обе миграции от rc6_20261214_0001 до v1_20261216_0001. Дамп до миграций восстановлен в другую БД и проверен кодом main. Откат production-узла не выполнялся.
+
+Точный SHA и контрольные суммы записываются снаружи архива в manifest, sidecars и MR. Сборка не создаёт Git tag.
 
 ## 3. Запуск
 

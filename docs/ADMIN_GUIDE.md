@@ -77,3 +77,20 @@ Qdrant можно перестроить из PostgreSQL. Для production ис
 5. Не выполняйте автоматический DB downgrade; используйте forward-fix или отдельный согласованный restore.
 
 Offline images/archive/checksums и import проверяются через `infra/scripts/build_offline_release.sh` и `infra/scripts/offline_load.sh`. Релизный tag и VPS deployment создаются только по решению владельца.
+
+## 8. Установка v1.0.0-rc.1 без доступа к registry
+
+На доверенном Linux/amd64 с Docker, Compose v2, Bash, Python 3, tar и coreutils подготовьте отдельный каталог. Перенесите туда только три файла поставки и три соседних файла .sha256. Сверьте хеши с независимой записью из MR. Возьмите загрузчик из проверенного checkout того же SHA. Загрузка меняет локальные Docker tags, поэтому заранее сохраните ID и резервные теги предыдущих образов.
+
+```bash
+set -euo pipefail
+version=v1.0.0-rc.1
+bash /trusted/infra/scripts/offline_load.sh "$version" --verify-import
+mkdir "app-$version"
+tar -xzf "copilot-release-$version.tar.gz" -C "app-$version"
+cd "app-$version"
+```
+
+Загрузчик проверяет три SHA-256, вложенный manifest, семь image ID и linux/amd64. Без флага он ожидает файлы в /tmp и устанавливает приложение в /opt/copilot-staging. Не запускайте оба варианта подряд. На существующей установке сохраните прежний Compose project name через COMPOSE_PROJECT_NAME, чтобы не потерять связь с volumes при смене каталога.
+
+После согласования развертывания укажите APP_VERSION=v1.0.0-rc.1 во внешнем env, сохраните прежний Fernet key и выполните разделы 6–7. Выберите [профиль](PRODUCTION_PROFILES.md), проверьте config и запустите его с --pull never --no-build. Проверьте код возврата migrate, /readyz, вход, данные и состояние workers. На новом экземпляре создайте пользователя по разделу 2. Загрузка образов работает offline. Реальные интеграции и публичный TLS могут требовать сети.

@@ -44,6 +44,8 @@ docker compose --env-file /secure/copilot.env --profile telegram --profile trans
 
 `compose.full.yml` включает Qdrant, semantic worker и assistant в API, GigaChat minutes и local STT worker. `COPILOT_SEMANTIC_RECONCILE_ON_STARTUP=false`: запуск не выполняет незаметный paid backfill. Telegram и transcription profiles включаются только явно.
 
+Для offline RC укажите `APP_VERSION=v1.0.0-rc.1` с начальной буквой v. В Full используйте `TRANSCRIPTION_PROVIDER=faster_whisper`. API и worker должны получать один provider. Worker наследует настройки подключения GigaChat и суточный лимит из тех же переменных, что и API. Для Telegram задайте `TELEGRAM_TRANSPORT=live`, `TELEGRAM_BOT_USERNAME` и `TELEGRAM_BOT_TOKEN` только после разрешения. Compose передаёт токен только сервису доставки. Пока разрешения нет, исключите overlay Telegram и параметр `--profile telegram`. Если использование GigaChat не разрешено, выберите minimal или локальное демо.
+
 Ограничения ресурсов full: Qdrant 768 MiB/1 CPU, STT worker 2048 MiB/2 CPU; остальные limits наследуются из base. Не увеличивать worker concurrency без повторного resource test. Обработка идет по одной записи на worker.
 
 ## 4. Отдельный compute worker
