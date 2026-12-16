@@ -88,6 +88,7 @@ docs/                       контекст, API, состояние, roadmap, 
 - [GigaChatProvider](docs/GIGACHAT_PROVIDER.md)
 - [Staging deployment](docs/STAGING_DEPLOYMENT.md)
 - [Фактический анализ VPS и memory profile](docs/VPS_ANALYSIS.md)
+- [v1 release notes и acceptance protocol](docs/V1_RELEASE_CANDIDATE.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
 - [Руководство пользователя](docs/USER_GUIDE.md)
 - [Руководство администратора](docs/ADMIN_GUIDE.md)
