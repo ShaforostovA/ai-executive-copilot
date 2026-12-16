@@ -129,11 +129,15 @@ Proxy: route-scoped `client_max_body_size 210m` только для `…/content
 - `POST …/minutes/items/{item_id}/confirm` | `reject` | `reopen`;
 - `DELETE …/minutes/items/{item_id}`;
 - `POST …/minutes/regenerate`:
-  - только mock-экстрактор (детерминированные правила);
+  - только mock-экстрактор (детерминированные правила); `CapabilitiesView.minutes_extractor` позволяет UI скрыть кнопку для `none`/`gigachat`;
   - пользовательские, правленые, подтвержденные и отклоненные пункты не трогаются;
   - GigaChat здесь не вызывается.
 
-## 7. Экспорт
+## 7. Production AI-протокол
+
+`COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR=gigachat` включает существующий `GigaChatMinutesExtractor` в transcription worker. Требуются `COPILOT_GIGACHAT_ENABLED=true` и credentials. Каждый chunk предварительно использует общий owner-scoped `ai_requests` budget; `minutes_max_chunk_chars=24000`, `minutes_max_chunks=8` ограничивают контекст и число completions. Segment IDs остаются глобальными и проходят `ground_minutes`. Budget/provider/validation failures не удаляют готовую транскрипцию, а добавляют warnings `minutes_ai_limit`, `minutes_failed` или `minutes_invalid`. MockTransport и PostgreSQL tests не являются live GigaChat acceptance.
+
+## 8. Экспорт
 
 `GET /recordings/{id}/export?format=md|txt` → `attachment`:
 - заголовок и дата встречи с зоной;
@@ -142,7 +146,7 @@ Proxy: route-scoped `client_max_body_size 210m` только для `…/content
 - открытые вопросы, расшифровка с таймкодами и именами спикеров;
 - отклоненные пункты не экспортируются.
 
-## 8. Внутренний API удаленного worker (RC8.5)
+## 9. Внутренний API удаленного worker (RC8.5)
 
 Только сервисный токен worker, не браузер:
 - `POST /internal/transcription/claim` → задача и одноразовая ссылка (TTL 15 мин) на нормализованный файл;
@@ -151,7 +155,7 @@ Proxy: route-scoped `client_max_body_size 210m` только для `…/content
 
 Детали — в ADR RC8.5.
 
-## 9. Не входит в контракт
+## 10. Не входит в контракт
 
 - потоковая/живая расшифровка;
 - загрузка видео;

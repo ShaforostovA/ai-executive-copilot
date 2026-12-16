@@ -3,6 +3,8 @@
 import asyncio
 import json
 from datetime import date
+from pathlib import Path
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -23,7 +25,10 @@ from copilot_api.transcription.minutes import (
     MinutesContext,
     ground_minutes,
 )
+from copilot_api.transcription.pipeline import JobSpec
 from copilot_api.transcription.provider import Transcript, TranscriptSegment
+from copilot_api.transcription.runtime import build_pipeline
+from copilot_api.transcription.settings import TranscriptionSettings
 
 TRANSCRIPT = Transcript(
     "ru",
@@ -156,3 +161,43 @@ def test_long_transcripts_are_chunked_and_merged() -> None:
         )
     merged = merge_minutes([MeetingMinutes(summary="a", decisions=[Decision(text="X")])] * 2)
     assert merged.summary == "a a" and len(merged.decisions) == 1
+
+
+def test_runtime_wires_owner_scoped_gigachat_minutes_without_network(tmp_path) -> None:
+    settings = TranscriptionSettings(
+        _env_file=None,
+        provider="mock",
+        minutes_extractor="gigachat",
+        isolation="inprocess",
+    )
+    core = Settings(
+        _env_file=None,
+        environment="test",
+        gigachat_enabled=True,
+        gigachat_credentials=SecretStr("synthetic-not-a-secret"),
+    )
+    pipeline = build_pipeline(
+        settings,
+        tmp_path,
+        session_factory=object(),
+        core_settings=core,
+    )
+    assert pipeline.extractor_factory is not None
+    extractor = pipeline.extractor_factory(
+        JobSpec(
+            "job",
+            Path("synthetic.wav"),
+            organization_id=uuid4(),
+            owner_id=uuid4(),
+        )
+    )
+    assert extractor.name == "gigachat"
+    assert extractor.max_chunks == settings.minutes_max_chunks
+    asyncio.run(pipeline.aclose())
+
+    with pytest.raises(ValueError, match="Mock transcription components"):
+        TranscriptionSettings(
+            _env_file=None,
+            provider="faster_whisper",
+            minutes_extractor="mock",
+        ).ensure_allowed_for_environment("production")

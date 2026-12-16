@@ -1,5 +1,5 @@
-"""GigaChat minutes extractor (RC8.4 preparation). Not wired into the worker yet; never called
-by tests against the real service (tests use httpx.MockTransport).
+"""GigaChat minutes extractor, wired into the worker via `minutes_extractor="gigachat"`.
+Tests use httpx.MockTransport and never call the real service.
 
 * Reuses the existing `GigaChatProvider` (OAuth token cache, TLS bundle, live completion
   limiter) through a thin completion adapter — credentials never pass through RC8 code.
@@ -36,7 +36,7 @@ class MinutesBudgetError(Exception):
     code = "ai_limit"
 
 
-class MinutesExtractionError(Exception):
+class MinutesExtractionError(ValueError):
     """The model answer did not match the schema (no text of it is kept)."""
 
 

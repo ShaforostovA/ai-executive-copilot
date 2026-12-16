@@ -347,8 +347,13 @@ async def test_concurrent_claims_lease_a_job_exactly_once(factory, storage, tmp_
         await uploaded_recording(factory, owner, storage, tmp_path, seconds=1)
     sources = [job_source(factory, storage, f"worker-{i}") for i in range(6)]
     claims = await asyncio.gather(*(s.claim() for s in sources))
-    claimed = [c.spec.job_id for c in claims if c is not None]
+    claimed_jobs = [c for c in claims if c is not None]
+    claimed = [c.spec.job_id for c in claimed_jobs]
     assert len(claimed) == 3 and len(set(claimed)) == 3
+    assert all(
+        c.spec.organization_id == owner.organization_id and c.spec.owner_id == owner.owner_id
+        for c in claimed_jobs
+    )
 
 
 async def test_expired_lease_cannot_be_extended_or_published(factory, storage, tmp_path) -> None:  # noqa: ANN001
@@ -642,3 +647,30 @@ async def test_ready_meeting_enqueues_protocol_notification(factory, tmp_path) -
         )
         assert notification is not None
         assert notification.payload["recording_id"] == str(uploaded.id)
+
+
+async def test_gigachat_minutes_use_shared_owner_ai_budget(factory) -> None:  # noqa: ANN001
+    from copilot_api.infrastructure.database.models import AIRequest
+    from copilot_api.transcription.gigachat_minutes import MinutesBudgetError, owner_budget
+
+    _, owner = await create_owner(factory)
+    consume = owner_budget(
+        factory,
+        owner.organization_id,
+        owner.owner_id,
+        per_minute_limit=1,
+        daily_limit=1,
+    )
+    await consume()
+    with pytest.raises(MinutesBudgetError):
+        await consume()
+    async with factory() as session:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(AIRequest)
+            .where(
+                AIRequest.organization_id == owner.organization_id,
+                AIRequest.owner_id == owner.owner_id,
+            )
+        )
+    assert count == 1

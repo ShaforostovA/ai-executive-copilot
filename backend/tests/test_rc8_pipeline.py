@@ -15,6 +15,7 @@ from rc8_audio_fixtures import write_wav
 from copilot_api.transcription.audio import UploadLimits
 from copilot_api.transcription.chunking import merge_chunks, plan_chunks
 from copilot_api.transcription.diarization import MockDiarizer, SpeakerTurn, assign_speakers
+from copilot_api.transcription.gigachat_minutes import MinutesBudgetError
 from copilot_api.transcription.hardware import detect_hardware, plan_local_engine
 from copilot_api.transcription.media import MediaTimeoutError, MediaTools, parse_probe
 from copilot_api.transcription.minutes import (
@@ -409,6 +410,15 @@ def test_pipeline_limits_and_degraded_steps(tmp_path) -> None:
     )
     result = run(degraded.run(JobSpec("j", source, diarize=False)))
     assert result.minutes is None and "minutes_invalid" in result.warnings
+
+    class BudgetExhaustedExtractor:
+        async def extract(self, transcript, context):
+            raise MinutesBudgetError("The AI budget is exhausted.")
+
+    limited = make_pipeline(tmp_path, extractor=BudgetExhaustedExtractor())
+    result = run(limited.run(JobSpec("j", source)))
+    assert result.transcript.provider == "mock" and result.transcript.duration_ms == 5000
+    assert result.minutes is None and "minutes_ai_limit" in result.warnings
 
     class Unlabeled(MockTranscriptionProvider):
         async def transcribe(self, request, *, cancel=None, progress=None):

@@ -158,6 +158,7 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
     import logging
     import shutil
 
+    from copilot_api.core.config import Settings
     from copilot_api.transcription.queue import PostgresJobSource, QueueConfig, run_maintenance
     from copilot_api.transcription.runtime import (
         ServiceConfig,
@@ -196,7 +197,7 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
     pipeline = (
         SubprocessPipeline(settings, work_root)
         if settings.isolation == "subprocess"
-        else build_pipeline(settings, work_root)
+        else build_pipeline(settings, work_root, session_factory=factory, core_settings=Settings())
     )
     timeout = settings.job_timeout_minutes * 60
     worker = TranscriptionWorker(
@@ -230,6 +231,9 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
             job_timeout_seconds=timeout,
         )
     finally:
+        close_pipeline = getattr(pipeline, "aclose", None)
+        if close_pipeline is not None:
+            await close_pipeline()
         await engine.dispose()
     return 0
 

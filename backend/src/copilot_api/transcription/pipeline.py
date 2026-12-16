@@ -19,10 +19,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
+from typing import Any
+from uuid import UUID
 
+from copilot_api.infrastructure.gigachat.errors import GigaChatError
 from copilot_api.transcription.audio import AudioFormat, UploadLimits
 from copilot_api.transcription.chunking import merge_chunks, plan_chunks
 from copilot_api.transcription.diarization import SpeakerDiarizer, assign_speakers
+from copilot_api.transcription.gigachat_minutes import MinutesBudgetError
 from copilot_api.transcription.media import PCM_BYTES_PER_SECOND, MediaInfo, MediaTools
 from copilot_api.transcription.minutes import (
     MeetingMinutes,
@@ -74,6 +78,8 @@ class PipelineConfig:
 class JobSpec:
     job_id: str
     audio_path: Path  # stored upload, already validated by content (audio.validate_upload)
+    organization_id: UUID | None = None
+    owner_id: UUID | None = None
     language: str = "ru"
     diarize: bool = True
     expected_speakers: int | None = None
@@ -117,6 +123,8 @@ class TranscriptionPipeline:
         work_root: Path,
         diarizer: SpeakerDiarizer | None = None,
         extractor: MinutesExtractor | None = None,
+        extractor_factory: Callable[[JobSpec], MinutesExtractor] | None = None,
+        resources: tuple[Any, ...] = (),
         config: PipelineConfig | None = None,
     ) -> None:
         self.provider = provider
@@ -124,6 +132,8 @@ class TranscriptionPipeline:
         self.work_root = work_root
         self.diarizer = diarizer
         self.extractor = extractor
+        self.extractor_factory = extractor_factory
+        self.resources = resources
         self.config = config or PipelineConfig()
 
     async def run(
@@ -190,12 +200,15 @@ class TranscriptionPipeline:
                 warnings.append("diarization_unavailable")
 
             minutes = None
-            if self.extractor is not None:
+            extractor = self.extractor or (
+                self.extractor_factory(job) if self.extractor_factory is not None else None
+            )
+            if extractor is not None:
                 started = time.monotonic()
                 tracker.report(ProcessingStage.EXTRACTING_MINUTES)
                 cancel.raise_if_cancelled()
                 try:
-                    extracted = await self.extractor.extract(
+                    extracted = await extractor.extract(
                         transcript, MinutesContext(meeting_date=job.meeting_date, title=job.title)
                     )
                     minutes, report = ground_minutes_with_report(
@@ -204,9 +217,13 @@ class TranscriptionPipeline:
                         MinutesContext(meeting_date=job.meeting_date, title=job.title),
                     )
                     warnings.extend(report.warnings())
+                except MinutesBudgetError:
+                    warnings.append("minutes_ai_limit")
                 except TranscriptionError as error:
                     if error.code == "cancelled":
                         raise
+                    warnings.append("minutes_failed")
+                except GigaChatError:
                     warnings.append("minutes_failed")
                 except ValueError:  # invalid structured output from the model
                     warnings.append("minutes_invalid")
@@ -227,6 +244,12 @@ class TranscriptionPipeline:
         finally:
             if not self.config.keep_work_dir:
                 shutil.rmtree(work, ignore_errors=True)
+
+    async def aclose(self) -> None:
+        for resource in self.resources:
+            close = getattr(resource, "aclose", None)
+            if close is not None:
+                await close()
 
     def _ensure_disk(self, work: Path, duration_ms: int) -> None:
         try:

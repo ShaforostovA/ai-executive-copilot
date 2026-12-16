@@ -26,6 +26,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from copilot_api.core.config import Settings
 from copilot_api.transcription.diarization import MockDiarizer
 from copilot_api.transcription.media import MediaTimeoutError, MediaTools
 from copilot_api.transcription.minutes import MockMinutesExtractor
@@ -90,7 +93,54 @@ def build_provider(settings: TranscriptionSettings) -> Any:
     raise ValueError("Transcription is disabled.")
 
 
-def build_pipeline(settings: TranscriptionSettings, work_root: Path) -> TranscriptionPipeline:
+def build_pipeline(
+    settings: TranscriptionSettings,
+    work_root: Path,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+    core_settings: Settings | None = None,
+) -> TranscriptionPipeline:
+    extractor = MockMinutesExtractor() if settings.minutes_extractor == "mock" else None
+    extractor_factory = None
+    resources: tuple[Any, ...] = ()
+    if settings.minutes_extractor == "gigachat":
+        from copilot_api.infrastructure.database.engine import (
+            create_database_engine,
+            create_session_factory,
+        )
+        from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+        from copilot_api.transcription.gigachat_minutes import (
+            GigaChatMinutesExtractor,
+            gigachat_completion,
+            owner_budget,
+        )
+
+        core = core_settings or Settings()
+        if not core.gigachat_enabled:
+            raise ValueError("GigaChat minutes require COPILOT_GIGACHAT_ENABLED=true.")
+        owned_engine = None
+        if session_factory is None:
+            owned_engine = create_database_engine(core)
+            session_factory = create_session_factory(owned_engine)
+        provider = GigaChatProvider(core)
+        resources = (provider, owned_engine) if owned_engine is not None else (provider,)
+
+        def extractor_factory(job: JobSpec) -> GigaChatMinutesExtractor:
+            if job.organization_id is None or job.owner_id is None:
+                raise ValueError("GigaChat minutes require an owner-scoped queued job.")
+            return GigaChatMinutesExtractor(
+                gigachat_completion(provider),
+                owner_budget(
+                    session_factory,
+                    job.organization_id,
+                    job.owner_id,
+                    core.gigachat_requests_per_minute,
+                    core.gigachat_daily_request_limit,
+                ),
+                max_chunk_chars=settings.minutes_max_chunk_chars,
+                max_chunks=settings.minutes_max_chunks,
+            )
+
     return TranscriptionPipeline(
         build_provider(settings),
         MediaTools(
@@ -100,7 +150,9 @@ def build_pipeline(settings: TranscriptionSettings, work_root: Path) -> Transcri
         ),
         work_root=work_root,
         diarizer=MockDiarizer() if settings.diarization == "mock" else None,
-        extractor=MockMinutesExtractor() if settings.minutes_extractor == "mock" else None,
+        extractor=extractor,
+        extractor_factory=extractor_factory,
+        resources=resources,
         config=PipelineConfig(
             limits=settings.limits(),
             chunk_ms=settings.chunk_minutes * 60_000,
@@ -124,8 +176,14 @@ def _child_main(settings_json: str, job: JobSpec, work_root: str, conn: Any) -> 
         with contextlib.suppress(OSError):
             conn.send(("progress", stage.value, percent))
 
+    async def run_child() -> PipelineResult:
+        try:
+            return await pipeline.run(job, progress=report)
+        finally:
+            await pipeline.aclose()
+
     try:
-        result = asyncio.run(pipeline.run(job, progress=report))
+        result = asyncio.run(run_child())
         conn.send(("result", result))
     except TranscriptionError as error:
         conn.send(("error", error.code, type(error).__name__))

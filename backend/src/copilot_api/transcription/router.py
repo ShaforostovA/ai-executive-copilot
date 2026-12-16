@@ -230,6 +230,7 @@ async def capabilities(
         enabled=settings.enabled,
         provider=settings.provider,
         mock_transcription=settings.provider == "mock",
+        minutes_extractor=settings.minutes_extractor,
         formats=[f.value for f in AudioFormat],
         max_upload_mb=settings.max_upload_mb,
         max_duration_minutes=settings.max_duration_minutes,

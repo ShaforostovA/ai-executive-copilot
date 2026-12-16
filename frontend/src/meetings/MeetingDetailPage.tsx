@@ -26,6 +26,20 @@ export function MeetingDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [loadedRevision, setLoadedRevision] = useState(-1);
+  const [canRegenerate, setCanRegenerate] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    meetingsApi.capabilities().then(
+      (capabilities) => {
+        if (active) setCanRegenerate(capabilities.minutes_extractor === "mock");
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadContent = useCallback(async (id: string) => {
     const [nextTranscript, nextMinutes] = await Promise.all([
@@ -219,6 +233,7 @@ export function MeetingDetailPage() {
               <MinutesEditor
                 key={`${minutes.generated_at}:${minutes.summary}`}
                 minutes={minutes}
+                canRegenerate={canRegenerate}
                 selectedSegmentId={highlighted}
                 onSeekSource={(source: SourceView) => seek(source.segment_id, source.start_ms)}
                 onSummary={(summary) => act(() => meetingsApi.editSummary(id, summary), setMinutes)}

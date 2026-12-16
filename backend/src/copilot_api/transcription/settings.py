@@ -44,7 +44,9 @@ class TranscriptionSettings(BaseSettings):
     # "subprocess": each job runs in a child process that the worker kills on cancel/timeout
     # (hard stop even inside faster-whisper); "inprocess" only for tests and debugging.
     isolation: Literal["subprocess", "inprocess"] = "subprocess"
-    minutes_extractor: Literal["mock", "none"] = "mock"  # GigaChat analysis: RC8.4
+    minutes_extractor: Literal["mock", "none", "gigachat"] = "mock"
+    minutes_max_chunk_chars: int = Field(default=24_000, ge=2_000, le=100_000)
+    minutes_max_chunks: int = Field(default=8, ge=1, le=32)
     worker_concurrency: int = Field(default=1, ge=1, le=4)
     job_timeout_minutes: int = Field(default=120, ge=5, le=600)
     work_dir: Path = Path("/tmp/copilot-transcription")  # noqa: S108 - worker-private volume
@@ -83,7 +85,11 @@ class TranscriptionSettings(BaseSettings):
     def ensure_allowed_for_environment(self, environment: str) -> None:
         if environment != "production":
             return
-        if self.provider == "mock" or self.diarization == "mock":
+        if (
+            self.provider == "mock"
+            or self.diarization == "mock"
+            or self.minutes_extractor == "mock"
+        ):
             raise ValueError("Mock transcription components are not allowed in production.")
         if self.whisper_allow_download:
             raise ValueError("Model downloads at runtime are not allowed in production.")

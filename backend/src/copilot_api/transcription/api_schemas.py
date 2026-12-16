@@ -24,6 +24,7 @@ class CapabilitiesView(_Model):
     enabled: bool
     provider: str
     mock_transcription: bool  # results are synthetic: never present them as real speech
+    minutes_extractor: Literal["mock", "none", "gigachat"]
     formats: list[str]
     max_upload_mb: int
     max_duration_minutes: int

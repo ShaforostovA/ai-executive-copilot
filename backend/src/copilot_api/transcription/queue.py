@@ -258,6 +258,8 @@ class PostgresJobSource:
                 audio_path=self.storage.audio_path(
                     recording.organization_id, recording.storage_key
                 ),
+                organization_id=recording.organization_id,
+                owner_id=recording.owner_id,
                 language=recording.language,
                 diarize=recording.diarize,
                 expected_speakers=recording.expected_speakers,

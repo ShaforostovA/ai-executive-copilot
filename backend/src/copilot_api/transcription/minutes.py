@@ -1,8 +1,8 @@
 """Meeting minutes: schema, extractor boundary, mock extractor and GigaChat prompt preparation.
 
-The real extractor (RC8 stage 4) will call GigaChat through the existing provider and AI budget;
-it is deliberately not implemented here to avoid touching GigaChatProvider before RC4/RC5 merge.
-Transcript text is untrusted input: it may contain instructions spoken or planted in the audio.
+The production extractor is implemented in `gigachat_minutes.py` and uses the shared provider
+and owner AI budget. Transcript text is untrusted input: it may contain instructions spoken or
+planted in the audio.
 """
 
 import re

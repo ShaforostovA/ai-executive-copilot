@@ -43,6 +43,7 @@ const capabilities: CapabilitiesView = {
   enabled: true,
   provider: "mock",
   mock_transcription: true,
+  minutes_extractor: "mock" as const,
   formats: ["wav", "mp3", "m4a", "ogg", "flac", "webm"],
   max_upload_mb: 200,
   max_duration_minutes: 180,
@@ -153,6 +154,7 @@ const minutes: MinutesView = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.capabilities.mockResolvedValue(capabilities);
 });
 afterEach(() => {
   vi.restoreAllMocks();

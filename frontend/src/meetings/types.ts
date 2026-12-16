@@ -33,6 +33,7 @@ export interface CapabilitiesView {
   enabled: boolean;
   provider: string;
   mock_transcription: boolean;
+  minutes_extractor: "mock" | "none" | "gigachat";
   formats: AudioFormat[];
   max_upload_mb: number;
   max_duration_minutes: number;

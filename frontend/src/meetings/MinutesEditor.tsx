@@ -5,6 +5,7 @@ import type { ItemChanges, ItemKind, ItemView, MinutesView, SourceView } from ".
 
 interface MinutesEditorProps {
   minutes: MinutesView;
+  canRegenerate: boolean;
   selectedSegmentId: string | null;
   onSeekSource: (source: SourceView) => void;
   onSummary: (summary: string) => Promise<void>;
@@ -196,9 +197,11 @@ export function MinutesEditor(props: MinutesEditorProps) {
     <section className="meeting-minutes" aria-labelledby="meeting-minutes-title">
       <div className="section-heading">
         <h2 id="meeting-minutes-title">Протокол</h2>
-        <button className="button button-secondary button-small" type="button" disabled={busy} onClick={() => { setBusy(true); void props.onRegenerate().finally(() => setBusy(false)); }}>
-          Пересоставить (ИИ)
-        </button>
+        {props.canRegenerate ? (
+          <button className="button button-secondary button-small" type="button" disabled={busy} onClick={() => { setBusy(true); void props.onRegenerate().finally(() => setBusy(false)); }}>
+            Пересоставить (ИИ)
+          </button>
+        ) : null}
       </div>
       {minutes.stale ? (
         <p className="meeting-mock-note" role="status">
