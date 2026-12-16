@@ -24,7 +24,7 @@ if [[ ! "$RESTORE_DB" =~ ^[a-zA-Z0-9_]+$ ]]; then
   echo "Unsafe restore database name" >&2
   exit 1
 fi
-compose=(docker compose -p copilot-release-smoke --env-file .env.example -f infra/compose.prod.yml -f infra/compose.release-smoke.yml)
+compose=(docker compose -p "${SMOKE_PROJECT:-copilot-release-smoke}" --env-file .env.example -f infra/compose.prod.yml -f infra/compose.release-smoke.yml)
 cleanup() { "${compose[@]}" down; }
 trap cleanup EXIT
 mkdir -p .release-smoke
@@ -81,7 +81,7 @@ csrf_code=$("${curl_base[@]}" --output /dev/null --write-out '%{http_code}' \
   -X POST -H 'Origin: https://attacker.example' -H 'Content-Type: application/json' \
   -d '{}' "https://$DOMAIN/api/v1/auth/login")
 test "$csrf_code" = 403
-login_headers=$("${curl_base[@]}" --dump-header - --output .release-smoke/login.json \
+login_headers=$("${curl_base[@]}" --dump-header - --output /dev/null \
   -X POST -H "Origin: https://$DOMAIN" -H 'Content-Type: application/json' \
   -d "{\"organization_slug\":\"$COPILOT_ADMIN_ORGANIZATION_SLUG\",\"email\":\"$COPILOT_ADMIN_EMAIL\",\"password\":\"$COPILOT_ADMIN_PASSWORD\"}" \
   "https://$DOMAIN/api/v1/auth/login")

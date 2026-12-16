@@ -386,7 +386,7 @@ async def test_readiness_checks_real_database(database_url: str) -> None:
     unavailable = Settings(
         _env_file=None,
         environment="test",
-        database_url=("postgresql+asyncpg://copilot:invalid@127.0.0.1:1/copilot"),
+        database_url="postgresql+asyncpg://127.0.0.1:1/copilot",
         database_connect_timeout_seconds=0.2,
         use_demo_repository=False,
         session_cookie_secure=False,

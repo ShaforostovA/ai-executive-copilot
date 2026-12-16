@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,10 +15,12 @@ class TelegramSettings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="COPILOT_TELEGRAM_",
+        env_ignore_empty=True,
         env_file=".env",
         extra="ignore",
     )
 
+    requires_bot_token: ClassVar[bool] = True
     transport: TransportMode = "disabled"
     bot_token: SecretStr | None = None
     bot_username: str | None = Field(default=None, pattern=r"^[A-Za-z][A-Za-z0-9_]{3,31}$")
@@ -54,8 +56,11 @@ class TelegramSettings(BaseSettings):
     def validate_mode(self) -> "TelegramSettings":
         if self.retry_max_seconds < self.retry_base_seconds:
             raise ValueError("Telegram retry max must be >= retry base.")
-        if self.transport == "live" and (self.bot_token is None or self.bot_username is None):
-            raise ValueError("Live Telegram transport requires bot token and bot username.")
+        if self.transport == "live":
+            if not self.bot_username:
+                raise ValueError("Live Telegram transport requires bot username.")
+            if self.requires_bot_token and not self.bot_token:
+                raise ValueError("Live Telegram service requires bot token.")
         return self
 
     @property
@@ -64,6 +69,17 @@ class TelegramSettings(BaseSettings):
 
     def web_url(self, path: str = "/") -> str:
         return str(self.web_app_url).rstrip("/") + path
+
+
+class TelegramApiSettings(TelegramSettings):
+    """The web API queues messages. Only the delivery service needs a bot token."""
+
+    requires_bot_token = False
+
+
+@lru_cache
+def get_telegram_api_settings() -> TelegramApiSettings:
+    return TelegramApiSettings()
 
 
 @lru_cache

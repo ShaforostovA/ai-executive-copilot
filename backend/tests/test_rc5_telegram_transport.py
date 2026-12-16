@@ -10,7 +10,11 @@ from pydantic import ValidationError
 from copilot_api.notifications import categories
 from copilot_api.notifications.categories import local_now, resolve_timezone
 from copilot_api.telegram.linking import TOKEN_PATTERN, hash_link_token, telegram_user_hint
-from copilot_api.telegram.settings import TelegramSettings, ensure_allowed_for_environment
+from copilot_api.telegram.settings import (
+    TelegramApiSettings,
+    TelegramSettings,
+    ensure_allowed_for_environment,
+)
 from copilot_api.telegram.transport import (
     HttpTelegramTransport,
     InlineButton,
@@ -194,3 +198,17 @@ def test_timezone_resolution_with_and_without_iana_database(monkeypatch) -> None
     fallback = resolve_timezone("Asia/Yekaterinburg")
     assert fallback.utcoffset(now) == timedelta(hours=5)
     assert local_now("UTC", now).hour == 3
+
+
+def test_compose_telegram_token_is_required_only_by_delivery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COPILOT_TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("COPILOT_TELEGRAM_BOT_USERNAME", "")
+    monkeypatch.setenv("COPILOT_TELEGRAM_TRANSPORT", "disabled")
+    assert not TelegramApiSettings(_env_file=None).enabled
+    monkeypatch.setenv("COPILOT_TELEGRAM_TRANSPORT", "live")
+    monkeypatch.setenv("COPILOT_TELEGRAM_BOT_USERNAME", "copilot_bot")
+    assert TelegramApiSettings(_env_file=None).bot_token is None
+    with pytest.raises(ValidationError, match="requires bot token"):
+        TelegramSettings(_env_file=None)

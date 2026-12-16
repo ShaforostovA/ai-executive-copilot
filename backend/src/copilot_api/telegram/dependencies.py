@@ -1,13 +1,13 @@
 from fastapi import HTTPException, Request
 
 from copilot_api.core.request_guards import SlidingWindowRateLimiter
-from copilot_api.telegram.settings import TelegramSettings, get_telegram_settings
+from copilot_api.telegram.settings import TelegramSettings, get_telegram_api_settings
 
 
 def get_telegram_settings_dependency(request: Request) -> TelegramSettings:
     """App-scoped override (tests, demo server) or environment settings."""
     override = getattr(request.app.state, "telegram_settings", None)
-    return override if isinstance(override, TelegramSettings) else get_telegram_settings()
+    return override if isinstance(override, TelegramSettings) else get_telegram_api_settings()
 
 
 def rate_limit(request: Request, name: str, attempts: int, key: str, message: str) -> None:

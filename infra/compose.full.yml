@@ -16,6 +16,7 @@ services:
 
   api:
     environment:
+      COPILOT_TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-faster_whisper}
       COPILOT_SEMANTIC_ENABLED: "true"
       COPILOT_SEMANTIC_USE_MOCK_PROVIDERS: "false"
       COPILOT_SEMANTIC_INDEX_WORKER_ENABLED: "true"
@@ -28,6 +29,8 @@ services:
       COPILOT_ASSISTANT_USE_MOCK_PROVIDER: "false"
       COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: gigachat
     depends_on:
+      meetings-volume-init:
+        condition: service_completed_successfully
       qdrant:
         condition: service_healthy
       migrate:
@@ -41,6 +44,10 @@ services:
         WORKER_IMAGE: copilot-transcription-worker:${APP_VERSION:-local}
     image: copilot-transcription-local:${APP_VERSION:-local}
     environment:
+      COPILOT_GIGACHAT_ENABLED: ${GIGACHAT_ENABLED:-false}
+      COPILOT_GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      COPILOT_GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      COPILOT_GIGACHAT_DAILY_REQUEST_LIMIT: ${AI_DAILY_LIMIT:-20}
       COPILOT_TRANSCRIPTION_PROVIDER: ${TRANSCRIPTION_PROVIDER:-faster_whisper}
       COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: gigachat
       COPILOT_TRANSCRIPTION_WHISPER_MODEL_PATH: /models/faster-whisper-small
