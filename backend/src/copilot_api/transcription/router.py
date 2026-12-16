@@ -385,6 +385,31 @@ async def upload_content(
                 logger.warning("Releasing an upload slot failed: %s", type(error).__name__)
 
 
+@router.get("/action-items", response_model=list[api.DashboardActionItem])
+async def list_action_items(
+    principal: PrincipalDep,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
+) -> list[api.DashboardActionItem]:
+    rows = await repo(session).list_action_items(owner_of(principal), limit)
+    return [
+        api.DashboardActionItem(
+            item_id=item.id,
+            recording_id=item.recording_id,
+            recording_title=title,
+            text=item.text,
+            assignee=item.assignee,
+            due_date=item.due_date,
+            due_text=item.due_text,
+            origin=item.origin,
+            review_status=item.review_status,
+            mock_transcript=transcript_provider == "mock",
+            updated_at=item.updated_at,
+        )
+        for item, title, transcript_provider in rows
+    ]
+
+
 @router.get("/recordings", response_model=api.RecordingList)
 async def list_recordings(
     principal: PrincipalDep,

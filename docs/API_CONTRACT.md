@@ -623,7 +623,7 @@ Errors: 401 auth, 403 CSRF, 404 conversation, 422 validation, 429 embedding/assi
 
 ## 13. Текущее покрытие frontend
 
-Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
+Typed client реализует auth/dashboard/source, `integrations`, Yandex `scheduler`, `connect`, `verify`, `sync` и `revoke`. Dashboard дополнительно читает `GET /api/v1/meetings/action-items?limit=12`: реальные proposed/confirmed поручения из RC8 PostgreSQL с owner isolation, сроками, ответственными, mock/review markers и ссылкой на встречу; rejected скрываются, AI не вызывается. UI использует `credentials_configured` для revoked/unverified fallback, добавляет независимую кнопку «Проверить подключение» и отображает server lifecycle states без парсинга `detail`. Отдельно отображаются automatic sync status/interval и `last_sync_at`.
 
 `POST /verify` не вызывает AI из браузера или backend. `/analysis/run` остается backend-only synthetic workflow.
 

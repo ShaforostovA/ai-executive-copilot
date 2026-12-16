@@ -69,6 +69,7 @@ Proxy: route-scoped `client_max_body_size 210m` только для `…/content
 ## 3. Список, статус, жизненный цикл
 
 - `GET /recordings?limit=20&cursor=…` → `{items: RecordingView[], next_cursor}`, keyset по `(created_at, id)`.
+- `GET /action-items?limit=12` → до 50 настоящих `proposed`/`confirmed` поручений владельца из `minutes_items`; rejected не возвращаются. Каждый элемент содержит item/recording IDs, название встречи, текст, ответственного, срок, origin/review status, mock marker и updated_at. Сортировка: сначала ближайшие явные `due_date`, затем без даты по обновлению. Не создает `AnalysisResult` и не вызывает AI.
 - `GET /recordings/{id}` → `RecordingView`:
   - статус: `status` (`UPLOADING`, `UPLOADED`, `PROCESSING`, `ANALYZING`, `READY`, `FAILED`, `CANCELLED`), `stage`, `progress_percent`, `error`;
   - источник расшифровки: `transcript_provider`, `transcript_model`, `mock_transcript`, `transcript_revision`, `warnings`;

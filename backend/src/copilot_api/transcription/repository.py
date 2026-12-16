@@ -223,6 +223,28 @@ class MeetingRepository:
         rows = await self.session.scalars(query.limit(limit))
         return list(rows)
 
+    async def list_action_items(
+        self, owner: Owner, limit: int
+    ) -> list[tuple[MinutesItem, str, str | None]]:
+        query = (
+            select(MinutesItem, MeetingRecording.title, MeetingRecording.transcript_provider)
+            .join(MeetingRecording, MeetingRecording.id == MinutesItem.recording_id)
+            .where(
+                _owned(MinutesItem, owner),
+                _owned(MeetingRecording, owner),
+                MinutesItem.kind == "action_item",
+                MinutesItem.review_status.in_(("proposed", "confirmed")),
+            )
+            .order_by(
+                MinutesItem.due_date.is_(None),
+                MinutesItem.due_date.asc(),
+                MinutesItem.updated_at.desc(),
+                MinutesItem.id,
+            )
+            .limit(limit)
+        )
+        return list((await self.session.execute(query)).all())
+
     @staticmethod
     def _recording_list(owner: Owner) -> Select[tuple[MeetingRecording]]:
         return (

@@ -141,6 +141,20 @@ export interface ItemView {
   sources: SourceView[];
 }
 
+export interface DashboardActionItem {
+  item_id: string;
+  recording_id: string;
+  recording_title: string;
+  text: string;
+  assignee: string | null;
+  due_date: string | null;
+  due_text: string | null;
+  origin: ItemOrigin;
+  review_status: "proposed" | "confirmed";
+  mock_transcript: boolean;
+  updated_at: string;
+}
+
 export interface MinutesView {
   recording_id: string;
   schema_version: number;

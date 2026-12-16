@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
+import { meetingsApi } from "../meetings/api";
+import type { DashboardActionItem } from "../meetings/types";
 import { useAuth } from "../auth/AuthContext";
 import { AttentionCard } from "../components/AttentionCard";
 import { IntegrationList } from "../components/IntegrationList";
@@ -19,9 +22,12 @@ import {
 import type { AttentionFilters } from "../lib/attention";
 import type { Digest } from "../types";
 
+const deadlineDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
+
 export function DashboardPage() {
   const auth = useAuth();
   const [digest, setDigest] = useState<Digest | null>(null);
+  const [actionItems, setActionItems] = useState<DashboardActionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<AttentionFilters>(emptyAttentionFilters);
@@ -34,33 +40,45 @@ export function DashboardPage() {
     setError(reason instanceof Error ? reason.message : "Неизвестная ошибка.");
   }, [auth]);
 
+  const applyDashboard = useCallback(async () => {
+    const [nextDigest, nextActionItems] = await Promise.all([
+      api.dashboard(),
+      meetingsApi.actionItems(),
+    ]);
+    setDigest(nextDigest);
+    setActionItems(nextActionItems);
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setDigest(await api.dashboard());
+      await applyDashboard();
     } catch (reason) {
       handleError(reason);
     } finally {
       setLoading(false);
     }
-  }, [handleError]);
+  }, [applyDashboard, handleError]);
 
   // Sync returns counters only; the new attention items come from a fresh Dashboard digest.
   const refreshAfterSync = useCallback(async () => {
     try {
-      setDigest(await api.dashboard());
+      await applyDashboard();
     } catch (reason) {
       handleError(reason);
     }
-  }, [handleError]);
+  }, [applyDashboard, handleError]);
   const sync = useYandexSync(refreshAfterSync);
 
   useEffect(() => {
     let active = true;
-    api.dashboard()
-      .then((result) => {
-        if (active) setDigest(result);
+    Promise.all([api.dashboard(), meetingsApi.actionItems()])
+      .then(([result, items]) => {
+        if (active) {
+          setDigest(result);
+          setActionItems(items);
+        }
       })
       .catch((reason: unknown) => {
         if (active) handleError(reason);
@@ -171,6 +189,40 @@ export function DashboardPage() {
           })
         ) : null}
       </section>
+      {digest && !loading && !error ? (
+        <section className="integrations-panel dashboard-actions" aria-labelledby="dashboard-actions-heading">
+          <div className="section-heading">
+            <h2 id="dashboard-actions-heading">Поручения из встреч</h2>
+            <Link to="/meetings">Все встречи</Link>
+          </div>
+          {actionItems.length === 0 ? (
+            <p className="muted">Предложенных и подтвержденных поручений нет.</p>
+          ) : (
+            <ul className="dashboard-action-list">
+              {actionItems.map((item) => (
+                <li key={item.item_id}>
+                  <div>
+                    <Link to={`/meetings/${item.recording_id}`}>{item.text}</Link>
+                    <p className="muted small">{item.recording_title}</p>
+                  </div>
+                  <div className="dashboard-action-meta">
+                    {item.assignee ? <span>{item.assignee}</span> : <span>Ответственный не указан</span>}
+                    {item.due_date || item.due_text ? (
+                      <time dateTime={item.due_date ?? undefined}>
+                        {item.due_date ? deadlineDate.format(new Date(`${item.due_date}T00:00:00Z`)) : item.due_text}
+                      </time>
+                    ) : <span>Срок не указан</span>}
+                    <span className={`badge ${item.review_status === "confirmed" ? "badge-live" : "badge-demo"}`}>
+                      {item.review_status === "confirmed" ? "Подтверждено" : "Требует подтверждения"}
+                    </span>
+                    {item.mock_transcript ? <span className="badge badge-demo">MOCK</span> : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
       {digest && !loading && !error ? (
         <IntegrationList
           integrations={digest.integrations}

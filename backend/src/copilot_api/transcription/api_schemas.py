@@ -173,6 +173,20 @@ class ItemView(_Model):
     sources: list[SourceView]
 
 
+class DashboardActionItem(_Model):
+    item_id: UUID
+    recording_id: UUID
+    recording_title: str
+    text: str
+    assignee: str | None
+    due_date: date | None
+    due_text: str | None
+    origin: Literal["ai", "user"]
+    review_status: Literal["proposed", "confirmed"]
+    mock_transcript: bool
+    updated_at: datetime
+
+
 class MinutesView(_Model):
     recording_id: UUID
     schema_version: int

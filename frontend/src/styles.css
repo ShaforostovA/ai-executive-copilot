@@ -36,6 +36,11 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 .account-area span { display: none; font-size: .875rem; }
 .page-shell { width: min(1180px, 100%); margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 .dashboard-grid { display: grid; gap: 1.5rem; }
+.dashboard-action-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.dashboard-action-list li { display: grid; gap: .65rem; min-width: 0; padding: .85rem 0; border-top: 1px solid #dce5df; }
+.dashboard-action-list a { font-weight: 750; overflow-wrap: anywhere; }
+.dashboard-action-list p { margin: .25rem 0 0; }
+.dashboard-action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; font-size: .85rem; }
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { margin-bottom: 1.25rem; font-size: clamp(1.65rem, 5vw, 2.35rem); line-height: 1.15; }
@@ -163,6 +168,9 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 
 @media (min-width: 980px) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+  .dashboard-grid > .attention-section { grid-row: 1 / span 2; }
+  .dashboard-grid > .dashboard-actions { grid-column: 2; grid-row: 1; }
+  .dashboard-grid > .integrations-panel:not(.dashboard-actions) { grid-column: 2; grid-row: 2; }
   .integrations-panel { align-self: start; position: sticky; top: 1rem; }
 }
 

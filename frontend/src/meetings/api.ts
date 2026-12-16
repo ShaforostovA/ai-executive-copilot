@@ -1,6 +1,7 @@
 import { ApiError, NETWORK_ERROR_STATUS, postJson, request } from "../lib/api";
 import type {
   CapabilitiesView,
+  DashboardActionItem,
   ItemChanges,
   ItemKind,
   MinutesView,
@@ -81,6 +82,7 @@ export function uploadContent(
 
 export const meetingsApi = {
   capabilities: () => request<CapabilitiesView>(`${BASE}/capabilities`),
+  actionItems: () => request<DashboardActionItem[]>(`${BASE}/action-items`),
   list: (cursor?: string | null) =>
     request<RecordingList>(`${BASE}/recordings${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   get: (id: string) => request<RecordingView>(recordingPath(id)),

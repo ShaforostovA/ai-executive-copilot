@@ -1,11 +1,17 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "../auth/AuthContext";
 import { ApiError, api } from "../lib/api";
 import type { Digest } from "../types";
+import { meetingsApi } from "../meetings/api";
 import { DashboardPage } from "./DashboardPage";
+
+vi.mock("../meetings/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../meetings/api")>();
+  return { ...actual, meetingsApi: { ...actual.meetingsApi, actionItems: vi.fn() } };
+});
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -14,6 +20,7 @@ vi.mock("../lib/api", async (importOriginal) => {
 
 const dashboardMock = vi.mocked(api.dashboard);
 const syncMock = vi.mocked(api.syncYandex);
+const actionItemsMock = vi.mocked(meetingsApi.actionItems);
 const authValue = {
   user: { user_id: "owner-1", organization_id: "tenant-1", organization_slug: "demo", email: "demo@example.test" },
   loading: false,
@@ -52,6 +59,7 @@ function renderDashboard() {
   );
 }
 
+beforeEach(() => actionItemsMock.mockResolvedValue([]));
 afterEach(() => vi.clearAllMocks());
 
 describe("DashboardPage", () => {
@@ -60,6 +68,29 @@ describe("DashboardPage", () => {
     renderDashboard();
     expect(await screen.findByText("Synthetic dashboard item")).toBeInTheDocument();
     expect(screen.getAllByText("DEMO").length).toBeGreaterThan(0);
+  });
+
+  it("renders real meeting action items with review state and source link", async () => {
+    dashboardMock.mockResolvedValue(digest);
+    actionItemsMock.mockResolvedValue([{
+      item_id: "action-1",
+      recording_id: "meeting-1",
+      recording_title: "Синтетическая планерка",
+      text: "Подготовить отчет",
+      assignee: "Анна",
+      due_date: "2026-12-18",
+      due_text: "до 18.12",
+      origin: "ai",
+      review_status: "proposed",
+      mock_transcript: true,
+      updated_at: "2026-12-16T10:00:00Z",
+    }]);
+    renderDashboard();
+    const link = await screen.findByRole("link", { name: "Подготовить отчет" });
+    expect(link).toHaveAttribute("href", "/meetings/meeting-1");
+    expect(screen.getByText("Анна")).toBeInTheDocument();
+    expect(screen.getByText("Требует подтверждения")).toBeInTheDocument();
+    expect(screen.getByText("MOCK")).toBeInTheDocument();
   });
 
   it("renders empty state", async () => {
