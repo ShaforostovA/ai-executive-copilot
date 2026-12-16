@@ -163,6 +163,35 @@ def snippet_from_content(content: str, max_chars: int = 320) -> str:
     return f"{truncated[: boundary if boundary >= max_chars // 2 else max_chars].rstrip()}…"
 
 
+def is_assignee_question(question: str) -> bool:
+    query = question.casefold()
+    return "кто" in query and any(token in query for token in ("ответствен", "отвеча", "исполн"))
+
+
+def explicit_assignee(content: str) -> str | None:
+    match = re.search(
+        r"(?:^|\s)Ответственный:\s*(.*?)(?=\s+(?:Срок|Формулировка срока):|$)",
+        content,
+        re.IGNORECASE,
+    )
+    return match.group(1).strip() if match else None
+
+
+def _assignee_subject_match(question: str, content: str) -> bool:
+    intent_prefixes = ("ответствен", "отвеча", "исполн")
+    query_tokens = {
+        token[:6]
+        for token in re.findall(r"[а-яa-z0-9-]{4,}", question.casefold().replace("ё", "е"))
+        if not token.startswith(intent_prefixes)
+    }
+    if not query_tokens:
+        return True
+    content_tokens = {
+        token[:6] for token in re.findall(r"[а-яa-z0-9-]{4,}", content.casefold().replace("ё", "е"))
+    }
+    return bool(query_tokens & content_tokens)
+
+
 def lexical_relevance_score(
     query: str,
     source_type: str,
@@ -170,6 +199,14 @@ def lexical_relevance_score(
     content: str,
 ) -> float:
     normalized_query = query.casefold()
+    if is_assignee_question(normalized_query):
+        return (
+            1.0
+            if source_type == "meeting_action_item"
+            and explicit_assignee(content)
+            and _assignee_subject_match(normalized_query, f"{title} {content}")
+            else 0.0
+        )
     if any(token in normalized_query for token in ("письм", "почт")):
         return 1.0 if source_type in {"email", "synthetic", "yandex_email"} else 0.0
     if any(

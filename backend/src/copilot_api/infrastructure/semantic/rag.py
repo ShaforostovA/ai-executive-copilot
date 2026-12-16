@@ -3,6 +3,9 @@ from typing import Protocol
 
 from copilot_api.infrastructure.semantic.search import VerifiedSemanticResult
 from copilot_api.infrastructure.semantic.sources import (
+    explicit_assignee,
+    is_assignee_question,
+    lexical_relevance_score,
     normalize_indexing_text,
     snippet_from_content,
 )
@@ -138,7 +141,15 @@ class MockAssistantProvider:
         for document in relevant[:3]:
             excerpt = _safe_excerpt(document.content)
             title = _safe_excerpt(document.title)
-            if excerpt and title:
+            assignee = explicit_assignee(document.content)
+            if is_assignee_question(relevance_question) and assignee:
+                claims.append(
+                    AssistantClaim(
+                        text=f"Ответственный: {_safe_excerpt(assignee)}.",
+                        citation_ids=[document.citation_id],
+                    )
+                )
+            elif excerpt and title:
                 claims.append(
                     AssistantClaim(
                         text=f"«{title}»: {excerpt}",
@@ -150,7 +161,16 @@ class MockAssistantProvider:
                 insufficient_context=True,
                 follow_up_question="Уточните, о каком документе или периоде идет речь.",
             )
-        return AssistantCompletionResponse(insufficient_context=False, claims=claims)
+        grouped: dict[str, list[str]] = {}
+        for claim in claims:
+            grouped.setdefault(claim.text, []).extend(claim.citation_ids)
+        return AssistantCompletionResponse(
+            insufficient_context=False,
+            claims=[
+                AssistantClaim(text=text, citation_ids=list(dict.fromkeys(citation_ids)))
+                for text, citation_ids in grouped.items()
+            ],
+        )
 
 
 def _is_followup_question(question: str) -> bool:
@@ -162,6 +182,11 @@ def _is_followup_question(question: str) -> bool:
 
 def _relevant_document(question: str, document: AssistantContextDocument) -> bool:
     query = question.casefold()
+    if is_assignee_question(query):
+        return (
+            lexical_relevance_score(query, document.source_type, document.title, document.content)
+            > 0
+        )
     if any(token in query for token in ("срок", "дедлайн", "когда")) and not re.search(
         r"\b\d{1,2}[./:]\d{2}\b|20\d{2}-\d{2}-\d{2}|"
         r"понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|завтра|сегодня",

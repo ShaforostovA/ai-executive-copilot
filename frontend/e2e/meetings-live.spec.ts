@@ -39,7 +39,7 @@ test("upload → queue → worker → minutes → listen to a fragment → delet
   await page.getByLabel("Email").fill(process.env.E2E_DEMO_EMAIL ?? "demo@example.test");
   await page.getByLabel("Пароль").fill(process.env.E2E_DEMO_PASSWORD ?? "local_demo_password_only");
   await page.getByRole("button", { name: "Войти" }).click();
-  await page.getByRole("link", { name: "Встречи" }).click();
+  await page.getByRole("link", { name: "Встречи", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Стенографист встреч" })).toBeVisible();
 
   await page.getByLabel("Запись встречи").setInputFiles({ name: "synthetic.wav", mimeType: "audio/wav", buffer: syntheticWav(60) });
@@ -63,6 +63,18 @@ test("upload → queue → worker → minutes → listen to a fragment → delet
   await expect(page.locator(".transcript-list li[aria-current='true']")).toHaveCount(1);
   const position = await page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime);
   expect(position).toBeGreaterThan(0);
+
+  await page.getByRole("link", { name: "Поиск", exact: true }).click();
+  await page.getByLabel("Запрос").fill("Мария медиаплан");
+  await page.getByRole("button", { name: "Найти" }).click();
+  await expect(page.getByText("meeting_action_item", { exact: false }).first()).toBeVisible();
+
+  await page.getByRole("link", { name: "AI-ассистент", exact: true }).click();
+  await page.getByLabel("Ваш вопрос").fill("Кто отвечает за подготовку обновленного медиаплана?");
+  await page.getByRole("button", { name: "Спросить" }).click();
+  await expect(page.getByText("Ответственный: Мария.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(page.getByRole("button", { name: "Удалить встречу" })).toBeVisible();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Удалить встречу" }).click();

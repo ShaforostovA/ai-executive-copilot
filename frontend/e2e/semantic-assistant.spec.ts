@@ -77,5 +77,5 @@ test("AI assistant answers with citations, supports follow-up and abstains", asy
     name: "Удалить диалог Какие письма сегодня требуют моего внимания?",
     exact: true,
   }).click();
-  await expect(page.getByText("Сохраненных диалогов пока нет.")).toBeVisible();
+  await expect(previous).toHaveCount(0);
 });

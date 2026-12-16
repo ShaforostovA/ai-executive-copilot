@@ -12,7 +12,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Start-Lo
 
 Launcher:
 
-- создает отдельный Compose project `copilot-local-demo` и публикует PostgreSQL только на `127.0.0.1:55432`;
+- создает отдельный Compose project `copilot-local-demo` и публикует PostgreSQL только на `127.0.0.1:55432`; если порт занят, используйте `-PostgresPort 55435` (или другой свободный), не останавливая чужие контейнеры;
 - применяет Alembic migrations и создает synthetic user;
 - запускает FastAPI на `127.0.0.1:8000` с mock IMAP/GigaChat, PostgreSQL semantic outbox/worker и in-memory mock vector store;
 - запускает telegram-service и отдельный mock transcription worker; внешние Telegram/STT API не вызываются;

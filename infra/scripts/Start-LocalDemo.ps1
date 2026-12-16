@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-    [switch]$NoOpen
+    [switch]$NoOpen,
+    [ValidateRange(1024, 65535)]
+    [int]$PostgresPort = 55432
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,7 +11,7 @@ $Backend = Join-Path $Root "backend"
 $Frontend = Join-Path $Root "frontend"
 $StateDirectory = Join-Path $Root ".local-demo"
 $Python = Join-Path $Backend ".venv/Scripts/python.exe"
-$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:55432/copilot_local_demo" # gitleaks:allow
+$DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:${PostgresPort}/copilot_local_demo" # gitleaks:allow
 $ComposeArguments = @(
     "compose", "-p", "copilot-local-demo",
     "-f", (Join-Path $Root "infra/compose.dev.yml"),
@@ -20,6 +22,7 @@ New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
 $env:POSTGRES_USER = "copilot_local_demo"
 $env:POSTGRES_DB = "copilot_local_demo"
 $env:POSTGRES_PASSWORD = "local_demo_postgres_only"
+$env:COPILOT_LOCAL_POSTGRES_PORT = "$PostgresPort"
 $env:COPILOT_DATABASE_URL = $DatabaseUrl
 $env:COPILOT_ENVIRONMENT = "development"
 $env:COPILOT_USE_DEMO_REPOSITORY = "false"

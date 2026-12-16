@@ -79,6 +79,9 @@ async function mockApi(page: Page): Promise<MockState> {
     if (path === "/api/v1/integrations" && method === "GET") {
       return json(route, 200, state.yandex ? [state.yandex] : []);
     }
+    if (path === "/api/v1/meetings/action-items" && method === "GET") {
+      return json(route, 200, []);
+    }
     if (path === "/api/v1/dashboard" && method === "GET") {
       const digest: Digest = {
         digest_id: "33333333-3333-4333-8333-333333333333",

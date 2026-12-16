@@ -28,7 +28,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 }
 .app-header { flex-wrap: wrap; }
 .brand { color: #fff; font-weight: 750; text-decoration: none; }
-.main-nav { display: flex; order: 3; gap: .25rem; width: 100%; overflow-x: auto; }
+.main-nav { display: flex; flex-wrap: wrap; order: 3; gap: .25rem; width: 100%; }
 .main-nav a { border-radius: 8px; padding: .45rem .75rem; color: #d8f3dc; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .main-nav a:hover { background: #1d4a39; }
 .main-nav a.active { color: #12372a; background: #d8f3dc; }
@@ -156,14 +156,18 @@ h3 { margin: 1.25rem 0 .75rem; font-size: 1.15rem; line-height: 1.4; }
 .source-link-missing { margin-top: .5rem; }
 
 @media (min-width: 700px) {
-  .app-header { padding: 1rem 2rem; flex-wrap: nowrap; }
-  .main-nav { order: 0; width: auto; margin-right: auto; }
+  .app-header { padding: 1rem 2rem; }
   .integration-actions .button, .form-actions .button { flex: 0 0 auto; }
   .integration-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .account-area span { display: inline; }
   .page-shell { padding: 2rem; }
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .integration-list li { grid-template-columns: 1fr auto; }
+}
+
+@media (min-width: 1100px) {
+  .app-header { flex-wrap: nowrap; }
+  .main-nav { flex-wrap: nowrap; order: 0; width: auto; margin-right: auto; }
 }
 
 @media (min-width: 980px) {

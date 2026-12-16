@@ -8,7 +8,7 @@
 
 Текущая разработка v1 ведется в `feat/kimi/v1-product-completion` от принятого `main`. Kimi — единственный активный full-stack AI-агент; Claude временно неактивен и не является блокирующей зависимостью. Следующий этап — фактический функциональный аудит, устранение пользовательских пробелов, reliability hardening, полная приемка и offline release candidate. Статус предыдущей приемки — **570 локальных проверок passed / CI BLOCKED**, не successful cloud CI.
 
-В текущем кандидате добавлены owner-scoped список/восстановление/удаление AI-диалогов, heartbeat renewal semantic jobs, transactional semantic outbox для mail/calendar в дополнение к RC8, явные сроки писем (`deadline_at`, точная цитата и timezone) с migration `rc7_20261216_0001`, напоминания `EMAIL_DEADLINE` за 24/2 часа и приватное `MEETING_READY`. Реальные внешние API не вызывались. Эти изменения еще не являются финальным release acceptance.
+В текущем кандидате добавлены owner-scoped список/восстановление/удаление AI-диалогов, heartbeat renewal semantic jobs, transactional semantic outbox для mail/calendar в дополнение к RC8, явные сроки писем (`deadline_at`, точная цитата и timezone) с migration `rc7_20261216_0001`, напоминания `EMAIL_DEADLINE` за 24/2 часа и приватное `MEETING_READY`. Dashboard читает настоящие RC8 action items через owner-scoped API. Локальный launcher поддерживает `-PostgresPort` для занятого порта. Browser acceptance на полном mock/demo stack: **32 Playwright passed, 4 external live skipped**, включая RC8 upload→worker→minutes→semantic search→ответ об ответственном с citation→delete и assistant restore/delete. Реальные внешние API не вызывались. Эти изменения еще не являются финальным release acceptance.
 
 ## Исторический integration candidate до merge
 

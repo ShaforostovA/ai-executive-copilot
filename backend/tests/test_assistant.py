@@ -28,6 +28,7 @@ from copilot_api.services.assistant import (
     AssistantService,
     InMemoryAssistantCompletionBudget,
 )
+from copilot_api.services.grounding import validate_claim_grounding
 
 TENANT = UUID("11111111-1111-4111-8111-111111111111")
 OWNER = UUID("22222222-2222-4222-8222-222222222222")
@@ -238,3 +239,47 @@ async def test_mock_assistant_recognizes_action_item_requests() -> None:
     )
     assert not response.insufficient_context
     assert response.claims[0].citation_ids == ["citation-1"]
+
+
+@pytest.mark.asyncio
+async def test_mock_assistant_answers_explicit_action_assignee() -> None:
+    documents = [
+        AssistantContextDocument(
+            citation_id="citation-1",
+            source_id=str(uuid4()),
+            source_type="meeting_action_item",
+            title="Синтетическая планерка",
+            content=(
+                "Синтетическая планерка Подготовить синтетический отчет "
+                "Ответственный: Анна Формулировка срока: до 18.12"
+            ),
+            source_timestamp=TIMESTAMP,
+        )
+    ]
+    documents.append(
+        documents[0].model_copy(
+            update={
+                "citation_id": "citation-2",
+                "title": "Другое совещание",
+                "content": "Другое совещание Согласовать цены Ответственный: Иван",
+            }
+        )
+    )
+    documents.append(documents[0].model_copy(update={"citation_id": "citation-3"}))
+    question = "Кто отвечает за подготовку синтетического отчета?"
+    response = await MockAssistantProvider().complete(
+        AssistantCompletionRequest(question=question, documents=documents, history=[])
+    )
+    assert not response.insufficient_context
+    assert len(response.claims) == 1
+    assert response.claims[0].text == "Ответственный: Анна."
+    assert response.claims[0].citation_ids == ["citation-1", "citation-3"]
+    validate_claim_grounding(response.claims[0], documents[:1], question)
+
+    without_assignee = documents[0].model_copy(
+        update={"content": "Синтетическая планерка\nПодготовить синтетический отчет"}
+    )
+    missing = await MockAssistantProvider().complete(
+        AssistantCompletionRequest(question=question, documents=[without_assignee], history=[])
+    )
+    assert missing.insufficient_context

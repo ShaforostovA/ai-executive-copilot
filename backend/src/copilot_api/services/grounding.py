@@ -162,7 +162,7 @@ def _validate_temporal_support(claim_text: str, documents: list[AssistantContext
 
 def _validate_assignee(claim_text: str, documents: list[AssistantContextDocument]) -> None:
     match = re.search(
-        r"(?:ответственный|ответственная|исполнитель|назначен|назначена)\s+"
+        r"(?:ответственный|ответственная|исполнитель|назначен|назначена)\s*[:—-]?\s+"
         r"([A-ZА-ЯЁ][a-zа-яё]+)",
         claim_text,
         re.IGNORECASE,
