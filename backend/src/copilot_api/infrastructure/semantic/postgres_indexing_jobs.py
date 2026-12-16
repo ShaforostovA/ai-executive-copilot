@@ -63,6 +63,7 @@ class PostgresIndexingJobRepository:
                     .values(
                         status=IndexingJobStatus.SUCCEEDED.value,
                         lease_owner=None,
+                        lease_token=None,
                         lease_until=None,
                         updated_at=job.updated_at,
                     )
@@ -130,6 +131,7 @@ class PostgresIndexingJobRepository:
                 job.attempts += 1
                 job.status = IndexingJobStatus.LEASED.value
                 job.lease_owner = worker_id
+                job.lease_token = uuid4()
                 job.lease_until = now + timedelta(seconds=lease_seconds)
                 job.updated_at = now
                 return IndexingJob.model_validate(job, from_attributes=True)
@@ -141,6 +143,8 @@ class PostgresIndexingJobRepository:
         worker_id: str,
         now: datetime,
         lease_seconds: int = 300,
+        *,
+        lease_token: UUID,
     ) -> bool:
         async with self._transaction():
             result = await self.session.execute(
@@ -148,6 +152,7 @@ class PostgresIndexingJobRepository:
                 .where(
                     SemanticIndexJobRecord.job_id == job_id,
                     SemanticIndexJobRecord.lease_owner == worker_id,
+                    SemanticIndexJobRecord.lease_token == lease_token,
                     SemanticIndexJobRecord.status == IndexingJobStatus.LEASED.value,
                     SemanticIndexJobRecord.lease_until >= now,
                     SemanticIndexJobRecord.generation == self._generation_query(),
@@ -164,7 +169,11 @@ class PostgresIndexingJobRepository:
         if current is None:
             return False
         generation = await self._current_generation(job)
-        return current.lease_owner == job.lease_owner and current.generation == generation
+        return (
+            current.lease_owner == job.lease_owner
+            and current.lease_token == job.lease_token
+            and current.generation == generation
+        )
 
     async def is_deleted_since(self, job: IndexingJob) -> bool:
         latest = (
@@ -183,11 +192,21 @@ class PostgresIndexingJobRepository:
         ).scalar_one_or_none()
         return latest is not None and latest.operation == IndexingOperation.DELETE.value
 
-    async def complete(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
-        return await self._finish(job_id, worker_id, IndexingJobStatus.SUCCEEDED, now)
+    async def complete(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
+        return await self._finish(
+            job_id, worker_id, IndexingJobStatus.SUCCEEDED, now, lease_token=lease_token
+        )
 
     async def retry(
-        self, job_id: UUID, worker_id: str, next_attempt_at: datetime, now: datetime
+        self,
+        job_id: UUID,
+        worker_id: str,
+        next_attempt_at: datetime,
+        now: datetime,
+        *,
+        lease_token: UUID,
     ) -> bool:
         async with self._transaction():
             result = await self.session.execute(
@@ -195,34 +214,44 @@ class PostgresIndexingJobRepository:
                 .where(
                     SemanticIndexJobRecord.job_id == job_id,
                     SemanticIndexJobRecord.lease_owner == worker_id,
+                    SemanticIndexJobRecord.lease_token == lease_token,
                     SemanticIndexJobRecord.status == IndexingJobStatus.LEASED.value,
+                    SemanticIndexJobRecord.lease_until >= now,
                     SemanticIndexJobRecord.generation == self._generation_query(),
                 )
                 .values(
                     status=IndexingJobStatus.RETRY.value,
                     next_attempt_at=next_attempt_at,
                     lease_owner=None,
+                    lease_token=None,
                     lease_until=None,
                     updated_at=now,
                 )
             )
             return result.rowcount == 1
 
-    async def fail(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
-        return await self._finish(job_id, worker_id, IndexingJobStatus.FAILED, now)
+    async def fail(self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID) -> bool:
+        return await self._finish(
+            job_id, worker_id, IndexingJobStatus.FAILED, now, lease_token=lease_token
+        )
 
-    async def discard(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def discard(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
         async with self._transaction():
             result = await self.session.execute(
                 update(SemanticIndexJobRecord)
                 .where(
                     SemanticIndexJobRecord.job_id == job_id,
                     SemanticIndexJobRecord.lease_owner == worker_id,
+                    SemanticIndexJobRecord.lease_token == lease_token,
                     SemanticIndexJobRecord.status == IndexingJobStatus.LEASED.value,
+                    SemanticIndexJobRecord.generation != self._generation_query(),
                 )
                 .values(
                     status=IndexingJobStatus.SUCCEEDED.value,
                     lease_owner=None,
+                    lease_token=None,
                     lease_until=None,
                     updated_at=now,
                 )
@@ -328,6 +357,8 @@ class PostgresIndexingJobRepository:
         worker_id: str,
         status: IndexingJobStatus,
         now: datetime,
+        *,
+        lease_token: UUID,
     ) -> bool:
         async with self._transaction():
             result = await self.session.execute(
@@ -335,12 +366,15 @@ class PostgresIndexingJobRepository:
                 .where(
                     SemanticIndexJobRecord.job_id == job_id,
                     SemanticIndexJobRecord.lease_owner == worker_id,
+                    SemanticIndexJobRecord.lease_token == lease_token,
                     SemanticIndexJobRecord.status == IndexingJobStatus.LEASED.value,
+                    SemanticIndexJobRecord.lease_until >= now,
                     SemanticIndexJobRecord.generation == self._generation_query(),
                 )
                 .values(
                     status=status.value,
                     lease_owner=None,
+                    lease_token=None,
                     lease_until=None,
                     updated_at=now,
                 )

@@ -1,16 +1,16 @@
 # Handoff — координация Kimi и Claude
 
-Дата: 15.12.2026.
+Дата: 16.12.2026.
 
-База текущей интеграции: `integration/kimi/rc6-rc8` = !47 + RC8 persistence !48 + RC6 persistence. Ветка не изменяет `main` и рабочие ветки Claude.
+Текущая ветка `feat/kimi/v1-product-completion` основана на принятом `main@22738cc8198135f1ff6c4a0d615e2af58ffa4e27`. Kimi — единственный активный full-stack агент; история и коммиты Claude сохранены. Последний опубликованный browser-verified commit — `2f849a45305679cb8163ec45a87e24a27a580d85`; следующий reliability/recovery commit еще не создан.
 
-VPS deployment отложен; RC3 tag/artifacts не изменяются. Kimi ведет integration/RC6/RC7/CI, Claude — RC8 transcription/minutes/worker/UI. Общие API/DB/scheduler dependencies согласуются через GitLab Issues; обязательный CI остается условием merge.
+Semantic worker получил heartbeat renewal, per-claim `lease_token`, актуальное finish time, запрет поздних complete/retry/fail и recovery без ложного SUCCEEDED. Alembic head — `v1_20261216_0001`. Полный backend+Qdrant regression: **431 passed, 4 intentional/optional skips**; 10 отдельных concurrency серий: **90/90 passed**. Demo `COPILOT_SEMANTIC_RECONCILE_ON_STARTUP=true` восстанавливает in-memory index из PostgreSQL через существующий incremental algorithm; external providers требуют explicit per-owner reconciliation и не запускают automatic paid backfill.
+
+Следующие задачи: доказать automatic recovery через полный restart launcher, проверить production GigaChat minutes provider, выполнить optional real faster-whisper/E5 acceptance, завершить production profiles, полный regression, документацию и offline RC artifacts. VPS, платные API и release tags не изменяются.
 
 ## 1. Организация разработки
 
-Kimi отвечает за общую архитектуру, интеграцию RC4+RC5, RC6 semantic memory, RC7 dialogue assistant и CI/CD. Claude Code отвечает за RC8 и ранее реализованный RC5 Telegram scope. Каждый работает только в собственных feature-ветках; merge Claude MR требует отдельного разрешения владельца.
-
-Актуальный RC8 handoff — `docs/RC8_SEMANTIC_HANDOFF.md`. Ниже сохранена история предыдущих этапов; она не описывает текущую командную модель на момент своего создания.
+Ниже сохранена история предыдущих этапов и старая командная модель; актуальные решения находятся в блоке выше и `CURRENT_STATE.md`.
 
 ## 2. История MR
 

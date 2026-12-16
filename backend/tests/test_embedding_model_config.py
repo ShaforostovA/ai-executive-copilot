@@ -33,6 +33,22 @@ def test_semantic_service_rejects_mixed_embedding_models() -> None:
         )
 
 
+def test_startup_reconciliation_never_silently_spends_external_embedding_budget() -> None:
+    with pytest.raises(ValueError, match="restricted to mock embeddings"):
+        Settings(
+            _env_file=None,
+            semantic_enabled=True,
+            semantic_reconcile_on_startup=True,
+            semantic_use_mock_providers=False,
+        )
+    Settings(
+        _env_file=None,
+        semantic_enabled=True,
+        semantic_reconcile_on_startup=True,
+        semantic_use_mock_providers=True,
+    )
+
+
 def test_e5_is_local_only_and_production_downloads_are_forbidden() -> None:
     with pytest.raises(ValueError, match="must not run on the VPS"):
         Settings(_env_file=None, environment="production", semantic_embedding_provider="e5_small")

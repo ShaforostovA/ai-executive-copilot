@@ -59,8 +59,10 @@ async def test_enqueue_idempotency_concurrent_claim_and_complete() -> None:
     assert leased is not None
     assert other is None
     assert leased.attempts == 1
-    assert await repository.complete(leased.job_id, "worker-1", NOW)
-    assert not await repository.complete(leased.job_id, "worker-1", NOW)
+    assert await repository.complete(leased.job_id, "worker-1", NOW, lease_token=leased.lease_token)
+    assert not await repository.complete(
+        leased.job_id, "worker-1", NOW, lease_token=leased.lease_token
+    )
 
     completed = await repository.enqueue(job())
     assert completed.job_id == first.job_id
@@ -74,13 +76,28 @@ async def test_lease_recovery_and_retry_backoff() -> None:
     assert leased is None
     original = await repository.enqueue(job())
     leased = await repository.claim("worker-1", NOW)
-    assert await repository.heartbeat(original.job_id, "worker-1", NOW + timedelta(seconds=10))
+    assert await repository.heartbeat(
+        original.job_id,
+        "worker-1",
+        NOW + timedelta(seconds=10),
+        lease_token=leased.lease_token,
+    )
 
-    recovered = await repository.claim("worker-2", NOW + timedelta(seconds=311))
+    recovered = await repository.claim("worker-1", NOW + timedelta(seconds=311))
     assert recovered.attempts == 2
-    assert not await repository.heartbeat(original.job_id, "worker-1", NOW + timedelta(seconds=311))
-    assert not await repository.complete(original.job_id, "worker-1", NOW)
-    assert await repository.complete(original.job_id, "worker-2", NOW)
+    assert recovered.lease_token != leased.lease_token
+    assert not await repository.heartbeat(
+        original.job_id,
+        "worker-1",
+        NOW + timedelta(seconds=311),
+        lease_token=leased.lease_token,
+    )
+    assert not await repository.complete(
+        original.job_id, "worker-1", NOW, lease_token=leased.lease_token
+    )
+    assert await repository.complete(
+        original.job_id, "worker-1", NOW, lease_token=recovered.lease_token
+    )
 
     class TemporaryFailureProcessor:
         def __init__(self) -> None:
@@ -95,7 +112,7 @@ async def test_lease_recovery_and_retry_backoff() -> None:
             return None
 
     processor = TemporaryFailureProcessor()
-    worker = IndexingWorker(repository, processor, backoff=lambda _: 5)
+    worker = IndexingWorker(repository, processor, backoff=lambda _: 5, clock=lambda: NOW)
     retry_job = await repository.enqueue(job(content_hash="b" * 64, source_id="recording-2"))
     assert await worker.run_once("worker-1", NOW) == IndexingRunOutcome.RETRY
     stored = await repository.get(retry_job.job_id)
@@ -129,12 +146,12 @@ async def test_stale_upsert_cannot_restore_deleted_source() -> None:
 
     processor = BlockingProcessor()
     await repository.enqueue(job())
-    stale_worker = IndexingWorker(repository, processor)
+    stale_worker = IndexingWorker(repository, processor, clock=lambda: NOW)
     task = asyncio.create_task(stale_worker.run_once("stale-worker", NOW))
     await asyncio.wait_for(started.wait(), timeout=1)
 
     await repository.enqueue(job(operation=IndexingOperation.DELETE))
-    delete_worker = IndexingWorker(repository, processor)
+    delete_worker = IndexingWorker(repository, processor, clock=lambda: NOW)
     assert await delete_worker.run_once("delete-worker", NOW) == IndexingRunOutcome.SUCCEEDED
 
     release.set()
@@ -163,7 +180,7 @@ async def test_real_processor_maps_temporary_store_failure_to_retry() -> None:
     )
     repository = InMemoryIndexingJobRepository()
     queued = await repository.enqueue(job(operation=IndexingOperation.DELETE))
-    worker = IndexingWorker(repository, processor, backoff=lambda _: 5)
+    worker = IndexingWorker(repository, processor, backoff=lambda _: 5, clock=lambda: NOW)
     assert await worker.run_once("worker-1", NOW) == IndexingRunOutcome.RETRY
     assert (await repository.get(queued.job_id)).next_attempt_at == NOW + timedelta(seconds=5)
     assert (
@@ -180,9 +197,11 @@ async def test_long_embedding_job_renews_lease_and_stops_on_lease_loss() -> None
             super().__init__()
             self.renewals = 0
 
-        async def heartbeat(self, job_id, worker_id, now, lease_seconds=300):
+        async def heartbeat(self, job_id, worker_id, now, lease_seconds=300, *, lease_token):
             self.renewals += 1
-            return await super().heartbeat(job_id, worker_id, now, lease_seconds)
+            return await super().heartbeat(
+                job_id, worker_id, now, lease_seconds, lease_token=lease_token
+            )
 
     class SlowProcessor:
         def __init__(self) -> None:
@@ -237,3 +256,29 @@ async def test_long_embedding_job_renews_lease_and_stops_on_lease_loss() -> None
         == IndexingRunOutcome.STALE
     )
     assert not lost_processor.finished
+
+
+@pytest.mark.asyncio
+async def test_expired_lease_cannot_complete_or_discard_recoverable_job() -> None:
+    repository = InMemoryIndexingJobRepository()
+    queued = await repository.enqueue(job())
+    current = [NOW]
+
+    class ExpiringProcessor:
+        async def upsert(self, job):
+            current[0] = NOW + timedelta(seconds=301)
+
+        async def delete(self, job):
+            raise AssertionError("No newer delete exists")
+
+    worker = IndexingWorker(repository, ExpiringProcessor(), clock=lambda: current[0])
+    assert await worker.run_once("worker-1", NOW) == IndexingRunOutcome.STALE
+    stored = await repository.get(queued.job_id)
+    assert stored.status == IndexingJobStatus.LEASED
+    assert stored.lease_owner == "worker-1"
+
+    recovered = await repository.claim("worker-2", current[0])
+    assert recovered is not None and recovered.attempts == 2
+    assert await repository.complete(
+        recovered.job_id, "worker-2", current[0], lease_token=recovered.lease_token
+    )

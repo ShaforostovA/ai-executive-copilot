@@ -10,9 +10,11 @@
 - `operation = UPSERT | DELETE`, `content_hash`, `generation`;
 - `QUEUED | LEASED | RETRY | SUCCEEDED | FAILED`;
 - `attempts`, `max_attempts`, `next_attempt_at`;
-- `lease_owner`, `lease_until`, `created_at`, `updated_at`.
+- `lease_owner`, `lease_token`, `lease_until`, `created_at`, `updated_at`.
 
-`semantic_source_generations` хранит текущую generation каждого owner/source. `semantic_index_jobs` имеет partial unique index для одной active задачи на source. `PostgresIndexingJobRepository` использует atomic generation UPSERT, `FOR UPDATE SKIP LOCKED`, lease owner/generation fencing, bounded attempts, exponential backoff и expired lease recovery.
+С revision `v1_20261216_0001` каждый claim получает уникальный UUID `lease_token`. Heartbeat/retry/fail/complete/discard требуют одновременно job ID, owner, token, актуальную generation и непросроченный lease. Повторный claim тем же worker ID не позволяет старому процессу завершить новую работу. При upgrade существующие LEASED jobs безопасно переводятся в QUEUED.
+
+`semantic_source_generations` хранит текущую generation каждого owner/source. `semantic_index_jobs` имеет partial unique index для одной active задачи на source. `PostgresIndexingJobRepository` использует atomic generation UPSERT, `FOR UPDATE SKIP LOCKED`, lease owner/token/generation fencing, bounded attempts, exponential backoff и expired lease recovery.
 
 Dedicated worker использует transaction-per-operation и уникальный lease owner ID. Это исключает удержание row locks read transaction между `is_current()` и `complete()`. RC8 hooks наоборот присоединяются к уже открытой transaction вызывающего repository и не коммитят её самостоятельно.
 
@@ -37,13 +39,13 @@ Worker проверяет generation/lease до обработки и после
 - stale UPSERT при более новом UPSERT не удаляет vector новой версии;
 - финальное состояние удаленной записи не восстанавливается запоздавшим worker.
 
-Временные Qdrant/GigaChat failures преобразуются в retry/backoff; остальные failures получают FAILED. PostgreSQL integration tests покрывают concurrent `SKIP LOCKED` claims, expired lease recovery, rollback atomicity, real RC8 worker processing и блокирующую deletion race. Heartbeat contract реализован в repository; автоматическое продление lease длительной embedding задачи остается отдельным hardening пунктом, fencing и recovery сохраняются.
+Временные Qdrant/GigaChat failures преобразуются в retry/backoff; остальные failures получают FAILED. PostgreSQL integration tests покрывают concurrent `SKIP LOCKED` claims, expired lease recovery, rollback atomicity, real RC8 worker processing и блокирующую deletion race. Worker автоматически продлевает lease длительных jobs; при потере lease отменяет processing. Поздний complete запрещен, а recoverable same-generation job не помечается SUCCEEDED через discard.
 
 Qdrant side effects не входят в PostgreSQL transaction. Гарантия — at-least-once processing с idempotent point IDs и компенсацией, а не распределенная exactly-once transaction. Fresh PostgreSQL reads дополнительно отбрасывают stale/unauthorized vectors при search/RAG.
 
 ## 4. Backfill и reconciliation
 
-Явный `POST /semantic/index` выполняет per-owner incremental/rebuild, удаляет orphan vectors и восстанавливает missing/changed documents из PostgreSQL. Qdrant остается rebuildable индексом. Автоматический периодический backfill всех sources в outbox не заявляется; восстановление индекса выполняется явной reconciliation командой.
+Явный `POST /semantic/index` выполняет per-owner incremental/rebuild, удаляет orphan vectors и восстанавливает missing/changed documents из PostgreSQL. Qdrant остается rebuildable индексом. В demo `COPILOT_SEMANTIC_RECONCILE_ON_STARTUP=true` запускает тот же incremental algorithm для всех PostgreSQL users до readiness: пустой in-memory store восстанавливается автоматически, неизменные hashes не вызывают embeddings, orphan vectors удаляются. Настройка запрещена без mock embeddings, поэтому production не может незаметно запустить массовый paid backfill; persistent Qdrant восстанавливается явной controlled per-owner командой. Несовместимый model fingerprint/dimension приводит к ошибке, а не смешиванию vectors.
 
 ## 5. Persistent assistant history
 

@@ -5,10 +5,12 @@ from alembic.script import ScriptDirectory
 _BACKEND = Path(__file__).parents[1]
 
 
-def test_alembic_has_single_rc7_head_on_top_of_rc6_rc8_persistence() -> None:
+def test_alembic_has_single_v1_head_on_top_of_rc6_rc8_persistence() -> None:
     scripts = ScriptDirectory(str(_BACKEND / "alembic"))
 
-    assert scripts.get_heads() == ["rc7_20261216_0001"]
+    assert scripts.get_heads() == ["v1_20261216_0001"]
+    v1 = scripts.get_revision("v1_20261216_0001")
+    assert v1 is not None and v1.down_revision == "rc7_20261216_0001"
     rc7 = scripts.get_revision("rc7_20261216_0001")
     assert rc7 is not None and rc7.down_revision == "rc6_20261214_0001"
     rc6 = scripts.get_revision("rc6_20261214_0001")

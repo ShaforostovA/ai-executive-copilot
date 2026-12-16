@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     qdrant_max_concurrent: int = Field(default=2, ge=1, le=4)
     semantic_enabled: bool = False
     semantic_index_worker_enabled: bool = False
+    semantic_reconcile_on_startup: bool = False
     semantic_embedding_provider: Literal["gigachat", "e5_small"] = "gigachat"
     semantic_e5_model_name: str = Field(default="intfloat/multilingual-e5-small", min_length=1)
     semantic_e5_model_revision: str = Field(
@@ -156,6 +157,13 @@ class Settings(BaseSettings):
             raise ValueError("AI assistant requires semantic search to be enabled.")
         if self.semantic_index_worker_enabled and not self.semantic_enabled:
             raise ValueError("Semantic indexing worker requires semantic search to be enabled.")
+        if self.semantic_reconcile_on_startup and not self.semantic_enabled:
+            raise ValueError("Startup reconciliation requires semantic search to be enabled.")
+        if self.semantic_reconcile_on_startup and not self.semantic_use_mock_providers:
+            raise ValueError(
+                "Automatic startup reconciliation is restricted to mock embeddings; "
+                "use the explicit per-owner reconciliation API for external providers."
+            )
         if self.environment == "production" and self.semantic_embedding_provider == "e5_small":
             raise ValueError("E5 embeddings are development/test only and must not run on the VPS.")
         if self.environment == "production" and self.semantic_e5_allow_download:

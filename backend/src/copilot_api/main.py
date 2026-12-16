@@ -31,6 +31,7 @@ from copilot_api.infrastructure.semantic.postgres_indexing_jobs import PostgresI
 from copilot_api.infrastructure.semantic.processor import SemanticIndexingJobProcessor
 from copilot_api.infrastructure.semantic.qdrant import QdrantVectorStore
 from copilot_api.infrastructure.semantic.rag import MockAssistantProvider
+from copilot_api.infrastructure.semantic.reconciliation import SemanticStartupReconciler
 from copilot_api.infrastructure.semantic.sentence_transformers import (
     SentenceTransformerEmbeddingWorker,
 )
@@ -157,6 +158,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         start_embeddings = getattr(semantic_embeddings, "start", None)
         if start_embeddings is not None:
             await start_embeddings()
+        if settings.semantic_reconcile_on_startup:
+            await SemanticStartupReconciler(
+                session_factory,
+                SemanticMemoryService(semantic_embeddings, semantic_store),
+                max_segment_chars=settings.semantic_max_segment_chars,
+                overlap_chars=settings.semantic_overlap_chars,
+            ).reconcile()
         try:
             yield
         finally:

@@ -25,6 +25,7 @@ from copilot_api.infrastructure.semantic.postgres_conversations import (
 from copilot_api.infrastructure.semantic.postgres_indexing_jobs import PostgresIndexingJobRepository
 from copilot_api.infrastructure.semantic.processor import SemanticIndexingJobProcessor
 from copilot_api.infrastructure.semantic.rag import AssistantContextBuilder, MockAssistantProvider
+from copilot_api.infrastructure.semantic.reconciliation import SemanticStartupReconciler
 from copilot_api.infrastructure.semantic.search import SemanticSearchService
 from copilot_api.infrastructure.semantic.service import SemanticMemoryService
 from copilot_api.schemas.assistant import AssistantCitation, ConversationMessage
@@ -300,6 +301,49 @@ async def test_outbox_generation_concurrent_claim_and_stale_delete(
 
 
 @pytest.mark.asyncio
+async def test_postgres_expired_lease_cannot_finish_and_remains_recoverable(
+    db_session: AsyncSession,
+) -> None:
+    organization, user = await owner(db_session)
+    now = datetime.now(UTC)
+    repository = PostgresIndexingJobRepository(db_session)
+    queued = await repository.enqueue(
+        IndexingJob(
+            organization_id=organization.id,
+            owner_id=user.id,
+            source_type="meeting_recording",
+            source_id=str(uuid4()),
+            operation=IndexingOperation.UPSERT,
+            content_hash="a" * 64,
+            next_attempt_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    leased = await repository.claim("worker-1", now)
+    assert leased is not None
+    expired = now + timedelta(seconds=301)
+    assert not await repository.complete(
+        leased.job_id, "worker-1", expired, lease_token=leased.lease_token
+    )
+    assert not await repository.retry(
+        leased.job_id, "worker-1", expired, expired, lease_token=leased.lease_token
+    )
+    assert not await repository.fail(
+        leased.job_id, "worker-1", expired, lease_token=leased.lease_token
+    )
+    assert not await repository.discard(
+        leased.job_id, "worker-1", expired, lease_token=leased.lease_token
+    )
+    recovered = await repository.claim("worker-2", expired)
+    assert recovered is not None and recovered.job_id == queued.job_id
+    assert recovered.attempts == 2
+    assert await repository.complete(
+        recovered.job_id, "worker-2", expired, lease_token=recovered.lease_token
+    )
+
+
+@pytest.mark.asyncio
 async def test_postgres_conversation_history_and_retention(
     db_session: AsyncSession,
     database_url: str,
@@ -540,10 +584,16 @@ async def test_postgres_lease_recovery_after_worker_loss(
         assert recovered.job_id == crashed.job_id
         assert recovered.attempts == 2
         assert not await PostgresIndexingJobRepository(crashed_session).complete(
-            crashed.job_id, "crashed-worker", NOW + timedelta(seconds=2)
+            crashed.job_id,
+            "crashed-worker",
+            NOW + timedelta(seconds=2),
+            lease_token=crashed.lease_token,
         )
         assert await PostgresIndexingJobRepository(recovery_session).complete(
-            recovered.job_id, "recovery-worker", NOW + timedelta(seconds=2)
+            recovered.job_id,
+            "recovery-worker",
+            NOW + timedelta(seconds=2),
+            lease_token=recovered.lease_token,
         )
     await engine.dispose()
 
@@ -624,7 +674,7 @@ async def test_rc6_downgrade_upgrade_preserves_business_data(
     ).one()
     assert row == expected
     assert await db_session.scalar(text("SELECT version_num FROM alembic_version")) == (
-        "rc7_20261216_0001"
+        "v1_20261216_0001"
     )
 
 
@@ -689,4 +739,73 @@ async def test_source_message_outbox_search_and_delete(
         )
         assert await worker.run_once("delete-worker") == IndexingRunOutcome.SUCCEEDED
     assert store.records == {}
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_startup_reconciliation_restores_missing_index_without_duplicate_work(
+    db_session: AsyncSession,
+    database_url: str,
+) -> None:
+    from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
+    from copilot_api.schemas.common import DataOrigin
+    from copilot_api.schemas.dashboard import SourceDetail
+
+    organization, user = await owner(db_session)
+    source = await PostgresDashboardRepository(db_session).record_source_message(
+        SourceDetail(
+            source_id=uuid4(),
+            tenant_id=organization.id,
+            owner_id=user.id,
+            external_id="reconciliation-fixture",
+            source_type="yandex_email",
+            title="Synthetic reconciliation email",
+            content="Restore this synthetic source after a worker restart.",
+            source_timestamp=NOW,
+            source_url=None,
+            data_origin=DataOrigin.DEMO,
+        )
+    )
+    engine = create_async_engine(database_url)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    embeddings = MockEmbeddingProvider()
+    store = InMemoryVectorStore(model_fingerprint=embeddings.model_info.fingerprint)
+    memory = SemanticMemoryService(embeddings, store)
+    reconciler = SemanticStartupReconciler(factory, memory)
+
+    restored = await reconciler.reconcile()
+    assert restored.owners == 1
+    assert restored.source_documents == 1
+    assert restored.indexed_documents == 1
+    assert len(await store.content_hashes(organization.id, user.id)) == 1
+    calls = embeddings.calls
+
+    unchanged = await reconciler.reconcile()
+    assert unchanged.indexed_documents == 0
+    assert unchanged.deleted_vectors == 0
+    assert embeddings.calls == calls
+
+    restarted_store = InMemoryVectorStore(model_fingerprint=embeddings.model_info.fingerprint)
+    restarted_embeddings = MockEmbeddingProvider()
+    restarted = SemanticStartupReconciler(
+        factory, SemanticMemoryService(restarted_embeddings, restarted_store)
+    )
+    assert (await restarted.reconcile()).indexed_documents == 1
+    assert len(await restarted_store.content_hashes(organization.id, user.id)) == 1
+
+    await db_session.execute(
+        text("DELETE FROM source_messages WHERE id = :source_id"), {"source_id": source.source_id}
+    )
+    await db_session.commit()
+    deleted = await restarted.reconcile()
+    assert deleted.source_documents == 0
+    assert deleted.indexed_documents == 0
+    assert deleted.deleted_vectors == 1
+    assert await restarted_store.content_hashes(organization.id, user.id) == {}
+
+    with pytest.raises(ValueError, match="fingerprint mismatch"):
+        SemanticMemoryService(
+            MockEmbeddingProvider(dimension=32),
+            restarted_store,
+        )
     await engine.dispose()

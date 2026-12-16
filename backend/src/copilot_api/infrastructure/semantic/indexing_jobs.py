@@ -35,6 +35,7 @@ class IndexingJob(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=10)
     next_attempt_at: datetime
     lease_owner: str | None = None
+    lease_token: UUID | None = None
     lease_until: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -62,6 +63,8 @@ class IndexingJobRepository(Protocol):
         worker_id: str,
         now: datetime,
         lease_seconds: int = 300,
+        *,
+        lease_token: UUID,
     ) -> bool:
         pass
 
@@ -71,7 +74,9 @@ class IndexingJobRepository(Protocol):
     async def is_deleted_since(self, job: IndexingJob) -> bool:
         pass
 
-    async def complete(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def complete(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
         pass
 
     async def retry(
@@ -80,13 +85,17 @@ class IndexingJobRepository(Protocol):
         worker_id: str,
         next_attempt_at: datetime,
         now: datetime,
+        *,
+        lease_token: UUID,
     ) -> bool:
         pass
 
-    async def fail(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def fail(self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID) -> bool:
         pass
 
-    async def discard(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def discard(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
         pass
 
     async def get(self, job_id: UUID) -> IndexingJob | None:
@@ -158,6 +167,7 @@ class InMemoryIndexingJobRepository:
             job.attempts += 1
             job.status = IndexingJobStatus.LEASED
             job.lease_owner = worker_id
+            job.lease_token = uuid4()
             job.lease_until = now + timedelta(seconds=lease_seconds)
             job.updated_at = now
             return job.model_copy(deep=True)
@@ -169,12 +179,15 @@ class InMemoryIndexingJobRepository:
         worker_id: str,
         now: datetime,
         lease_seconds: int = 300,
+        *,
+        lease_token: UUID,
     ) -> bool:
         job = self.jobs.get(job_id)
         if (
             job is None
             or job.status != IndexingJobStatus.LEASED
             or job.lease_owner != worker_id
+            or job.lease_token != lease_token
             or job.lease_until is None
             or job.lease_until < now
             or self.active_by_source.get(job.source_key) != job.job_id
@@ -191,6 +204,7 @@ class InMemoryIndexingJobRepository:
         return (
             current.generation == self.generations.get(job.source_key)
             and current.lease_owner == job.lease_owner
+            and current.lease_token == job.lease_token
         )
 
     async def is_deleted_since(self, job: IndexingJob) -> bool:
@@ -201,12 +215,15 @@ class InMemoryIndexingJobRepository:
         active = self.jobs[active_id]
         return active.generation > job.generation and active.operation == IndexingOperation.DELETE
 
-    async def complete(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def complete(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
         job = self.jobs.get(job_id)
-        if job is None or not self._can_finish(job, worker_id):
+        if job is None or not self._can_finish(job, worker_id, now, lease_token):
             return False
         job.status = IndexingJobStatus.SUCCEEDED
         job.lease_owner = None
+        job.lease_token = None
         job.lease_until = None
         job.updated_at = now
         self.active_by_source.pop(job.source_key, None)
@@ -218,34 +235,47 @@ class InMemoryIndexingJobRepository:
         worker_id: str,
         next_attempt_at: datetime,
         now: datetime,
+        *,
+        lease_token: UUID,
     ) -> bool:
         job = self.jobs.get(job_id)
-        if job is None or not self._can_finish(job, worker_id):
+        if job is None or not self._can_finish(job, worker_id, now, lease_token):
             return False
         job.status = IndexingJobStatus.RETRY
         job.next_attempt_at = next_attempt_at
         job.lease_owner = None
+        job.lease_token = None
         job.lease_until = None
         job.updated_at = now
         return True
 
-    async def fail(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def fail(self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID) -> bool:
         job = self.jobs.get(job_id)
-        if job is None or not self._can_finish(job, worker_id):
+        if job is None or not self._can_finish(job, worker_id, now, lease_token):
             return False
         job.status = IndexingJobStatus.FAILED
         job.lease_owner = None
+        job.lease_token = None
         job.lease_until = None
         job.updated_at = now
         self.active_by_source.pop(job.source_key, None)
         return True
 
-    async def discard(self, job_id: UUID, worker_id: str, now: datetime) -> bool:
+    async def discard(
+        self, job_id: UUID, worker_id: str, now: datetime, *, lease_token: UUID
+    ) -> bool:
         job = self.jobs.get(job_id)
-        if job is None or job.status != IndexingJobStatus.LEASED or job.lease_owner != worker_id:
+        if (
+            job is None
+            or job.status != IndexingJobStatus.LEASED
+            or job.lease_owner != worker_id
+            or job.lease_token != lease_token
+            or job.generation == self.generations.get(job.source_key)
+        ):
             return False
         job.status = IndexingJobStatus.SUCCEEDED
         job.lease_owner = None
+        job.lease_token = None
         job.lease_until = None
         job.updated_at = now
         if self.active_by_source.get(job.source_key) == job.job_id:
@@ -256,10 +286,15 @@ class InMemoryIndexingJobRepository:
         job = self.jobs.get(job_id)
         return job.model_copy(deep=True) if job is not None else None
 
-    def _can_finish(self, job: IndexingJob, worker_id: str) -> bool:
+    def _can_finish(
+        self, job: IndexingJob, worker_id: str, now: datetime, lease_token: UUID
+    ) -> bool:
         return (
             job.status == IndexingJobStatus.LEASED
             and job.lease_owner == worker_id
+            and job.lease_token == lease_token
+            and job.lease_until is not None
+            and job.lease_until >= now
             and self.active_by_source.get(job.source_key) == job.job_id
             and job.generation == self.generations.get(job.source_key)
         )
