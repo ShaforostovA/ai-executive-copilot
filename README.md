@@ -2,7 +2,7 @@
 
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
 
-> `main` содержит RC3 (`v0.1.0-rc3`). Локальный кандидат `integration/kimi/rc6-rc8` добавляет Calendar, Telegram, semantic search, AI-ассистента и стенографиста с PostgreSQL persistence; merge ожидает project Runner и разрешение владельца. Подробности: [CURRENT_STATE](docs/CURRENT_STATE.md).
+> `main` содержит объединенный integration MR !49. Финальный v1 candidate разрабатывается в `feat/kimi/v1-product-completion`: persistence/recovery, production AI minutes, release profiles и полная приемка. Точный статус и ограничения: [CURRENT_STATE](docs/CURRENT_STATE.md).
 
 ## Основной стек и границы
 
@@ -47,8 +47,8 @@ backend/.venv/Scripts/python.exe -m pytest -q backend/tests --ignore=backend/tes
 
 - Только GitLab: все `push`, Issues, Merge Requests и CI — там.
 - `main` — защищенная ветка; без прямых push и force push.
-- Kimi: `feat/kimi/<topic>`, `fix/kimi/<topic>`, `integration/kimi/<topic>` — integration, RC6/RC7 и CI/CD.
-- Claude Code: `feat/claude/<topic>`, `fix/claude/<topic>` — RC5 Telegram/notifications и RC8 transcription.
+- Kimi — единственный активный full-stack агент: `feat/kimi/<topic>`, `fix/kimi/<topic>`, `integration/kimi/<topic>`.
+- Claude Code временно неактивен; его коммиты и реализации сохраняются без переписывания истории.
 - API изменяется только после согласования по [API_CONTRACT](docs/API_CONTRACT.md).
 - Merge Request содержит задачу, проверки и ограничения; merge контролирует владелец.
 - Не записывайте в репозиторий ключи API, пользовательские данные, cookies, sessions, `.env`, логи и дампы.
@@ -89,6 +89,9 @@ docs/                       контекст, API, состояние, roadmap, 
 - [Staging deployment](docs/STAGING_DEPLOYMENT.md)
 - [Фактический анализ VPS и memory profile](docs/VPS_ANALYSIS.md)
 - [Release readiness](docs/RELEASE_READINESS.md)
+- [Руководство пользователя](docs/USER_GUIDE.md)
+- [Руководство администратора](docs/ADMIN_GUIDE.md)
+- [Production resource profiles](docs/PRODUCTION_PROFILES.md)
 - [Production deploy, backup и rollback](docs/PRODUCTION_RUNBOOK.md)
 - [Live acceptance testing](docs/LIVE_ACCEPTANCE_TESTING.md)
 - [Live integration smoke после разрешения](docs/LIVE_INTEGRATION_SMOKE.md)

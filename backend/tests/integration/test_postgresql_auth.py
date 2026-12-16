@@ -379,7 +379,7 @@ async def test_readiness_checks_real_database(database_url: str) -> None:
         assert response.status_code == 200
         assert response.json() == {
             "status": "ready",
-            "checks": {"application": "ok", "database": "ok"},
+            "checks": {"application": "ok", "database": "ok", "semantic": "disabled"},
         }
         assert client.get("/healthz").status_code == 200
 
@@ -530,7 +530,7 @@ async def test_http_ai_workflow_requires_session_and_uses_mock_provider(
         assert login.status_code == 200
         first = client.post("/api/v1/analysis/run", json=payload)
         assert first.status_code == 200
-        assert first.json()["analysis"]["data_origin"] == "LIVE"
+        assert first.json()["analysis"]["data_origin"] == "DEMO"
         second = client.post("/api/v1/analysis/run", json=payload)
         assert second.status_code == 200
         assert second.json()["idempotent_replay"] is True
