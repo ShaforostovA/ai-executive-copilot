@@ -15,6 +15,8 @@ export interface LoginCredentials {
 }
 
 export interface AttentionItem {
+  manual_score?: number | null;
+  hidden?: boolean;
   item_id: string;
   tenant_id: string;
   owner_id: string;

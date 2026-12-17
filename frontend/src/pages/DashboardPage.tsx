@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
 import { meetingsApi } from "../meetings/api";
@@ -40,63 +40,39 @@ export function DashboardPage() {
     setError(reason instanceof Error ? reason.message : "Неизвестная ошибка.");
   }, [auth]);
 
-  const applyDashboard = useCallback(async () => {
-    const [nextDigest, nextActionItems] = await Promise.all([
-      api.dashboard(),
-      meetingsApi.actionItems(),
-    ]);
-    setDigest(nextDigest);
-    setActionItems(nextActionItems);
-  }, []);
-
+  const [hidden, setHidden] = useState(false);
+  const [itemsFailed, setItemsFailed] = useState(false);
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
     setError(null);
-    try {
-      await applyDashboard();
-    } catch (reason) {
-      handleError(reason);
-    } finally {
-      setLoading(false);
-    }
-  }, [applyDashboard, handleError]);
-
-  // Sync returns counters only; the new attention items come from a fresh Dashboard digest.
-  const refreshAfterSync = useCallback(async () => {
-    try {
-      await applyDashboard();
-    } catch (reason) {
-      handleError(reason);
-    }
-  }, [applyDashboard, handleError]);
-  const sync = useYandexSync(refreshAfterSync);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([api.dashboard(), meetingsApi.actionItems()])
-      .then(([result, items]) => {
-        if (active) {
-          setDigest(result);
-          setActionItems(items);
-        }
-      })
-      .catch((reason: unknown) => {
-        if (active) handleError(reason);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    await Promise.all([
+      api.dashboard().then((result) => {
+        if (id === request.current) setDigest(result);
+      }).catch((reason: unknown) => { if (id === request.current) handleError(reason); }),
+      meetingsApi.actionItems().then((items) => {
+        if (id === request.current) { setActionItems(items); setItemsFailed(false); }
+      }).catch(() => { if (id === request.current) setItemsFailed(true); }),
+    ]);
+    if (id === request.current) setLoading(false);
   }, [handleError]);
+
+  const sync = useYandexSync(load);
+  useEffect(() => {
+    // Defer dispatch until mount so StrictMode cleanup cancels the first request.
+    const counter = request;
+    const id = counter.current;
+    void Promise.resolve().then(() => { if (request.current === id) void load(); });
+    return () => { counter.current++; };
+  }, [load]);
 
   const sourceTypes = useMemo(() => Array.from(new Set(
     (digest?.attention_items ?? []).map((item) => item.source_type ?? "unknown"),
   )).sort(), [digest]);
   const filteredItems = useMemo(
-    () => filterAttentionItems(digest?.attention_items ?? [], filters),
-    [digest, filters],
+    () => filterAttentionItems((digest?.attention_items ?? []).filter((item) => !!item.hidden === hidden), filters),
+    [digest, filters, hidden],
   );
   const filtersActive = filters.query.trim() !== "" || filters.priority !== "all" || filters.sourceType !== "all";
 
@@ -157,12 +133,17 @@ export function DashboardPage() {
                 Сбросить фильтры
               </button>
             ) : null}
+            <button type="button" className="button button-secondary button-small" aria-pressed={hidden}
+              onClick={() => { setFilters(emptyAttentionFilters); setHidden(!hidden); }}>
+              {hidden ? "К активным" : "Скрытые"} · {digest.attention_items.filter((item) => !!item.hidden !== hidden).length}
+            </button>
             <span className="muted small" aria-live="polite">
               Показано {filteredItems.length} из {digest.attention_items.length}
             </span>
           </div>
         ) : null}
-        {loading ? <LoadingState label="Загружаем приоритеты…" /> : null}
+        {loading && digest && <p role="status">Обновляем приоритеты…</p>}
+        {loading && !digest ? <LoadingState label="Загружаем приоритеты…" /> : null}
         {!loading && error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
         {!loading && !error && digest?.attention_items.length === 0 ? <EmptyState /> : null}
         {!loading && !error && digest && digest.attention_items.length > 0 && filteredItems.length === 0 ? (
@@ -174,7 +155,7 @@ export function DashboardPage() {
             </button>
           </div>
         ) : null}
-        {!loading && !error && digest ? (
+        {digest ? (
           priorityOrder.map((priority) => {
             const items = filteredItems.filter((item) => priorityForScore(item.score) === priority);
             if (items.length === 0) return null;
@@ -182,21 +163,22 @@ export function DashboardPage() {
               <section className="priority-group" key={priority} aria-labelledby={`priority-${priority}`}>
                 <h2 id={`priority-${priority}`}>{priorityLabels[priority]} · {items.length}</h2>
                 <div className="card-grid">
-                  {items.map((item) => <AttentionCard item={item} key={item.item_id} />)}
+                  {items.map((item) => <AttentionCard reload={load} item={item} key={item.item_id} />)}
                 </div>
               </section>
             );
           })
         ) : null}
       </section>
-      {digest && !loading && !error ? (
+      {digest ? (
         <aside className="dashboard-sidebar">
           <section className="integrations-panel dashboard-actions" aria-labelledby="dashboard-actions-heading">
             <div className="section-heading">
               <h2 id="dashboard-actions-heading">Поручения из встреч</h2>
               <Link to="/meetings">Все встречи</Link>
             </div>
-            {actionItems.length === 0 ? (
+            {itemsFailed && <ErrorState message="Поручения недоступны" onRetry={() => void load()} />}
+            {actionItems.length === 0 && !itemsFailed && !loading ? (
               <p className="muted">Предложенных и подтвержденных поручений нет.</p>
             ) : (
               <ul className="dashboard-action-list">

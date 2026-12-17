@@ -11,7 +11,7 @@ interface MinutesEditorProps {
   onSummary: (summary: string) => Promise<void>;
   onAdd: (kind: ItemKind, changes: ItemChanges) => Promise<void>;
   onEdit: (itemId: string, changes: ItemChanges) => Promise<void>;
-  onReview: (itemId: string, verdict: "confirm" | "reject" | "reopen") => Promise<void>;
+  onReview: (itemId: string, verdict: "confirm" | "reject" | "reopen" | "complete" | "restore") => Promise<void>;
   onDelete: (itemId: string) => Promise<void>;
   onRegenerate: () => Promise<void>;
 }
@@ -152,6 +152,11 @@ function ItemRow({ item, props }: { item: ItemView; props: MinutesEditorProps })
         Источник: <Sources sources={item.sources} onSeek={props.onSeekSource} />
       </div>
       <div className="meeting-item-actions">
+        {item.kind === "action_item" && item.review_status === "confirmed" &&
+          <button type="button" className="button button-secondary button-small"
+            onClick={() => void props.onReview(item.item_id, item.completed ? "restore" : "complete")}>
+            {item.completed ? "Выполнено · вернуть в работу" : "Завершить поручение"}
+          </button>}
         {item.review_status !== "confirmed" ? (
           <button className="button button-secondary button-small" type="button" onClick={() => void props.onReview(item.item_id, "confirm")}>
             Подтвердить

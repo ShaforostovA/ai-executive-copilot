@@ -99,6 +99,8 @@ export const api = {
   me: () => request<Principal>("/api/v1/auth/me"),
   login: (credentials: LoginCredentials) => postJson<Principal>("/api/v1/auth/login", credentials),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
+  preferences: (id: string, hidden: boolean, manual_score: number | null) =>
+    putJson<void>('/api/v1/dashboard/sources/' + encodeURIComponent(id), { hidden, manual_score }),
   dashboard: () => request<Digest>("/api/v1/dashboard"),
   source: (sourceId: string) =>
     request<SourceDetail>(`/api/v1/sources/${encodeURIComponent(sourceId)}`),

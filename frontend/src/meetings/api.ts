@@ -122,7 +122,7 @@ export const meetingsApi = {
     }),
   editItem: (id: string, itemId: string, changes: ItemChanges) =>
     sendJson<MinutesView>("PUT", recordingPath(id, `/minutes/items/${encodeURIComponent(itemId)}`), changes),
-  reviewItem: (id: string, itemId: string, verdict: "confirm" | "reject" | "reopen") =>
+  reviewItem: (id: string, itemId: string, verdict: "confirm" | "reject" | "reopen" | "complete" | "restore") =>
     sendJson<MinutesView>("POST", recordingPath(id, `/minutes/items/${encodeURIComponent(itemId)}/${verdict}`)),
   deleteItem: (id: string, itemId: string) =>
     sendJson<MinutesView>("DELETE", recordingPath(id, `/minutes/items/${encodeURIComponent(itemId)}`)),

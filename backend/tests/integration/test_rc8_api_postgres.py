@@ -218,6 +218,14 @@ async def test_mock_vertical_slice_with_isolation_and_range(factory, tmp_path) -
         assert dashboard_item["text"] == "Проверить расшифровку"
         assert dashboard_item["review_status"] == "confirmed"
         assert dashboard_item["mock_transcript"] is True
+        path = f"{BASE}/recordings/{recording_id}/minutes/items/{item['item_id']}"
+        assert client.post(f"{path}/complete").status_code == 200
+        assert client.post(f"{path}/complete").status_code == 200
+        assert client.get(f"{BASE}/action-items").json() == [
+            x for x in dashboard_items.json() if x["item_id"] != item["item_id"]
+        ]
+        assert client.post(f"{path}/restore").status_code == 200
+        assert dashboard_item in client.get(f"{BASE}/action-items").json()
         login(client, mallory)
         assert client.get(f"{BASE}/action-items").json() == []
         login(client, alice)

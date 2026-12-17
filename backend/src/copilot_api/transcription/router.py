@@ -632,6 +632,7 @@ async def _minutes_view(
             due_text=item.due_text,
             origin=item.origin,
             review_status=item.review_status,
+            completed=item.completed,
             edited=item.edited,
             needs_review=item.needs_review,
             sources=[
@@ -728,7 +729,13 @@ async def review_item(
     session: SessionDep,
     hooks: HooksDep,
 ) -> api.MinutesView:
-    states = {"confirm": "confirmed", "reject": "rejected", "reopen": "proposed"}
+    states = {
+        "complete": "completed",
+        "restore": "restored",
+        "confirm": "confirmed",
+        "reject": "rejected",
+        "reopen": "proposed",
+    }
     if verdict not in states:
         raise MeetingError(404, "not_found", "Unknown action.")
     repository = repo(session, hooks)

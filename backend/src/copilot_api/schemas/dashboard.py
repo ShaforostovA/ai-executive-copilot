@@ -9,7 +9,14 @@ class DashboardModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class SourcePreferences(DashboardModel):
+    hidden: bool = Field(strict=True)
+    manual_score: int | None = Field(ge=0, le=100, strict=True)
+
+
 class AttentionItem(DashboardModel):
+    hidden: bool = False
+    manual_score: int | None = None
     item_id: UUID
     tenant_id: UUID
     owner_id: UUID

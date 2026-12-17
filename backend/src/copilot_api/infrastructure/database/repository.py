@@ -46,7 +46,10 @@ class PostgresDashboardRepository:
                 SourceMessage.organization_id == organization_id,
                 SourceMessage.owner_id == owner_id,
             )
-            .order_by(AnalysisResult.score.desc(), AnalysisResult.created_at.desc())
+            .order_by(
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score).desc(),
+                AnalysisResult.created_at.desc(),
+            )
         )
         rows = (await self.session.execute(analysis_query)).all()
         items = [
@@ -57,7 +60,9 @@ class PostgresDashboardRepository:
                 source_id=source.id,
                 source_type=source.source_type,
                 source_title=source.title,
-                score=analysis.score,
+                score=analysis.score if source.manual_score is None else source.manual_score,
+                hidden=source.hidden,
+                manual_score=source.manual_score,
                 summary=analysis.summary,
                 importance_reason=analysis.importance_reason,
                 next_step=analysis.next_step,
@@ -307,7 +312,9 @@ class PostgresDashboardRepository:
             source_id=source.id,
             source_type=source.source_type,
             source_title=source.title,
-            score=analysis.score,
+            score=analysis.score if source.manual_score is None else source.manual_score,
+            hidden=source.hidden,
+            manual_score=source.manual_score,
             summary=analysis.summary,
             importance_reason=analysis.importance_reason,
             next_step=analysis.next_step,

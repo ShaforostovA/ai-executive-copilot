@@ -2,12 +2,18 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.database.models import AnalysisResult, SourceMessage
 from copilot_api.schemas.auth import Principal
-from copilot_api.schemas.dashboard import Digest, IntegrationStatus, ServiceStatus, SourceDetail
+from copilot_api.schemas.dashboard import (
+    Digest,
+    IntegrationStatus,
+    ServiceStatus,
+    SourceDetail,
+    SourcePreferences,
+)
 from copilot_api.schemas.errors import ErrorResponse
 from copilot_api.services.dashboard import DashboardService
 from copilot_api.services.dependencies import (
@@ -105,3 +111,22 @@ async def system_services(
             name="Распознавание аудио", mode=speech.provider, setup="FULL, WHISPER_MODEL_DIR"
         ),
     ]
+
+
+@router.put("/dashboard/sources/{source_id}", status_code=204)
+async def preferences(
+    source_id: UUID, body: SourcePreferences, session: Session, principal: PrincipalDependency
+) -> None:
+    result = await session.scalar(
+        update(SourceMessage)
+        .where(
+            SourceMessage.id == source_id,
+            SourceMessage.owner_id == principal.user_id,
+            SourceMessage.organization_id == principal.organization_id,
+        )
+        .values(**body.model_dump())
+        .returning(SourceMessage.id)
+    )
+    if result is None:
+        raise HTTPException(404, "Source not found.")
+    await session.commit()

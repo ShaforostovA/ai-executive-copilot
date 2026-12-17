@@ -21,6 +21,8 @@ def timecode(ms: int) -> str:
 
 
 def _status(item: MinutesItem) -> str:
+    if item.completed:
+        return "выполнено"
     if item.review_status == "confirmed":
         return "подтверждено"
     return "предложено ИИ" if item.origin == "ai" else "добавлено вручную"

@@ -359,6 +359,18 @@ async def test_http_auth_cookie_and_dashboard(db_session: AsyncSession) -> None:
         assert client.get("/api/v1/auth/me").status_code == 200
         dashboard = client.get("/api/v1/dashboard")
         assert dashboard.status_code == 200
+        route = f"/api/v1/dashboard/sources/{source.source_id}"
+        choices = {"hidden": True, "manual_score": 0}
+        assert client.put(route, json={**choices, "manual_score": 101}).status_code == 422
+        assert client.put(f"/api/v1/dashboard/sources/{uuid4()}", json=choices).status_code == 404
+        assert client.put(route, json=choices).status_code == 204
+        item = client.get("/api/v1/dashboard").json()["attention_items"][0]
+        assert item["hidden"] and item["score"] == 0
+        assert client.put(route, json={"hidden": False, "manual_score": None}).status_code == 204
+        assert (
+            client.get("/api/v1/dashboard").json()["attention_items"]
+            == dashboard.json()["attention_items"]
+        )
         services = client.get("/api/v1/system/services")
         assert services.status_code == 200
         assert services.json()[0]["mode"] == "disabled"

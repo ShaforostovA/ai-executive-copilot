@@ -161,6 +161,7 @@ class SourceView(_Model):
 
 
 class ItemView(_Model):
+    completed: bool = False
     item_id: UUID
     kind: Literal["decision", "action_item"]
     text: str

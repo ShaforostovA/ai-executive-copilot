@@ -137,6 +137,7 @@ export interface ItemView {
   due_text: string | null;
   origin: ItemOrigin;
   review_status: ReviewStatus;
+  completed?: boolean;
   edited: boolean;
   needs_review: boolean;
   sources: SourceView[];

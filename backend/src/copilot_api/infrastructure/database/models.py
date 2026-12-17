@@ -84,6 +84,8 @@ class Connection(Base):
 
 
 class SourceMessage(Base):
+    hidden: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
+    manual_score: Mapped[int | None] = mapped_column(Integer)
     __tablename__ = "source_messages"
     __table_args__ = (
         UniqueConstraint(

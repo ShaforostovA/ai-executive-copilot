@@ -352,6 +352,7 @@ class MinutesItem(Base):
     due_date: Mapped[date | None] = mapped_column(Date)
     due_text: Mapped[str | None] = mapped_column(String(120))
     origin: Mapped[str] = mapped_column(String(4), default="ai")
+    completed: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     review_status: Mapped[str] = mapped_column(String(10), default="proposed")
     edited: Mapped[bool] = mapped_column(Boolean, default=False)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -233,6 +233,7 @@ class MeetingRepository:
                 _owned(MinutesItem, owner),
                 _owned(MeetingRecording, owner),
                 MinutesItem.kind == "action_item",
+                MinutesItem.completed.is_(False),
                 MinutesItem.review_status.in_(("proposed", "confirmed")),
             )
             .order_by(
@@ -679,10 +680,16 @@ class MeetingRepository:
         async with self._tx():
             await self._editable_minutes(owner, recording_id)
             item = await self._item(owner, recording_id, item_id)
-            item.review_status = verdict
-            item.confirmed_at = datetime.now(UTC) if verdict == "confirmed" else None
-            if verdict == "confirmed":
-                item.needs_review = False
+            if verdict in ("completed", "restored"):
+                if item.kind != "action_item" or item.review_status != "confirmed":
+                    raise MeetingError(409, "invalid_state", "Confirm the action item first.")
+                item.completed = verdict == "completed"
+            else:
+                item.completed = False
+                item.review_status = verdict
+                item.confirmed_at = datetime.now(UTC) if verdict == "confirmed" else None
+                if verdict == "confirmed":
+                    item.needs_review = False
             await self.hooks.minutes_changed(
                 self.session, owner.organization_id, owner.owner_id, recording_id
             )

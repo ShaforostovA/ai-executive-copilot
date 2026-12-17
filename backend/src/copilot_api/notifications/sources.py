@@ -82,7 +82,7 @@ def _to_item(analysis: AnalysisResult, source: SourceMessage) -> EventItem:
     return EventItem(
         analysis_id=analysis.id,
         source_id=source.id,
-        score=analysis.score,
+        score=(analysis.score if source.manual_score is None else source.manual_score),
         summary=analysis.summary,
         importance_reason=analysis.importance_reason,
         next_step=analysis.next_step,
@@ -104,6 +104,7 @@ def _owner_query(organization_id: UUID, owner_id: UUID):
             AnalysisResult.owner_id == owner_id,
             SourceMessage.organization_id == organization_id,
             SourceMessage.owner_id == owner_id,
+            SourceMessage.hidden.is_(False),
         )
     )
 
@@ -168,10 +169,15 @@ class EventReader:
         limit: int,
         created_since: datetime | None = None,
     ) -> list[EventItem]:
-        query = _owner_query(organization_id, owner_id).where(AnalysisResult.score >= min_score)
+        query = _owner_query(organization_id, owner_id).where(
+            func.coalesce(SourceMessage.manual_score, AnalysisResult.score) >= min_score
+        )
         if created_since is not None:
             query = query.where(AnalysisResult.created_at >= created_since)
-        query = query.order_by(AnalysisResult.score.desc(), AnalysisResult.created_at.desc())
+        query = query.order_by(
+            func.coalesce(SourceMessage.manual_score, AnalysisResult.score).desc(),
+            AnalysisResult.created_at.desc(),
+        )
         rows = (await self.session.execute(query.limit(limit))).all()
         return [_to_item(*row) for row in rows]
 
@@ -186,7 +192,10 @@ class EventReader:
         query = (
             _owner_query(organization_id, owner_id)
             .where(SourceMessage.source_timestamp >= start, SourceMessage.source_timestamp < end)
-            .order_by(AnalysisResult.score.desc(), SourceMessage.source_timestamp.desc())
+            .order_by(
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score).desc(),
+                SourceMessage.source_timestamp.desc(),
+            )
             .limit(limit)
         )
         return [_to_item(*row) for row in (await self.session.execute(query)).all()]
@@ -198,16 +207,19 @@ class EventReader:
         created_since: datetime | None = None,
     ) -> dict[str, int]:
         bands = {
-            "critical": AnalysisResult.score >= 80,
-            "high": and_(AnalysisResult.score >= 60, AnalysisResult.score < 80),
-            "medium": and_(AnalysisResult.score >= 40, AnalysisResult.score < 60),
-            "low": AnalysisResult.score < 40,
+            "critical": func.coalesce(SourceMessage.manual_score, AnalysisResult.score) >= 80,
+            "high": and_(
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score) >= 60,
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score) < 80,
+            ),
+            "medium": and_(
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score) >= 40,
+                func.coalesce(SourceMessage.manual_score, AnalysisResult.score) < 60,
+            ),
+            "low": func.coalesce(SourceMessage.manual_score, AnalysisResult.score) < 40,
         }
         columns = [func.count().filter(condition).label(name) for name, condition in bands.items()]
-        query = select(*columns).where(
-            AnalysisResult.organization_id == organization_id,
-            AnalysisResult.owner_id == owner_id,
-        )
+        query = _owner_query(organization_id, owner_id).with_only_columns(*columns)
         if created_since is not None:
             query = query.where(AnalysisResult.created_at >= created_since)
         row = (await self.session.execute(query)).one()
@@ -371,8 +383,15 @@ class AnalysisNotificationSource:
         source: SourceMessage,
         now: datetime,
     ) -> int:
-        category = analysis_category(analysis.score, source.source_type)
-        if not category_allowed(owner.settings, category, analysis.score):
+        category = analysis_category(
+            (analysis.score if source.manual_score is None else source.manual_score),
+            source.source_type,
+        )
+        if not category_allowed(
+            owner.settings,
+            category,
+            (analysis.score if source.manual_score is None else source.manual_score),
+        ):
             return 0
         if category is NotificationCategory.IMPORTANT_MEETING:
             if source.source_timestamp <= now:
@@ -387,7 +406,11 @@ class AnalysisNotificationSource:
             owner.owner_id,
             category,
             key,
-            {"analysis_id": str(analysis.id), "source_id": str(source.id), "score": analysis.score},
+            {
+                "analysis_id": str(analysis.id),
+                "source_id": str(source.id),
+                "score": (analysis.score if source.manual_score is None else source.manual_score),
+            },
             now,
         )
         return int(created is not None)
