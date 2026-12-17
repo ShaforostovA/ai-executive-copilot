@@ -192,7 +192,7 @@ describe("RecordingUploadForm", () => {
     await user.upload(screen.getByLabelText("Запись встречи"), new File(["RIFF"], "planerka.wav", { type: "audio/wav" }));
     expect(screen.getByLabelText("Название")).toHaveValue("planerka");
     expect(submit).toBeDisabled();
-    await user.click(screen.getByLabelText("Хранить 72 ч для прослушивания"));
+    await user.click(screen.getByLabelText("Хранить 72 часа для прослушивания"));
     expect(screen.getByText(/хранится 72 ч после обработки/)).toBeInTheDocument();
     await user.click(screen.getByLabelText(/согласны на ее расшифровку/));
     await user.click(submit);

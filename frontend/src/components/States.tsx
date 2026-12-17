@@ -3,6 +3,7 @@ export function LoadingState({ label = "Загрузка данных…" }: { l
     <div className="state-panel" role="status" aria-live="polite">
       <span className="spinner" aria-hidden="true" />
       {label}
+      <div className="skeleton" aria-hidden="true" />
     </div>
   );
 }

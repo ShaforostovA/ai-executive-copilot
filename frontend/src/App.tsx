@@ -1,4 +1,5 @@
-import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { useLocation, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { LoadingState } from "./components/States";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -15,6 +16,17 @@ import { SemanticSearchPage } from "./pages/SemanticSearchPage";
 function ProtectedLayout() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const navigation = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const nav = navigation.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && active) {
+      nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [pathname, auth.loading]);
+
   if (auth.loading) return <main className="page-shell"><LoadingState label="Проверяем сессию…" /></main>;
   if (!auth.user) return <Navigate to="/login" replace />;
 
@@ -27,7 +39,7 @@ function ProtectedLayout() {
     <>
       <header className="app-header">
         <a className="brand" href="/">AI Executive Co-pilot</a>
-        <nav className="main-nav" aria-label="Основная навигация">
+        <nav ref={navigation} className="main-nav" aria-label="Основная навигация">
           <NavLink to="/" end>Приоритеты</NavLink>
           <NavLink to="/calendar">Календарь</NavLink>
           <NavLink to="/search">Поиск</NavLink>

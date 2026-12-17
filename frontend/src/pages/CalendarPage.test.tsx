@@ -8,7 +8,7 @@ import { CalendarPage } from "./CalendarPage";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, api: { ...actual.api, calendarEvents: vi.fn() } };
+  return { ...actual, api: { ...actual.api, integrations: vi.fn().mockResolvedValue([]), calendarEvents: vi.fn() } };
 });
 
 const mocked = vi.mocked(api.calendarEvents);
@@ -68,6 +68,6 @@ describe("CalendarPage", () => {
     mocked.mockResolvedValue({ events: [], daily_load: [] });
     render(<CalendarPage />, { wrapper: withAuth(createAuthValue(), ["/calendar"]) });
     expect(await screen.findByText("В выбранном периоде нет событий")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Перейти к интеграциям" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Подключить календарь" })).toBeInTheDocument();
   });
 });

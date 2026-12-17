@@ -190,56 +190,56 @@ export function DashboardPage() {
         ) : null}
       </section>
       {digest && !loading && !error ? (
-        <section className="integrations-panel dashboard-actions" aria-labelledby="dashboard-actions-heading">
-          <div className="section-heading">
-            <h2 id="dashboard-actions-heading">Поручения из встреч</h2>
-            <Link to="/meetings">Все встречи</Link>
-          </div>
-          {actionItems.length === 0 ? (
-            <p className="muted">Предложенных и подтвержденных поручений нет.</p>
-          ) : (
-            <ul className="dashboard-action-list">
-              {actionItems.map((item) => (
-                <li key={item.item_id}>
-                  <div>
-                    <Link to={`/meetings/${item.recording_id}`}>{item.text}</Link>
-                    <p className="muted small">{item.recording_title}</p>
-                  </div>
-                  <div className="dashboard-action-meta">
-                    {item.assignee ? <span>{item.assignee}</span> : <span>Ответственный не указан</span>}
-                    {item.due_date || item.due_text ? (
-                      <time dateTime={item.due_date ?? undefined}>
-                        {item.due_date ? deadlineDate.format(new Date(`${item.due_date}T00:00:00Z`)) : item.due_text}
-                      </time>
-                    ) : <span>Срок не указан</span>}
-                    <span className={`badge ${item.review_status === "confirmed" ? "badge-live" : "badge-demo"}`}>
-                      {item.review_status === "confirmed" ? "Подтверждено" : "Требует подтверждения"}
-                    </span>
-                    {item.mock_transcript ? <span className="badge badge-demo">MOCK</span> : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
-      {digest && !loading && !error ? (
-        <IntegrationList
-          integrations={digest.integrations}
-          yandexControls={findYandexIntegration(digest.integrations) ? (
-            <>
-              <button
-                className="button button-secondary button-small"
-                type="button"
-                onClick={() => void sync.run()}
-                disabled={sync.running}
-              >
-                {sync.running ? "Синхронизация…" : "Синхронизировать"}
-              </button>
-              <SyncStatusMessage state={sync.state} />
-            </>
-          ) : undefined}
-        />
+        <aside className="dashboard-sidebar">
+          <section className="integrations-panel dashboard-actions" aria-labelledby="dashboard-actions-heading">
+            <div className="section-heading">
+              <h2 id="dashboard-actions-heading">Поручения из встреч</h2>
+              <Link to="/meetings">Все встречи</Link>
+            </div>
+            {actionItems.length === 0 ? (
+              <p className="muted">Предложенных и подтвержденных поручений нет.</p>
+            ) : (
+              <ul className="dashboard-action-list">
+                {actionItems.map((item) => (
+                  <li key={item.item_id}>
+                    <div>
+                      <Link to={`/meetings/${item.recording_id}`}>{item.text}</Link>
+                      <p className="muted small">{item.recording_title}</p>
+                    </div>
+                    <div className="dashboard-action-meta">
+                      {item.assignee ? <span>{item.assignee}</span> : <span>Ответственный не указан</span>}
+                      {item.due_date || item.due_text ? (
+                        <time dateTime={item.due_date ?? undefined}>
+                          {item.due_date ? deadlineDate.format(new Date(`${item.due_date}T00:00:00Z`)) : item.due_text}
+                        </time>
+                      ) : <span>Срок не указан</span>}
+                      <span className={`badge ${item.review_status === "confirmed" ? "badge-live" : "badge-demo"}`}>
+                        {item.review_status === "confirmed" ? "Подтверждено" : "Требует подтверждения"}
+                      </span>
+                      {item.mock_transcript ? <span className="badge badge-demo">MOCK</span> : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <IntegrationList
+            integrations={digest.integrations}
+            yandexControls={findYandexIntegration(digest.integrations) ? (
+              <>
+                <button
+                  className="button button-secondary button-small"
+                  type="button"
+                  onClick={() => void sync.run()}
+                  disabled={sync.running}
+                >
+                  {sync.running ? "Синхронизация…" : "Синхронизировать"}
+                </button>
+                <SyncStatusMessage state={sync.state} />
+              </>
+            ) : undefined}
+          />
+        </aside>
       ) : null}
     </div>
   );

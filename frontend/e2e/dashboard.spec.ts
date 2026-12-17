@@ -109,7 +109,7 @@ test("mock Yandex Calendar connects, syncs and renders conflicts", async ({ page
   await page.getByRole("link", { name: "Открыть календарь" }).click();
   // Mock events are relative to UTC and can cross the local midnight boundary.
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await page.getByRole("button", { name: "Вперед" }).click();
+    await page.getByRole("button", { name: "Вперёд" }).click();
     try {
       await expect(page.getByRole("heading", { name: "DEMO: Стратегическая сессия" })).toBeVisible();
       break;

@@ -306,7 +306,7 @@ export function NotificationsPage() {
               ))}
             </select>
           </div>
-          <div className="inline-fields">
+          <div className="digest-row">
             <label className="check-row">
               <input type="checkbox" checked={form.morning_digest_enabled}
                 onChange={(event) => update("morning_digest_enabled", event.target.checked)} disabled={disabled} />
@@ -318,7 +318,7 @@ export function NotificationsPage() {
                 onChange={(event) => update("morning_digest_time", event.target.value)} disabled={disabled || !form.morning_digest_enabled} />
             </div>
           </div>
-          <div className="inline-fields">
+          <div className="digest-row">
             <label className="check-row">
               <input type="checkbox" checked={form.evening_summary_enabled}
                 onChange={(event) => update("evening_summary_enabled", event.target.checked)} disabled={disabled} />

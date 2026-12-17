@@ -69,8 +69,13 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
       ) : null}
       <div className="field">
         <label htmlFor={`${ids}-file`}>Запись встречи</label>
+        <div className="meeting-file">
+          <label className="button button-secondary" htmlFor={`${ids}-file`} aria-hidden="true">Выбрать аудиофайл</label>
+          <span>{file?.name ?? "Файл не выбран"}</span>
+        </div>
         <input
           id={`${ids}-file`}
+          className="visually-hidden"
           type="file"
           accept={capabilities.formats.map((format) => `.${format}`).join(",")}
           onChange={handleFile}
@@ -99,15 +104,17 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
       <fieldset className="field meeting-retention">
         <legend>Хранение аудио</legend>
         {capabilities.retention_options.map((item) => (
-          <label key={item.policy}>
+          <label className="retention-option" key={item.policy}>
             <input
               type="radio"
               name={`${ids}-retention`}
               value={item.policy}
               checked={policy === item.policy}
               onChange={() => setPolicy(item.policy)}
-            />{" "}
-            {item.label}
+            />
+            <span>{item.policy === "keep_for_playback" && item.hours === 72
+              ? "Хранить 72 часа для прослушивания"
+              : item.label}</span>
           </label>
         ))}
         {policy === "custom" ? (

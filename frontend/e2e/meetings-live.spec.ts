@@ -44,7 +44,7 @@ test("upload → queue → worker → minutes → listen to a fragment → delet
 
   await page.getByLabel("Запись встречи").setInputFiles({ name: "synthetic.wav", mimeType: "audio/wav", buffer: syntheticWav(60) });
   await page.getByLabel("Название").fill(title);
-  await page.getByLabel("Хранить 72 ч для прослушивания").check();
+  await page.getByLabel("Хранить 72 часа для прослушивания").check();
   await page.getByLabel(/согласны на ее расшифровку/).check();
   await page.getByRole("button", { name: "Загрузить и расшифровать" }).click();
 
