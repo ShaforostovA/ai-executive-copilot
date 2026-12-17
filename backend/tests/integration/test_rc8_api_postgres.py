@@ -225,7 +225,13 @@ async def test_mock_vertical_slice_with_isolation_and_range(factory, tmp_path) -
             x for x in dashboard_items.json() if x["item_id"] != item["item_id"]
         ]
         assert client.post(f"{path}/restore").status_code == 200
-        assert dashboard_item in client.get(f"{BASE}/action-items").json()
+        restored = next(
+            row
+            for row in client.get(f"{BASE}/action-items").json()
+            if row["item_id"] == item["item_id"]
+        )
+        assert restored["updated_at"] >= dashboard_item["updated_at"]
+        assert {**dashboard_item, "updated_at": restored["updated_at"]} == restored
         login(client, mallory)
         assert client.get(f"{BASE}/action-items").json() == []
         login(client, alice)

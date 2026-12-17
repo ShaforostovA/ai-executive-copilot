@@ -345,3 +345,11 @@ button[aria-busy="true"] { cursor: progress; }
   button, .button { transition: none; }
   .skeleton { animation: none; }
 }
+
+.planner { margin: 12px 0; overflow-wrap: anywhere; }
+.planner summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
+.planner fieldset { display: grid; min-width: 0; gap: 12px; border: 0; padding: 12px; }
+.planner-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.planner label { display: grid; gap: 4px; min-width: 0; }
+.planner :is(input, select) { width: 100%; min-width: 0; }
+.planner .button { white-space: normal; }

@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     calendar_default_timezone: str = "Europe/Moscow"
     calendar_sync_past_days: int = Field(default=7, ge=0, le=30)
     calendar_sync_future_days: int = Field(default=60, ge=1, le=366)
+    calendar_write_enabled: bool = False
     calendar_auto_sync_enabled: bool = False
     calendar_auto_sync_interval_seconds: int = Field(default=300, ge=30, le=86400)
     calendar_auto_sync_max_concurrent: int = Field(default=2, ge=1, le=4)

@@ -556,6 +556,20 @@ class CalendarService:
     ) -> CalendarEventsResponse:
         return await read_calendar_events(self.session, principal, start, end, now, selected_only)
 
+    async def planning_calendars(self, principal: Principal):
+        connection = await self._connection(principal)
+        if connection is None or connection.last_sync_at is None:
+            raise CalendarIntegrationError("Sync required.")
+        credential = await self._credential(connection)
+        selected = [
+            _collection_info(c).model_copy(update={"sync_token": None})
+            for c in await self._collections(connection)
+            if c.selected
+        ]
+        if not selected or credential is None:
+            raise CalendarIntegrationError("Selection required.")
+        return connection, credential, selected
+
     async def _connection(self, principal: Principal) -> Connection | None:
         return (
             await self.session.execute(

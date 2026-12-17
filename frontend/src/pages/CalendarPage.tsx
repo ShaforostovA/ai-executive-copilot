@@ -1,4 +1,5 @@
 import { useRef, useEffect, useMemo, useState } from "react";
+import { Planner } from "../components/Planner";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorState, LoadingState } from "../components/States";
@@ -167,6 +168,7 @@ export function CalendarPage() {
         </label>
       </section>
 
+      <Planner />
       {view === "week" && (
         <div className="calendar-scroll">
           <button type="button" className="button button-secondary" onClick={() => grid.current?.scrollBy({ left: -262 })}>← Колонки</button>

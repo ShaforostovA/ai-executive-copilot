@@ -5,6 +5,7 @@ from urllib.parse import quote, urljoin, urlsplit
 from xml.sax.saxutils import escape
 
 import httpx
+from icalendar import Calendar, Event
 
 from copilot_api.infrastructure.calendar.ical import parse_calendar_events
 from copilot_api.infrastructure.calendar.models import (
@@ -221,6 +222,80 @@ class YandexCalDAVClient(CalendarProvider):
             sync_tokens={calendar.calendar_id: sync_token},
             full_sync_calendar_ids={calendar.calendar_id} if full_sync else set(),
         )
+
+    async def create_once(self, username, password, target, uid, title, start, end, verify):
+        """One conditional PUT only. Reconcile timeouts and replays by reading the same UID."""
+        href = _safe_url(self.base_url, target.href)
+        resource = _safe_url(self.base_url, href.rstrip("/") + "/" + quote(uid, safe="") + ".ics")
+        auth = (username, password)
+
+        async def read():
+            response = await self._client.get(
+                resource, auth=auth, timeout=self.timeout_seconds, follow_redirects=False
+            )
+            if response.status_code == 404:
+                return False
+            if response.status_code != 200 or len(response.content) > _MAX_RESPONSE_BYTES:
+                raise CalendarResponseError("Cannot verify resource.")
+            events = parse_calendar_events(
+                response.text, target, resource, None, start, end, self.default_timezone
+            )
+            if (
+                len(events) != 1
+                or (events[0].uid, events[0].summary, events[0].start_at, events[0].end_at)
+                != (uid, title, start, end)
+                or events[0].status == "CANCELLED"
+            ):
+                raise CalendarResponseError("Calendar UID does not match the confirmed event.")
+            return True
+
+        try:
+            if await read():
+                return
+            permissions = await self._request(
+                "PROPFIND",
+                href,
+                username,
+                password,
+                '<d:propfind xmlns:d="DAV:"><d:prop><d:current-user-privilege-set/></d:prop></d:propfind>',
+                "0",
+            )
+            root = _parse_xml(permissions.content)
+            if not any(
+                root.find(".//d:current-user-privilege-set/d:privilege/d:" + key, _NAMESPACES)
+                is not None
+                for key in ("bind", "write", "all")
+            ):
+                raise CalendarAuthenticationError("Calendar does not grant create permission.")
+            await verify()
+            calendar = Calendar()
+            calendar.add("prodid", "-//AI Executive Co-pilot//EN")
+            calendar.add("version", "2.0")
+            event = Event()
+            event.add("uid", uid)
+            event.add("dtstamp", datetime.now(UTC))
+            event.add("dtstart", start)
+            event.add("dtend", end)
+            event.add("summary", title)
+            calendar.add_component(event)
+            try:
+                response = await self._client.put(
+                    resource,
+                    auth=auth,
+                    headers={"Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*"},
+                    content=calendar.to_ical(),
+                    timeout=self.timeout_seconds,
+                    follow_redirects=False,
+                )
+                if response.status_code not in (200, 201, 204, 412):
+                    raise CalendarResponseError("Calendar did not acknowledge creation.")
+            except httpx.RequestError:
+                # The server may have committed the PUT. Never retry a write here.
+                pass
+            if not await read():
+                raise CalendarResponseError("Calendar creation not confirmed.")
+        except httpx.RequestError as exc:
+            raise CalendarNetworkError("Cannot confirm remote event.") from exc
 
     async def _request(
         self,

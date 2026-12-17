@@ -5,6 +5,7 @@ from copilot_api.routers.assistant import router as assistant_router
 from copilot_api.routers.auth import router as auth_router
 from copilot_api.routers.calendar import calendar_router, integration_router
 from copilot_api.routers.dashboard import router as dashboard_router
+from copilot_api.routers.planner import planner_router
 from copilot_api.routers.semantic import router as semantic_router
 from copilot_api.routers.workflow import router as workflow_router
 from copilot_api.routers.yandex import router as yandex_router
@@ -18,6 +19,7 @@ api_v1_router.include_router(workflow_router)
 api_v1_router.include_router(yandex_router)
 api_v1_router.include_router(integration_router)
 api_v1_router.include_router(calendar_router)
+api_v1_router.include_router(planner_router)
 api_v1_router.include_router(semantic_router)
 api_v1_router.include_router(assistant_router)
 api_v1_router.include_router(telegram_router)

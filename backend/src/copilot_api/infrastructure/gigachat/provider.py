@@ -132,6 +132,30 @@ class GigaChatProvider(AnalysisProvider):
             self._token_expires_at = float(token.expires_at)
             return self._access_token
 
+    async def structured_reply(self, instruction: str, prompt: str, schema: dict) -> str:
+        token = await self._get_access_token()
+        if self._completion_limiter is not None:
+            await asyncio.to_thread(self._completion_limiter.consume)
+        response = await self._post(
+            str(self.settings.gigachat_chat_url),
+            headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+            json_payload={
+                "model": self.settings.gigachat_model,
+                "temperature": 0,
+                "max_tokens": self.settings.gigachat_max_tokens,
+                "messages": [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_schema", "schema": schema, "strict": True},
+            },
+        )
+        self._raise_for_status(response)
+        try:
+            return CompletionResponse.model_validate(response.json()).choices[0].message.content
+        except (ValueError, IndexError) as exc:
+            raise GigaChatResponseError("Invalid structured response.") from exc
+
     async def _request_completion(
         self,
         source: SourceDetail,
