@@ -1,4 +1,4 @@
-"""Telegram bot commands and long-polling runner (private chats only).
+"""Telegram bot commands and long-polling runner with opt-in text imports.
 
 Every command re-resolves the ACTIVE link by Telegram user id and checks that the chat is the
 linked private chat; data is always read with the linked organization/owner filters.
@@ -36,6 +36,7 @@ from copilot_api.notifications.settings_service import (
     NotificationSettingsUpdate,
 )
 from copilot_api.notifications.sources import EventReader
+from copilot_api.telegram.intake import MessageIntake
 from copilot_api.telegram.linking import TelegramLinkService
 from copilot_api.telegram.messages import (
     HELP_TEXT,
@@ -96,12 +97,14 @@ class BotService:
         transport: TelegramTransport,
         settings: TelegramSettings,
         *,
+        intake: MessageIntake | None = None,
         calendar: CalendarFeed | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.session_factory = session_factory
         self.transport = transport
         self.settings = settings
+        self.intake = intake
         self.calendar = calendar or default_calendar_feed()
         self.clock = clock
         self.start_limiter = SlidingWindowRateLimiter(
@@ -120,6 +123,22 @@ class BotService:
         text_value = message.get("text")
         chat = message.get("chat") or {}
         sender = message.get("from") or {}
+        if sender.get("is_bot"):
+            return
+        if (
+            self.intake
+            and isinstance(text_value, str)
+            and (
+                not text_value.startswith("/")
+                or message.get("forward_origin")
+                or text_value.split("@", 1)[0].lower() in ("/import_on", "/import_off")
+            )
+        ):
+            async with self.session_factory() as session:
+                result = await self.intake.accept(session, message)
+            if result:
+                await self._send(chat["id"], Reply(result))
+            return
         if (
             not isinstance(text_value, str)
             or not text_value.startswith("/")
@@ -131,7 +150,7 @@ class BotService:
         command, _, argument = text_value.partition(" ")
         command = command[1:].split("@", 1)[0].lower()
         if chat.get("type") != "private":
-            # Groups and channels are not supported; reply only to explicit commands.
+            # Never render an owner-specific command response in a group.
             await self._send(chat["id"], Reply(PRIVATE_ONLY_TEXT))
             return
         reply = await self.execute(

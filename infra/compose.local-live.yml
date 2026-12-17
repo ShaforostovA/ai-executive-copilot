@@ -1,4 +1,7 @@
 services:
+  telegram:
+    environment:
+      COPILOT_SEMANTIC_ENABLED: ${FULL:-false}
   api:
     environment:
       COPILOT_SESSION_COOKIE_NAME: copilot_live

@@ -194,6 +194,8 @@ def _relevant_document(question: str, document: AssistantContextDocument) -> boo
     ):
         return False
     source_type = document.source_type
+    if "telegram" in query or "телеграм" in query:
+        return source_type == "telegram"
     if any(token in query for token in ("письм", "почт")):
         return source_type in {"email", "synthetic", "yandex_email"}
     if any(token in query for token in ("встреч", "расписан", "календар", "конфликт", "пересек")):

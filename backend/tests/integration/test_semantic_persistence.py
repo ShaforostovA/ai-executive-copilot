@@ -674,7 +674,7 @@ async def test_rc6_downgrade_upgrade_preserves_business_data(
     ).one()
     assert row == expected
     assert await db_session.scalar(text("SELECT version_num FROM alembic_version")) == (
-        "v1_20261217_0001"
+        "v1_20261217_0002"
     )
 
 

@@ -12,6 +12,7 @@ class SemanticApiModel(BaseModel):
 
 
 class SemanticSourceType(StrEnum):
+    TELEGRAM = "telegram"
     EMAIL = "email"
     SYNTHETIC = "synthetic"
     YANDEX_EMAIL = "yandex_email"
@@ -38,7 +39,7 @@ class SemanticIndexResponse(SemanticApiModel):
 
 class SemanticSearchRequest(SemanticApiModel):
     query: str = Field(min_length=1, max_length=2000)
-    source_types: set[SemanticSourceType] = Field(default_factory=set, max_length=8)
+    source_types: set[SemanticSourceType] = Field(default_factory=set, max_length=9)
     limit: int = Field(default=5, ge=1, le=20)
 
     @field_validator("query")

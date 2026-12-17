@@ -47,6 +47,7 @@ class TelegramLinkToken(Base):
 
 
 class TelegramLink(Base):
+    import_chats: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     __tablename__ = "telegram_links"
     __table_args__ = (
         Index(

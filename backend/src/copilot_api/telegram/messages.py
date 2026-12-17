@@ -6,6 +6,8 @@ from copilot_api.telegram.linking import StartOutcome
 
 HELP_TEXT = (
     "<b>AI Executive Co-pilot</b> — уведомления и сводки из вашего рабочего пространства.\n\n"
+    "/import_on — разрешить сохранение текста и анализ AI для этого чата\n"
+    "/import_off — прекратить импорт\n"
     "/status — состояние подключения и интеграций\n"
     "/important — самые важные события\n"
     "/summary — краткая сводка\n"

@@ -13,6 +13,7 @@ from copilot_api.schemas.dashboard import SourceDetail
 
 INDEXABLE_SOURCE_TYPES = frozenset(
     {
+        "telegram",
         "email",
         "synthetic",
         "yandex_email",

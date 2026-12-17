@@ -104,6 +104,7 @@ export function SemanticSearchPage() {
           <select value={sourceType} onChange={(event) => setSourceType(event.target.value as typeof sourceType)}>
             <option value="all">Все источники</option>
             <option value="yandex_email">Яндекс Почта</option>
+            <option value="telegram">Telegram</option>
             <option value="yandex_calendar">Яндекс Календарь</option>
             <option value="email">Демонстрационное письмо</option>
             <option value="transcript_segment">Фрагмент транскрипции</option>

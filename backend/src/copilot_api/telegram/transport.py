@@ -133,6 +133,8 @@ class TelegramTransport(Protocol):
 
     async def get_updates(self, offset: int | None, timeout: int) -> list[dict[str, Any]]: ...
 
+    async def is_chat_admin(self, chat_id: int, user_id: int) -> bool: ...
+
     async def get_me(self) -> dict[str, Any]: ...
 
     async def set_my_commands(self, commands: list[tuple[str, str]]) -> None: ...
@@ -271,6 +273,10 @@ class HttpTelegramTransport:
         result = await self._call("getUpdates", payload, timeout=timeout + self._timeout)
         return list(result or [])
 
+    async def is_chat_admin(self, chat_id: int, user_id: int) -> bool:
+        result = await self._call("getChatMember", {"chat_id": chat_id, "user_id": user_id})
+        return result.get("status") in ("administrator", "creator")
+
     async def get_me(self) -> dict[str, Any]:
         return dict(await self._call("getMe", {}))
 
@@ -291,6 +297,9 @@ class MockOutgoing:
 
 
 class MockTelegramTransport:
+    async def is_chat_admin(self, chat_id: int, user_id: int) -> bool:
+        return False
+
     """Records outgoing messages instead of calling Telegram.
 
     `failures` lets tests script errors: each `send_message` pops the next item and raises it

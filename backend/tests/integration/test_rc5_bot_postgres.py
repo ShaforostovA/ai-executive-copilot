@@ -209,3 +209,82 @@ async def test_poller_persists_offset_and_survives_bad_updates(
     await poller.save_offset(5)  # offsets never move backwards
     assert await poller.load_offset() == 13
     await engine.dispose()
+
+
+async def test_opt_in_import_is_owner_scoped_and_idempotent(session_factory):
+    from uuid import uuid4
+
+    from copilot_api.core.config import Settings
+    from copilot_api.infrastructure.database.repository import PostgresDashboardRepository
+    from copilot_api.schemas.common import DataOrigin
+    from copilot_api.schemas.dashboard import AttentionItem
+    from copilot_api.telegram.intake import MessageIntake
+
+    class Provider:
+        synthetic_only = True
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def analyze(self, source):
+            return AttentionItem(
+                item_id=uuid4(),
+                tenant_id=source.tenant_id,
+                owner_id=source.owner_id,
+                source_id=source.source_id,
+                score=90,
+                summary="marker",
+                importance_reason="test",
+                next_step="review",
+                source_timestamp=source.source_timestamp,
+                data_origin=DataOrigin.DEMO,
+            )
+
+    owner = await create_owner(session_factory)
+    bot, transport = await linked_bot(session_factory, owner)
+    bot.intake = MessageIntake(
+        Settings(_env_file=None, gigachat_enabled=True),
+        transport,
+        "mock",
+        provider_factory=lambda _: Provider(),
+    )
+
+    async def send(value, index, group=False):
+        update = message(
+            value,
+            chat=-20 if group else USER,
+            chat_type="group" if group else "private",
+            update_id=index,
+        )
+        update["message"]["date"] = 1800000000
+        await bot.handle_update(update)
+
+    await send("ignored", 1)
+    await send("/import_on", 2)
+    await send("marker", 3)
+    await send("marker", 3)
+    await send("/import_off", 4)
+    await send("ignored", 5)
+    await send("/import_on", 6, True)
+    await send("ignored", 7, True)
+
+    async def admin(chat, user):
+        return chat == -20 and user == USER
+
+    transport.is_chat_admin = admin
+    await send("/import_on", 8, True)
+    await send("group marker", 9, True)
+    await send("/import_off", 10, True)
+    await send("ignored", 11, True)
+    async with session_factory() as session:
+        repo = PostgresDashboardRepository(session)
+        digest = await repo.get_current_digest(owner.organization_id, owner.user_id)
+        assert len(digest.attention_items) == 2
+        assert all(
+            i.source_type == "telegram" and i.data_origin == DataOrigin.DEMO
+            for i in digest.attention_items
+        )
+        assert not (await repo.get_current_digest(owner.organization_id, uuid4())).attention_items

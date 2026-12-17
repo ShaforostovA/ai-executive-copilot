@@ -13,6 +13,7 @@ from copilot_api.infrastructure.database.engine import (
 )
 from copilot_api.notifications.worker import NotificationDispatcher, NotificationWorker
 from copilot_api.telegram.bot import BOT_COMMANDS, BotService, TelegramPoller
+from copilot_api.telegram.intake import MessageIntake
 from copilot_api.telegram.settings import ensure_allowed_for_environment, get_telegram_settings
 from copilot_api.telegram.transport import (
     HttpTelegramTransport,
@@ -50,7 +51,12 @@ async def run(mode: str) -> int:
                     await transport.set_my_commands(BOT_COMMANDS)
                 except TelegramError as error:
                     logger.warning("setMyCommands failed: %s", type(error).__name__)
-            bot = BotService(session_factory, transport, telegram)
+            bot = BotService(
+                session_factory,
+                transport,
+                telegram,
+                intake=MessageIntake(core, transport, telegram.transport, telegram.bot_username),
+            )
             poller = TelegramPoller(engine, session_factory, transport, bot, telegram)
             if telegram.transport == "live":
                 tasks.append(asyncio.create_task(poller.run_forever(), name="telegram-poller"))

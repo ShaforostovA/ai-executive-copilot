@@ -189,6 +189,7 @@ export type SemanticSourceType =
   | "email"
   | "synthetic"
   | "yandex_email"
+  | "telegram"
   | "yandex_calendar"
   | "transcript_segment"
   | "meeting_minutes"
