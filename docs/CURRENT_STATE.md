@@ -1,5 +1,9 @@
 # Фактическое состояние проекта
 
+## MR !50 · 17.12.2026
+
+Исправлен запуск [локального демо](LOCAL_DEMO.md) из чистой Windows PowerShell 5.1. На 039616c при занятом порте Compose читал переменные PostgreSQL до их установки. Проверены конфликт порта, повторное использование своего PostgreSQL, запуск после остановки, сохранность данных и изоляция от чужих контейнеров. Итоговый SHA и контрольные суммы поставки приведены в [MR !50](https://gitlab.com/ai-executive-copilot-team/ai-executive-copilot/-/merge_requests/50).
+
 ## v1.0.0-rc.1 · 16.12.2026
 
 **LOCAL PASS / CI BLOCKED**. Linux 437 passed, 2 skipped, Vitest 122, Playwright 32. Проверены PostgreSQL 17, Qdrant и mock-интеграции. GitLab job secret_detection в pipeline 3209610832 остановлен по ci_quota_exceeded. Облачный CI, внешняя приёмка и развёртывание остаются открытыми.

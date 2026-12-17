@@ -7,12 +7,16 @@
 Из корня репозитория в Windows PowerShell:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Start-LocalDemo.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Start-LocalDemo.ps1 -PostgresPort 55435
 ```
+
+В примере выбран порт 55435. Без параметра скрипт использует 55432. Если порт занят другим проектом, выберите свободный. Для запуска без открытия браузера добавьте `-NoOpen`. Вручную задавать POSTGRES_USER, POSTGRES_DB, POSTGRES_PASSWORD или создавать .env не требуется.
+
+Оба скрипта загружают `LocalDemoCompose.ps1` до первой команды Docker. Он задаёт синтетические параметры, проект и абсолютные пути к обоим файлам Compose. Для этого процесса Compose не загружает .env по умолчанию и не использует унаследованный COMPOSE_ENV_FILES. Ошибки Docker остаются видимыми в stderr.
 
 Launcher:
 
-- создает отдельный Compose project `copilot-local-demo` и публикует PostgreSQL только на `127.0.0.1:55432`; если порт занят, используйте `-PostgresPort 55435` (или другой свободный), не останавливая чужие контейнеры;
+- создает отдельный Compose project `copilot-local-demo` и публикует PostgreSQL на 127.0.0.1 с выбранным портом. Уже запущенный PostgreSQL демо используется повторно только при совпадении привязки порта;
 - применяет Alembic migrations и создает synthetic user;
 - запускает FastAPI на `127.0.0.1:8000` с mock IMAP/GigaChat, PostgreSQL semantic outbox/worker и in-memory mock vector store;
 - запускает telegram-service и отдельный mock transcription worker; внешние Telegram/STT API не вызываются;
@@ -41,6 +45,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\infra\scripts\Stop-Loc
 ```
 
 Команда останавливает только backend/frontend/telegram/transcription processes из `.local-demo/*.pid` и выполняет Compose `down` **без `-v`**. Named PostgreSQL volume сохраняется; повторный запуск восстанавливает локальные данные и assistant history.
+
+## Проверка перезапуска
+
+1. Откройте приложение, войдите и запомните сохранённый диалог или письмо. Убедитесь, что `(Invoke-RestMethod http://127.0.0.1:8000/readyz).status` возвращает `ready`.
+2. Повторный запуск при работающем демо корректно отклоняется из-за занятого порта API. Для перезапуска выполните команду остановки выше.
+3. В новой PowerShell повторите запуск с тем же портом, проверьте доступность прежних данных и остановите демо. Том `copilot-local-demo_pg_data` сохраняется.
 
 ## Диагностика
 

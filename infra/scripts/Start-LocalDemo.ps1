@@ -12,11 +12,7 @@ $Frontend = Join-Path $Root "frontend"
 $StateDirectory = Join-Path $Root ".local-demo"
 $Python = Join-Path $Backend ".venv/Scripts/python.exe"
 $DatabaseUrl = "postgresql+asyncpg://copilot_local_demo:local_demo_postgres_only@127.0.0.1:${PostgresPort}/copilot_local_demo" # gitleaks:allow
-$ComposeArguments = @(
-    "compose", "-p", "copilot-local-demo",
-    "-f", (Join-Path $Root "infra/compose.dev.yml"),
-    "-f", (Join-Path $Root "infra/compose.local-demo.yml")
-)
+. (Join-Path $PSScriptRoot "LocalDemoCompose.ps1") -PostgresPort $PostgresPort
 
 function Test-LocalPort([int]$Port) {
     $client = [System.Net.Sockets.TcpClient]::new()
@@ -43,17 +39,19 @@ foreach ($endpoint in @(@("Backend", 8000), @("Frontend", 5173))) {
     }
 }
 if (Test-LocalPort $PostgresPort) {
-    $existing = & docker @ComposeArguments ps --status running -q postgres 2>$null
-    if (-not $existing) {
+    $existing = & docker @ComposeArguments ps --status running -q postgres
+    if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed to query local PostgreSQL." }
+    $binding = $null
+    if ($existing) {
+        $binding = & docker @ComposeArguments port postgres 5432
+        if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed to inspect local PostgreSQL port." }
+    }
+    if ($binding -ne "127.0.0.1:$PostgresPort") {
         throw "PostgreSQL port $PostgresPort is already in use. Choose another port with -PostgresPort; do not stop other projects."
     }
 }
 
 New-Item -ItemType Directory -Force -Path $StateDirectory | Out-Null
-$env:POSTGRES_USER = "copilot_local_demo"
-$env:POSTGRES_DB = "copilot_local_demo"
-$env:POSTGRES_PASSWORD = "local_demo_postgres_only"
-$env:COPILOT_LOCAL_POSTGRES_PORT = "$PostgresPort"
 $env:COPILOT_DATABASE_URL = $DatabaseUrl
 $env:COPILOT_ENVIRONMENT = "development"
 $env:COPILOT_USE_DEMO_REPOSITORY = "false"
@@ -87,7 +85,7 @@ if (-not (Test-Path $Python)) {
     & py -3.13 -m venv (Join-Path $Backend ".venv")
     if ($LASTEXITCODE -ne 0) { throw "Python 3.13 virtual environment creation failed." }
 }
-& $Python -c "import copilot_api" 2>$null
+& $Python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('copilot_api') is None)"
 if ($LASTEXITCODE -ne 0) {
     & $Python -m pip install --disable-pip-version-check -e "${Backend}[dev]" -c (Join-Path $Backend "requirements.lock")
     if ($LASTEXITCODE -ne 0) { throw "Backend dependency installation failed." }
@@ -95,7 +93,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $ready = $false
 for ($attempt = 0; $attempt -lt 45; $attempt++) {
-    & docker @ComposeArguments exec -T postgres pg_isready -U $env:POSTGRES_USER -d $env:POSTGRES_DB *> $null
+    & docker @ComposeArguments exec -T postgres pg_isready -U $env:POSTGRES_USER -d $env:POSTGRES_DB | Out-Null
     if ($LASTEXITCODE -eq 0) {
         $ready = $true
         break
