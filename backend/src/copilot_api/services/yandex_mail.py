@@ -87,6 +87,7 @@ class YandexMailService:
             )
             self.session.add(connection)
             await self.session.flush()
+        connection.data_origin = self.data_origin.value
         connection.provider_account_id = email.strip().lower()
         connection.folder = folder
         connection.sync_cursor = None

@@ -12,6 +12,7 @@ vi.mock("../lib/api", async (importOriginal) => {
     ...actual,
     api: {
       ...actual.api,
+      services: vi.fn(),
       integrations: vi.fn(),
       connectYandex: vi.fn(),
       verifyYandex: vi.fn(),
@@ -56,6 +57,7 @@ function renderPage(auth = createAuthValue()) {
 }
 
 beforeEach(() => {
+  mocked.services.mockResolvedValue([]);
   mocked.dashboard.mockResolvedValue(digest);
   mocked.yandexScheduler.mockResolvedValue({
     enabled: false,

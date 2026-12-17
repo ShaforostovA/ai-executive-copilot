@@ -56,3 +56,10 @@ class Digest(DashboardModel):
     attention_items: list[AttentionItem]
     integrations: list[IntegrationStatus]
     data_origin: DataOrigin
+
+
+class ServiceStatus(DashboardModel):
+    name: str
+    mode: str
+    setup: str
+    last_success: AwareDatetime | None = None

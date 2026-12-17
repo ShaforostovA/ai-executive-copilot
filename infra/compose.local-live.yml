@@ -1,0 +1,18 @@
+services:
+  api:
+    environment:
+      COPILOT_SESSION_COOKIE_NAME: copilot_live
+      COPILOT_YANDEX_AUTO_SYNC_ENABLED: ${MAIL_SYNC:-false}
+      COPILOT_CALENDAR_AUTO_SYNC_ENABLED: ${CALENDAR_SYNC:-false}
+      COPILOT_CALENDAR_WRITE_ENABLED: ${CALENDAR_WRITE:-false}
+      COPILOT_TRUSTED_PROXY_IPS: 172.31.246.0/24
+  caddy:
+    ports: !override
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
+networks:
+  default:
+    ipam:
+      config: !override
+        - subnet: 172.31.246.0/24

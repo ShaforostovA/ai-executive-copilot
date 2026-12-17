@@ -65,7 +65,10 @@ class AnalysisWorkflowService:
             self.daily_limit,
         )
         analysis = await self.provider.analyze(stored_source)
-        if analysis.data_origin is not DataOrigin.LIVE:
+        if analysis.data_origin is not DataOrigin.LIVE and not (
+            stored_source.data_origin is DataOrigin.DEMO
+            and getattr(self.provider, "synthetic_only", False)
+        ):
             raise AnalysisWorkflowError("Analysis provider returned a non-live result.")
         analysis = analysis.model_copy(
             update={

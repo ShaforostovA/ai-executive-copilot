@@ -1,0 +1,8 @@
+{
+    auto_https disable_redirects
+    local_certs
+}
+localhost {
+    tls internal
+    reverse_proxy frontend:80
+}

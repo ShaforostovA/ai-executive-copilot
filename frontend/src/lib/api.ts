@@ -95,6 +95,7 @@ function putJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
+  services: () => request<{ name: string; mode: string; setup: string; last_success: string | null }[]>("/api/v1/system/services"),
   me: () => request<Principal>("/api/v1/auth/me"),
   login: (credentials: LoginCredentials) => postJson<Principal>("/api/v1/auth/login", credentials),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),

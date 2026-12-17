@@ -59,6 +59,8 @@ class MockIMAPClient:
 
 
 class MockAnalysisProvider:
+    synthetic_only = True
+
     async def analyze(self, source: SourceDetail) -> AttentionItem:
         return AttentionItem(
             item_id=uuid4(),
@@ -70,7 +72,7 @@ class MockAnalysisProvider:
             importance_reason="Mock deadline requires executive review.",
             next_step="Review the mock invoice and approve the next action.",
             source_timestamp=source.source_timestamp,
-            data_origin=DataOrigin.LIVE,
+            data_origin=DataOrigin.DEMO,
         )
 
 

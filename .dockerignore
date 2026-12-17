@@ -21,3 +21,6 @@ backups
 .release-smoke
 .live-acceptance
 .local-demo
+
+.local-live
+CODEX_MVP_ACCEPTANCE.md

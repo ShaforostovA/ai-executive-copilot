@@ -12,7 +12,7 @@ import {
 } from "../lib/integrations";
 import type { OperationErrorView } from "../lib/integrations";
 import { useYandexSync } from "../integrations/useYandexSync";
-import { LoadingState } from "../components/States";
+import { ErrorState, LoadingState } from "../components/States";
 import { OperationError } from "../components/OperationError";
 import { OriginBadge } from "../components/OriginBadge";
 import { SyncStatusMessage } from "../components/SyncStatusMessage";
@@ -356,6 +356,7 @@ export function IntegrationsPage() {
 
       <YandexCalendarIntegration integration={calendarIntegration} />
       <TelegramIntegrationCard />
+      <ServicePanel />
 
       {others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">
@@ -378,4 +379,28 @@ export function IntegrationsPage() {
       ) : null}
     </div>
   );
+}
+
+function ServicePanel() {
+  const [services, setServices] = useState<Awaited<ReturnType<typeof api.services>>>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api.services().then((rows) => { if (active) setServices(rows); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  return <section className="integrations-panel" aria-label="Системные сервисы">
+    <h2>Системные сервисы</h2>
+    <p>Параметры меняет администратор. Настройка не подтверждает доступность сервиса.</p>
+    {failed ? <ErrorState message="Состояние сервисов недоступно" onRetry={() => {
+      setFailed(false); setAttempt((n) => n + 1);
+    }} /> : services ? <ul className="integration-list">
+      {services.map((row) => <li key={row.name}><div><strong>{row.name}</strong>
+        <p>{row.mode === "disabled" ? "Отключено" : row.mode === "mock" ? "MOCK" : "Настроено"}
+          {" · "}{row.last_success ? "Последний анализ " + new Date(row.last_success).toLocaleString("ru") : "Нет подтверждения работы"}</p>
+        <small>Настройка · {row.setup}</small></div></li>)}
+    </ul> : <LoadingState />}
+  </section>;
 }

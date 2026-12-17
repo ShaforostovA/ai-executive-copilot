@@ -86,7 +86,7 @@ class PostgresDashboardRepository:
             integrations=integrations,
             data_origin=(
                 DataOrigin.DEMO
-                if origins and all(origin is DataOrigin.DEMO for origin in origins)
+                if any(origin is DataOrigin.DEMO for origin in origins)
                 else DataOrigin.LIVE
             ),
         )
@@ -166,6 +166,9 @@ class PostgresDashboardRepository:
                     )
                 )
             ).scalar_one()
+            # Replaying a known synthetic fixture must never upgrade its provenance to LIVE.
+            if source.data_origin is DataOrigin.DEMO:
+                existing.data_origin = DataOrigin.DEMO.value
             if self.semantic_hooks is not None:
                 await self.semantic_hooks.source_upsert(
                     self.session,

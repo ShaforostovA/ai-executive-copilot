@@ -53,3 +53,5 @@ redis_data/
 **/recordings/
 # office temp files
 ~$*.docx
+
+.local-live/

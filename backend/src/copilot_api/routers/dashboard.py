@@ -1,13 +1,21 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from copilot_api.infrastructure.database.models import AnalysisResult, SourceMessage
 from copilot_api.schemas.auth import Principal
-from copilot_api.schemas.dashboard import Digest, IntegrationStatus, SourceDetail
+from copilot_api.schemas.dashboard import Digest, IntegrationStatus, ServiceStatus, SourceDetail
 from copilot_api.schemas.errors import ErrorResponse
 from copilot_api.services.dashboard import DashboardService
-from copilot_api.services.dependencies import get_current_principal, get_dashboard_service
+from copilot_api.services.dependencies import (
+    get_current_principal,
+    get_dashboard_service,
+    get_db_session,
+)
+from copilot_api.transcription.router import get_settings as speech_settings
 
 router = APIRouter(tags=["dashboard"])
 DashboardServiceDependency = Annotated[DashboardService, Depends(get_dashboard_service)]
@@ -48,3 +56,52 @@ async def get_source(
     if source is None:
         raise HTTPException(status_code=404, detail="Source not found.")
     return source
+
+
+Session = Annotated[AsyncSession, Depends(get_db_session)]
+
+
+@router.get("/system/services")
+async def system_services(
+    request: Request, principal: PrincipalDependency, session: Session
+) -> list[ServiceStatus]:
+    settings = request.app.state.settings
+    speech = speech_settings(request)
+    last = None
+    enabled = settings.gigachat_enabled and bool(settings.gigachat_credentials)
+    if enabled and not settings.use_demo_repository:
+        last = await session.scalar(
+            select(func.max(AnalysisResult.created_at))
+            .join(SourceMessage, SourceMessage.id == AnalysisResult.source_message_id)
+            .where(
+                AnalysisResult.owner_id == principal.user_id,
+                AnalysisResult.organization_id == principal.organization_id,
+                SourceMessage.data_origin == "LIVE",
+                AnalysisResult.data_origin == "LIVE",
+            )
+        )
+    return [
+        ServiceStatus(
+            name="GigaChat",
+            mode="configured" if enabled else "disabled",
+            setup="GIGACHAT_ENABLED, GIGACHAT_CREDENTIALS",
+            last_success=last,
+        ),
+        ServiceStatus(
+            name="Qdrant",
+            mode="mock"
+            if settings.semantic_use_mock_providers
+            else ("configured" if settings.semantic_enabled else "disabled"),
+            setup="FULL, GIGACHAT_EMBEDDING_DIMENSION",
+        ),
+        ServiceStatus(
+            name="AI-ассистент",
+            mode="mock"
+            if settings.assistant_use_mock_provider
+            else ("configured" if settings.assistant_enabled else "disabled"),
+            setup="FULL, GIGACHAT_ENABLED",
+        ),
+        ServiceStatus(
+            name="Распознавание аудио", mode=speech.provider, setup="FULL, WHISPER_MODEL_DIR"
+        ),
+    ]
