@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
 import { sourcePath } from "../lib/sourceLinks";
@@ -61,28 +61,31 @@ export function AssistantPage() {
     setError(reason instanceof Error ? reason.message : "Неизвестная ошибка.");
   }, [auth]);
 
+  const historyRequest = useRef(0);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const loadConversations = useCallback(async () => {
+    const current = ++historyRequest.current;
+    setHistoryFailed(false);
+    setRefreshing(true);
     try {
-      setConversations(await api.assistantConversations());
+      const summaries = await api.assistantConversations();
+      if (current !== historyRequest.current) return;
+      setConversations(summaries);
       setHistoryLoaded(true);
     } catch (reason) {
-      handleError(reason);
+      if (current !== historyRequest.current) return;
+      if (reason instanceof ApiError && reason.status === 401) handleError(reason);
+      else setHistoryFailed(true);
+    } finally {
+      if (current === historyRequest.current) setRefreshing(false);
     }
   }, [handleError]);
 
   useEffect(() => {
-    let active = true;
-    api.assistantConversations()
-      .then((items) => {
-        if (active) { setConversations(items); setHistoryLoaded(true); }
-      })
-      .catch((reason: unknown) => {
-        if (active) handleError(reason);
-      });
-    return () => {
-      active = false;
-    };
-  }, [handleError]);
+    void loadConversations();
+    return () => { historyRequest.current++; };
+  }, [loadConversations]);
 
   async function restoreConversation(selectedId: string) {
     setHistoryBusy(true);
@@ -124,7 +127,7 @@ export function AssistantPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     const currentQuestion = question.trim();
-    if (!currentQuestion || generating) return;
+    if (!currentQuestion || historyBusy || generating) return;
     setGenerating(true);
     setError(null);
     setMessages((current) => [...current, {
@@ -154,6 +157,8 @@ export function AssistantPage() {
       }]);
       void loadConversations();
     } catch (reason) {
+      setQuestion(currentQuestion);
+      setMessages((current) => current.slice(0, -1));
       handleError(reason);
     } finally {
       setGenerating(false);
@@ -211,15 +216,19 @@ export function AssistantPage() {
           </select>
         </label>
         <button className="button button-secondary button-small" type="button"
-          onClick={resetConversation} disabled={generating || messages.length === 0}>
+          onClick={resetConversation} disabled={generating || historyBusy || messages.length === 0}>
           Новый диалог
         </button>
       </div>
       <section className="conversation-list" aria-label="Предыдущие диалоги">
         <h2>Предыдущие диалоги</h2>
         {historyBusy ? <p role="status">Загружаем историю…</p> : null}
-        {!historyLoaded && !error && <LoadingState label="Загружаем историю…" />}
-        {!historyLoaded && error && <button className="button" type="button" onClick={() => void loadConversations()}>Повторить загрузку истории</button>}
+        {!historyLoaded && !historyFailed && <LoadingState label="Загружаем историю…" />}
+        {historyLoaded && refreshing && <p role="status">Обновляем историю…</p>}
+        {historyFailed && <div role="alert">
+          <p>Не удалось загрузить список диалогов.</p>
+          <button className="button" type="button" onClick={() => void loadConversations()}>Повторить загрузку истории</button>
+        </div>}
         {historyLoaded && !historyBusy && conversations.length === 0 ? (
           <p className="muted small">Сохраненных диалогов пока нет.</p>
         ) : null}
@@ -292,7 +301,7 @@ export function AssistantPage() {
             maxLength={2000} rows={3} required disabled={generating}
             placeholder="Например, что я еще не согласовал?" />
         </label>
-        <button className="button button-primary" type="submit" aria-busy={generating} aria-label="Спросить" disabled={generating || !question.trim()}>
+        <button className="button button-primary" type="submit" aria-busy={generating} aria-label="Спросить" disabled={generating || historyBusy || !question.trim()}>
           {generating ? "Генерация…" : "Спросить"}
         </button>
       </form>

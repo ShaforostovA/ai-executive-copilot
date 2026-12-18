@@ -50,6 +50,20 @@ const response: AssistantChatResponse = {
 afterEach(() => vi.clearAllMocks());
 
 describe("AssistantPage", () => {
+  it("retries history independently and preserves a draft after chat failure", async () => {
+    conversationsMock.mockRejectedValueOnce(new Error("history")).mockResolvedValueOnce([]);
+    chatMock.mockRejectedValueOnce(new Error("AI недоступен"));
+    const user = userEvent.setup();
+    render(<AssistantPage />, { wrapper: withAuth(createAuthValue(), ["/assistant"]) });
+    await user.type(screen.getByLabelText("Ваш вопрос"), "Где отчёт?");
+    await user.click(await screen.findByText("Повторить загрузку истории"));
+    expect(await screen.findByText("Сохраненных диалогов пока нет.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Спросить" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("AI недоступен");
+    expect(screen.getByLabelText("Ваш вопрос")).toHaveValue("Где отчёт?");
+  });
+
   it("renders grounded answers, citations and follow-up history", async () => {
     chatMock.mockResolvedValueOnce(response).mockResolvedValueOnce({
       ...response,

@@ -50,7 +50,7 @@ function ProtectedLayout() {
           </button>
         </div>
       </header>
-      <main className="page-shell"><Outlet /></main>
+      <main className="page-shell"><Outlet key={JSON.stringify([auth.user.organization_id, auth.user.user_id, pathname])} /></main>
     </>
   );
 }

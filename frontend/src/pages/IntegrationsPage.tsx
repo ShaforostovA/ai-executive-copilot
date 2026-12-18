@@ -26,6 +26,23 @@ import { TelegramIntegrationCard } from "../telegram/TelegramIntegrationCard";
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
 
 export function IntegrationsPage() {
+  return (
+    <div className="integrations-page">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Источники данных</p>
+          <h1 id="integrations-heading">Интеграции</h1>
+        </div>
+      </div>
+
+      <YandexSources />
+      <TelegramIntegrationCard />
+      <ServicePanel />
+    </div>
+  );
+}
+
+function YandexSources() {
   const { expireSession } = useAuth();
   const [integrations, setIntegrations] = useState<IntegrationStatus[] | null>(null);
   const [scheduler, setScheduler] = useState<YandexSchedulerStatus | null>(null);
@@ -211,14 +228,7 @@ export function IntegrationsPage() {
   const showForm = !canOperate || formOpen;
 
   return (
-    <div className="integrations-page">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Источники данных</p>
-          <h1 id="integrations-heading">Интеграции</h1>
-        </div>
-      </div>
-
+    <>
       {loadError ? <OperationError error={loadError} /> : null}
 
       <article className="integration-card" aria-labelledby="yandex-heading" aria-busy={busy || undefined}>
@@ -355,8 +365,6 @@ export function IntegrationsPage() {
       </article>
 
       <YandexCalendarIntegration integration={calendarIntegration} />
-      <TelegramIntegrationCard />
-      <ServicePanel />
 
       {others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">
@@ -377,7 +385,7 @@ export function IntegrationsPage() {
           </ul>
         </section>
       ) : null}
-    </div>
+    </>
   );
 }
 
