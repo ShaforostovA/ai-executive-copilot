@@ -35,6 +35,7 @@ class AttentionItem(DashboardModel):
 
 
 class IntegrationStatus(DashboardModel):
+    folders: list[str] = Field(default_factory=list)
     integration_id: UUID
     provider: str = Field(min_length=1)
     status: IntegrationState

@@ -50,6 +50,13 @@ def _service(request: Request, session: AsyncSession) -> YandexMailService:
     )
 
 
+@router.get("/folders")
+async def allowed_folders(
+    request: Request, principal: Annotated[Principal, Depends(get_current_principal)]
+) -> list[str]:
+    return sorted(request.app.state.settings.allowed_folder_set)
+
+
 @router.post("/connect", response_model=YandexConnectResponse)
 async def connect_yandex(
     payload: YandexConnectRequest,
@@ -63,6 +70,8 @@ async def connect_yandex(
             payload.email,
             payload.password.get_secret_value(),
             payload.folder,
+            payload.folders,
+            payload.initial_days,
         )
     except (YandexIntegrationError, CredentialEncryptionError):
         raise HTTPException(

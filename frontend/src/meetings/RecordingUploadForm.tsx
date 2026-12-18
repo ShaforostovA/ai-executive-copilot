@@ -62,6 +62,7 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
 
   return (
     <form className="meeting-upload" onSubmit={handleSubmit} noValidate>
+      {capabilities.minutes_extractor === "gigachat" && <p>Текст расшифровки и название встречи будут переданы в GigaChat для подготовки протокола.</p>}
       {capabilities.mock_transcription ? (
         <p className="meeting-mock-note" role="note">
           Демонстрационный режим: расшифровка синтетическая (mock), она не распознает речь из файла.

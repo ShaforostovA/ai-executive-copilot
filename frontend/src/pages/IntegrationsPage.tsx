@@ -226,7 +226,7 @@ export function IntegrationsPage() {
           <div>
             <h2 id="yandex-heading">Яндекс Почта</h2>
             <p className="muted">
-              Письма из папки «Входящие» импортируются по IMAP только на чтение и проходят AI-анализ приоритетов.
+              Письма из выбранных папок импортируются по IMAP только на чтение и проходят AI-анализ приоритетов.
             </p>
           </div>
           <span className={`status-pill status-${tone}`} data-testid="yandex-status">{label}</span>
@@ -240,7 +240,7 @@ export function IntegrationsPage() {
             </div>
             <div>
               <dt>Папка</dt>
-              <dd>{YANDEX_FOLDER}</dd>
+              <dd>{yandex.folders?.join(", ") || YANDEX_FOLDER}</dd>
             </div>
             <div>
               <dt>Комментарий сервера</dt>

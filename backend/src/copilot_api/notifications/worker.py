@@ -307,6 +307,11 @@ class NotificationDispatcher:
                 row, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.BAD_REQUEST
             )
         elif isinstance(error, TelegramNetworkError):
+            if error.ambiguous and not self.settings.retry_ambiguous:
+                await self._finish(
+                    row, DeliveryStatus.FAILED, attempted=True, error=DeliveryError.NETWORK
+                )
+                return
             delay = (
                 self.settings.ambiguous_retry_seconds
                 if error.ambiguous

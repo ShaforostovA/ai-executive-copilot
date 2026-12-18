@@ -168,7 +168,6 @@ export function CalendarPage() {
         </label>
       </section>
 
-      <Planner />
       {view === "week" && (
         <div className="calendar-scroll">
           <button type="button" className="button button-secondary" onClick={() => grid.current?.scrollBy({ left: -262 })}>← Колонки</button>
@@ -177,6 +176,7 @@ export function CalendarPage() {
       )}
       {loading ? <LoadingState label="Загружаем календарь…" /> : null}
       {error ? <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} /> : null}
+      <Planner />
       {data && !error && !loading ? (
         <p className="notice" role="status">
           Событий: {filtered.length} · Занято: {minutes(filtered)} мин. · Конфликтов: {conflictCount(filtered)} · Ближайших дедлайнов: {filtered.filter((event) => data.deadline_event_ids?.includes(event.event_id)).length}

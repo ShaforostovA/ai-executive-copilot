@@ -9,6 +9,8 @@ class YandexConnectRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: SecretStr
     folder: str = "INBOX"
+    folders: list[str] = Field(default_factory=list, max_length=10)
+    initial_days: int | None = Field(default=None, ge=1, le=365)
 
 
 class YandexConnectResponse(BaseModel):

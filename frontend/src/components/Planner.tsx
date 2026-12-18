@@ -17,9 +17,9 @@ function localTime(value: string) {
 export function Planner() {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [text, setText] = useState("");
-  const [intent, setIntent] = useState<Intent>({
+  const [intent, setIntent] = useState<Intent>(() => ({
     title: "", first: dateKey(new Date()), last: dateKey(new Date(Date.now() + 604800000)), duration: 30,
-  });
+  }));
   const [buffer, setBuffer] = useState(10);
   const [options, setOptions] = useState<Options>();
   const [start, setStart] = useState("");

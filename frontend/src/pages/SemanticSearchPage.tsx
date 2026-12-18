@@ -4,7 +4,7 @@ import { ApiError, api } from "../lib/api";
 import { sourcePath } from "../lib/sourceLinks";
 import { useAuth } from "../auth/AuthContext";
 import { OriginBadge } from "../components/OriginBadge";
-import { ErrorState } from "../components/States";
+import { ErrorState, LoadingState } from "../components/States";
 import type { SemanticIndexResponse, SemanticSearchHit, SemanticSourceType } from "../types";
 
 export function SemanticSearchPage() {
@@ -17,6 +17,7 @@ export function SemanticSearchPage() {
   const [searching, setSearching] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [retry, setRetry] = useState<"search" | "incremental" | "rebuild">("search");
   const [error, setError] = useState<string | null>(null);
 
   function handleError(reason: unknown) {
@@ -28,6 +29,8 @@ export function SemanticSearchPage() {
   }
 
   async function runIndex(mode: "incremental" | "rebuild") {
+    if (searching || indexing) return;
+    setRetry(mode);
     setIndexing(true);
     setError(null);
     try {
@@ -39,9 +42,10 @@ export function SemanticSearchPage() {
     }
   }
 
-  async function search(event: React.FormEvent) {
-    event.preventDefault();
-    if (!query.trim()) return;
+  async function search(event?: React.FormEvent) {
+    event?.preventDefault();
+    if (!query.trim() || searching || indexing) return;
+    setRetry("search");
     setSearching(true);
     setError(null);
     try {
@@ -97,11 +101,11 @@ export function SemanticSearchPage() {
           Запрос
           <input type="search" value={query} maxLength={2000} required
             placeholder="Например, срок согласования бюджета"
-            onChange={(event) => setQuery(event.target.value)} />
+            disabled={searching} onChange={(event) => { setSearched(false); setResults([]); setQuery(event.target.value); }} />
         </label>
         <label>
           Источник
-          <select value={sourceType} onChange={(event) => setSourceType(event.target.value as typeof sourceType)}>
+          <select value={sourceType} disabled={searching} onChange={(event) => { setSearched(false); setResults([]); setSourceType(event.target.value as typeof sourceType); }}>
             <option value="all">Все источники</option>
             <option value="yandex_email">Яндекс Почта</option>
             <option value="telegram">Telegram</option>
@@ -113,11 +117,12 @@ export function SemanticSearchPage() {
             <option value="meeting_action_item">Поручение</option>
           </select>
         </label>
-        <button className="button button-primary" type="submit" disabled={searching || !query.trim()}>
+        <button className="button button-primary" type="submit" aria-label="Найти" aria-busy={searching} disabled={indexing || searching || !query.trim()}>
           {searching ? "Ищем…" : "Найти"}
         </button>
       </form>
-      {error ? <ErrorState message={error} onRetry={() => void runIndex("incremental")} /> : null}
+      {searching && (!searched ? <LoadingState label="Ищем…" /> : <p role="status">Обновляем результаты…</p>)}
+      {error ? <ErrorState message={error} onRetry={() => retry === "search" ? void search() : void runIndex(retry)} /> : null}
       {!error && searched && results.length === 0 ? (
         <div className="state-panel">
           <h2>В проиндексированном контексте ничего не найдено</h2>

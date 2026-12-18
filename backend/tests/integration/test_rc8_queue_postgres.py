@@ -121,7 +121,7 @@ async def test_rc3_to_rc4_rc5_to_rc8_upgrade_and_rollback_keep_existing_data(
     alembic(rc8_migrated, "upgrade", "head")  # RC8 + RC6 persistence
     async with factory() as session:
         assert await session.scalar(text("SELECT version_num FROM alembic_version")) == (
-            "v1_20261217_0002"
+            "v1_20261217_0003"
         )
         assert await session.scalar(text("SELECT count(*) FROM semantic_index_jobs")) == 0
         assert await session.scalar(text("SELECT count(*) FROM assistant_conversations")) == 0

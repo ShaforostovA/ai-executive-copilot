@@ -9,6 +9,7 @@ from copilot_api.core.config import Settings
 from copilot_api.infrastructure.gigachat.errors import (
     GigaChatAuthenticationError,
     GigaChatConfigurationError,
+    GigaChatError,
     GigaChatNetworkError,
     GigaChatRateLimitError,
     GigaChatRequestError,
@@ -194,6 +195,28 @@ class GigaChatProvider(AnalysisProvider):
             json_payload=payload,
         )
 
+    def _reserve_pilot_call(self, url: str):
+        settings = self.settings
+        directory = settings.pilot_budget_dir
+        if url == str(settings.gigachat_oauth_url):
+            category, limit = "oauth", settings.pilot_oauth
+        elif url == str(settings.gigachat_embeddings_url):
+            category, limit = "embeddings", settings.pilot_embeddings
+        else:
+            category, limit = "completions", settings.pilot_completions
+        pending = directory / (category + ".pending")
+        try:
+            # Sequential pilot only. A timeout/crash leaves a latch for manual reconciliation.
+            pending.touch(mode=0o600, exist_ok=False)
+        except OSError as exc:
+            raise GigaChatConfigurationError("Check pilot ledger or unresolved attempt.") from exc
+        try:
+            LiveCompletionLimiter(directory / (category + ".json"), limit).consume()
+        except GigaChatError:
+            pending.unlink()
+            raise
+        return pending
+
     async def _post(
         self,
         url: str,
@@ -202,14 +225,20 @@ class GigaChatProvider(AnalysisProvider):
         data: dict[str, str] | None = None,
         json_payload: dict[str, object] | None = None,
     ) -> httpx.Response:
+        pending = None
+        if self.settings.pilot_budget_dir is not None:
+            pending = await asyncio.to_thread(self._reserve_pilot_call, url)
         try:
-            return await self._client.post(
+            response = await self._client.post(
                 url,
                 headers=headers,
                 data=data,
                 json=json_payload,
                 timeout=self.settings.gigachat_timeout_seconds,
             )
+            if pending and response.status_code < 500:
+                pending.unlink()
+            return response
         except httpx.TimeoutException as exc:
             raise GigaChatTimeoutError("GigaChat request timed out.") from exc
         except httpx.RequestError as exc:

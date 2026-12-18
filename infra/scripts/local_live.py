@@ -37,6 +37,9 @@ ACME_EMAIL=local@example.invalid
 GIGACHAT_ENABLED=false
 GIGACHAT_CREDENTIALS=
 AI_DAILY_LIMIT=1
+PILOT_OAUTH=0
+PILOT_COMPLETIONS=0
+PILOT_EMBEDDINGS=0
 TELEGRAM_TRANSPORT=disabled
 TELEGRAM_BOT_USERNAME=
 TELEGRAM_BOT_TOKEN=
@@ -166,6 +169,8 @@ def main():
         ),
         "Check Telegram settings.",
     )
+    for key in ("PILOT_OAUTH", "PILOT_COMPLETIONS", "PILOT_EMBEDDINGS"):
+        require(values.get(key, "0").isdigit(), "Invalid " + key)
     full = values["FULL"] == "true"
     if full:
         require(
@@ -185,6 +190,7 @@ def main():
         )
         overlay("transcription")
         overlay("full")
+        overlay("local-budget-worker")
         args.extend(["--profile", "transcription"])
     overlay("local-live")
     config = json.loads(compose("config", "--format", "json"))

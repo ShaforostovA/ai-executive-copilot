@@ -39,6 +39,7 @@ class TelegramSettings(BaseSettings):
     max_attempts: int = Field(default=5, ge=1, le=20)
     retry_base_seconds: float = Field(default=30.0, gt=0, le=3600)
     retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
+    retry_ambiguous: bool = True
     ambiguous_retry_seconds: float = Field(default=300.0, gt=0, le=86400)
     lease_seconds: int = Field(default=60, ge=10, le=3600)
     global_messages_per_second: float = Field(default=25.0, gt=0, le=30)

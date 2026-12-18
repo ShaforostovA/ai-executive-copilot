@@ -60,6 +60,8 @@ async function mockApi(page: Page): Promise<MockState> {
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (path === "/api/v1/system/services") return json(route, 200, []);
+    if (path === "/api/v1/integrations/yandex/folders") return json(route, 200, ["INBOX"]);
 
     if (path === "/api/v1/auth/logout" && method === "POST") {
       state.authenticated = false;
@@ -239,6 +241,8 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
     email: "technical-account@yandex.ru",
     password: APP_PASSWORD,
     folder: "INBOX",
+    folders: ["INBOX"],
+    initial_days: 7,
   });
   // Same-origin browser POST carries Origin, which the backend CSRF middleware requires.
   expect(state.connectRequests[0].origin).toBe(new URL(page.url()).origin);

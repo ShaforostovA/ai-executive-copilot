@@ -3,7 +3,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from copilot_api.infrastructure.database.models import CalendarEventRecord, SourceMessage
+from copilot_api.infrastructure.database.models import (
+    CalendarEventRecord,
+    SourceMessage,
+    selected_source,
+)
 from copilot_api.infrastructure.semantic.sources import (
     INDEXABLE_SOURCE_TYPES,
     SemanticSourceSnapshot,
@@ -51,6 +55,7 @@ class PostgresSemanticSourceRepository:
             SourceMessage.organization_id == organization_id,
             SourceMessage.owner_id == owner_id,
             SourceMessage.source_type.in_(sorted(INDEXABLE_SOURCE_TYPES)),
+            selected_source(),
         )
         query = (
             select(SourceMessage, CalendarEventRecord)

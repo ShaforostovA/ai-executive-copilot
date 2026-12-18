@@ -8,7 +8,7 @@ import { YandexConnectForm } from "./YandexConnectForm";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, api: { ...actual.api, connectYandex: vi.fn() } };
+  return { ...actual, api: { ...actual.api, folders: vi.fn().mockResolvedValue(["INBOX"]), connectYandex: vi.fn() } };
 });
 
 const connectMock = vi.mocked(api.connectYandex);
@@ -47,7 +47,7 @@ describe("YandexConnectForm", () => {
     render(<YandexConnectForm mode="connect" onConnected={onConnected} />, { wrapper: withAuth(createAuthValue()) });
     await fill(user);
     await user.click(screen.getByRole("button", { name: "Подключить" }));
-    expect(connectMock).toHaveBeenCalledWith({ email: "user@yandex.ru", password: "synthetic-app-password", folder: "INBOX" });
+    expect(connectMock).toHaveBeenCalledWith({ email: "user@yandex.ru", password: "synthetic-app-password", folder: "INBOX", folders: ["INBOX"], initial_days: 7 });
     await waitFor(() => expect(onConnected).toHaveBeenCalledWith(integration));
     expect(screen.getByLabelText("Пароль приложения")).toHaveValue("");
     expect(setItem).not.toHaveBeenCalled();

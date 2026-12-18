@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     calendar_auto_sync_retry_max_seconds: float = Field(default=1800.0, gt=0, le=86400)
 
     gigachat_enabled: bool = False
+    pilot_budget_dir: Path | None = None
+    pilot_oauth: int = Field(default=0, ge=0)
+    pilot_completions: int = Field(default=0, ge=0)
+    pilot_embeddings: int = Field(default=0, ge=0)
     gigachat_credentials: SecretStr | None = None
     gigachat_requests_per_minute: int = Field(default=3, ge=1, le=100)
     gigachat_daily_request_limit: int = Field(default=20, ge=1, le=10000)

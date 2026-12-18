@@ -505,3 +505,27 @@ async def test_deadline_rejects_hallucinated_or_naive_values(
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(GigaChatResponseError):
             await GigaChatProvider(provider_settings, client=client).analyze(synthetic_source)
+
+
+@pytest.mark.asyncio
+async def test_pilot_reserves_before_send_persists_and_blocks_ambiguous_retry(
+    provider_settings, tmp_path
+):
+    settings = provider_settings.model_copy(
+        update={"pilot_budget_dir": tmp_path, "pilot_completions": 2}
+    )
+    attempts = []
+
+    def handler(request):
+        attempts.append(request)
+        assert json.loads((tmp_path / "completions.json").read_text())["count"] == 1
+        raise httpx.ReadTimeout("unknown result")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for error in (GigaChatTimeoutError, GigaChatConfigurationError):
+            provider = GigaChatProvider(settings, client=client)
+            with pytest.raises(error):
+                await provider._post(str(settings.gigachat_chat_url), headers={}, json_payload={})
+        with pytest.raises(LiveCompletionLimitError):
+            await provider._post(str(settings.gigachat_embeddings_url), headers={}, json_payload={})
+        assert len(attempts) == 1

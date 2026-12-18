@@ -35,6 +35,8 @@ async def run_analysis(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     provider: Annotated[AnalysisProvider, Depends(get_analysis_provider)],
 ) -> AnalysisWorkflowResponse:
+    if request.app.state.settings.environment == "production":
+        raise HTTPException(404, "Not found.")
     if request.app.state.settings.use_demo_repository:
         raise HTTPException(status_code=503, detail="Analysis workflow requires PostgreSQL.")
     settings = request.app.state.settings

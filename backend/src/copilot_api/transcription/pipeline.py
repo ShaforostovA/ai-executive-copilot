@@ -26,7 +26,7 @@ from copilot_api.infrastructure.gigachat.errors import GigaChatError
 from copilot_api.transcription.audio import AudioFormat, UploadLimits
 from copilot_api.transcription.chunking import merge_chunks, plan_chunks
 from copilot_api.transcription.diarization import SpeakerDiarizer, assign_speakers
-from copilot_api.transcription.gigachat_minutes import MinutesBudgetError
+from copilot_api.transcription.gigachat_minutes import GigaChatMinutesExtractor, MinutesBudgetError
 from copilot_api.transcription.media import PCM_BYTES_PER_SECOND, MediaInfo, MediaTools
 from copilot_api.transcription.minutes import (
     MeetingMinutes,
@@ -96,6 +96,7 @@ class PipelineResult:
     chunks: int
     warnings: tuple[str, ...]
     timings_ms: dict[str, int]
+    minutes_provider: str = "mock-rules"
 
 
 class _Progress:
@@ -240,6 +241,9 @@ class TranscriptionPipeline:
                 chunks=chunks,
                 warnings=all_warnings,
                 timings_ms=timings,
+                minutes_provider="gigachat"
+                if isinstance(extractor, GigaChatMinutesExtractor)
+                else "mock-rules",
             )
         finally:
             if not self.config.keep_work_dir:

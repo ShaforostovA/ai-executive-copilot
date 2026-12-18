@@ -108,7 +108,9 @@ test("mock Yandex Calendar connects, syncs and renders conflicts", async ({ page
   await expect(page.getByText(/Синхронизация завершена: новых/)).toBeVisible();
   await page.getByRole("link", { name: "Открыть календарь" }).click();
   // Mock events are relative to UTC and can cross the local midnight boundary.
+  await expect(page.locator(".calendar-day")).toHaveCount(1);
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (await page.getByRole("heading", { name: "DEMO: Стратегическая сессия" }).count()) break;
     await page.getByRole("button", { name: "Вперёд" }).click();
     try {
       await expect(page.getByRole("heading", { name: "DEMO: Стратегическая сессия" })).toBeVisible();
@@ -127,4 +129,63 @@ test("mock Yandex Calendar connects, syncs and renders conflicts", async ({ page
     .toBeVisible();
   await page.getByRole("button", { name: "Неделя" }).click();
   await expect(page.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("manual score, hidden view, reload and reset", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  const card = page.locator(".attention-card").filter({ hasText: "DEMO: Budget approval required" });
+  await card.getByLabel("Моя оценка").selectOption("20");
+  await expect(card.locator(".score")).toContainText("20/100");
+  await card.getByRole("button", { name: "Скрыть карточку" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /Скрытые/ }).click();
+  await expect(card.getByLabel("Моя оценка")).toHaveValue("20");
+  await card.getByRole("button", { name: "Вернуть карточку" }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: /К активным/ }).click();
+  await card.getByLabel("Моя оценка").selectOption("");
+  await expect(card.getByLabel("Моя оценка")).toHaveValue("");
+});
+
+test("planner edits invalidate explicit confirmation", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.locator(".app-header")).toBeVisible();
+  let writes = 0;
+  let previews = 0;
+  await page.route("**/calendar/planner/*", async (route) => {
+    const action = route.request().url().split("/").pop();
+    if (action === "confirm") {
+      expect(route.request().postDataJSON()).toEqual({ confirmed: true, version: "v2" });
+      writes++;
+      return route.fulfill({ json: { uid: "synthetic-only" } });
+    }
+    if (action === "preview") previews++;
+    return route.fulfill({ json: {
+      options: ["2027-01-11T09:30:00Z"], calendars: { work: "Рабочий" }, write: true,
+      synced: "2027-01-10T09:30:00Z", version: "v" + previews,
+    } });
+  });
+  await page.goto("/calendar");
+  await page.getByText("Запланировать встречу").click();
+  await page.getByLabel("Цель").fill("Тест");
+  await page.getByRole("button", { name: "Подобрать время" }).click();
+  const check = page.getByRole("button", { name: "Проверить вариант" });
+  await check.click();
+  const confirm = page.getByRole("button", { name: /Подтверждаю создание/ });
+  await expect(confirm).toBeVisible();
+  await page.getByLabel("Начало", { exact: true }).fill("2027-01-11T13:00");
+  await expect(confirm).toHaveCount(0);
+  expect(writes).toBe(0);
+  await check.click();
+  await confirm.click();
+  await expect(page.getByText(/Событие проверено по UID/)).toBeVisible();
+  expect(writes).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

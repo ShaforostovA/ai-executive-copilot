@@ -196,8 +196,27 @@ class CalendarService:
         selected = set(calendar_ids)
         if not selected.issubset(known):
             raise CalendarIntegrationError("Unknown calendar selection.")
-        for collection in collections:
+        changed = [item for item in collections if item.selected != (item.calendar_id in selected)]
+        for collection in changed:
             collection.selected = collection.calendar_id in selected
+        await self.session.flush()
+        if self.semantic_hooks:
+            for collection in changed:
+                hook = (
+                    self.semantic_hooks.source_upsert
+                    if collection.selected
+                    else self.semantic_hooks.source_deleted
+                )
+                ids = await self.session.scalars(
+                    select(CalendarEventRecord.source_message_id).where(
+                        CalendarEventRecord.calendar_id == collection.id,
+                        CalendarEventRecord.source_message_id.is_not(None),
+                    )
+                )
+                for source_id in ids:
+                    await hook(
+                        self.session, principal.organization_id, principal.user_id, source_id
+                    )
         await self.session.commit()
         return [_collection_view(item) for item in collections]
 

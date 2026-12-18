@@ -1,0 +1,12 @@
+services:
+  transcription-worker:
+    depends_on:
+      budget-init:
+        condition: service_completed_successfully
+    volumes:
+      - pilot_budget:/var/lib/copilot/budget
+    environment:
+      COPILOT_PILOT_BUDGET_DIR: /var/lib/copilot/budget
+      COPILOT_PILOT_OAUTH: ${PILOT_OAUTH:-0}
+      COPILOT_PILOT_COMPLETIONS: ${PILOT_COMPLETIONS:-0}
+      COPILOT_PILOT_EMBEDDINGS: ${PILOT_EMBEDDINGS:-0}

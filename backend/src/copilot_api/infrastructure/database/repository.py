@@ -117,6 +117,9 @@ class PostgresDashboardRepository:
         return [
             IntegrationStatus(
                 integration_id=connection.id,
+                folders=connection.mail_options.get(
+                    "folders", [connection.folder] if connection.folder else []
+                ),
                 provider=connection.provider,
                 status=IntegrationState(connection.status),
                 last_sync_at=connection.last_sync_at,

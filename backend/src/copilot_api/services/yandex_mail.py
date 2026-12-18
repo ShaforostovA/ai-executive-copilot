@@ -1,5 +1,6 @@
+import hashlib
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TypeVar
 from uuid import UUID, uuid5
 
@@ -12,6 +13,7 @@ from copilot_api.infrastructure.database.repository import PostgresDashboardRepo
 from copilot_api.infrastructure.yandex_imap import (
     IMAPClient,
     YandexIMAPAuthenticationError,
+    YandexIMAPClient,
     YandexIMAPError,
 )
 from copilot_api.schemas.auth import Principal
@@ -60,10 +62,12 @@ class YandexMailService:
         email: str,
         password: str,
         folder: str,
+        folders: list[str] | None = None,
+        initial_days: int | None = None,
     ) -> IntegrationStatus:
         return await self._run_locked(
             principal,
-            lambda: self._connect(principal, email, password, folder),
+            lambda: self._connect(principal, email, password, folder, folders, initial_days),
         )
 
     async def _connect(
@@ -72,8 +76,12 @@ class YandexMailService:
         email: str,
         password: str,
         folder: str,
+        folders: list[str] | None = None,
+        initial_days: int | None = None,
     ) -> IntegrationStatus:
-        if folder not in self.allowed_folders:
+        selected = list(dict.fromkeys(folders or [folder]))
+        folder = selected[0]
+        if not set(selected).issubset(self.allowed_folders):
             raise YandexIntegrationError("Mailbox folder is not allowed.")
         connection = await self._connection(principal)
         if connection is None:
@@ -90,6 +98,12 @@ class YandexMailService:
         connection.data_origin = self.data_origin.value
         connection.provider_account_id = email.strip().lower()
         connection.folder = folder
+        connection.mail_options = {
+            "folders": selected,
+            "since": (datetime.now(UTC).date() - timedelta(days=initial_days - 1)).isoformat()
+            if initial_days
+            else None,
+        }
         connection.sync_cursor = None
         connection.last_sync_at = None
         connection.status = IntegrationState.NOT_CONFIGURED.value
@@ -123,11 +137,8 @@ class YandexMailService:
             raise YandexIntegrationError("Yandex Mail access has been revoked.")
         try:
             username, password = self.cipher.decrypt_credentials(credential.ciphertext)
-            await self.client.verify_credentials(
-                username,
-                password,
-                connection.folder or "INBOX",
-            )
+            for folder in self._folders(connection):
+                await self.client.verify_credentials(username, password, folder)
         except YandexIMAPAuthenticationError:
             await self._record_failure(connection, _DETAIL_AUTH_ERROR, IntegrationState.ERROR)
             raise
@@ -176,15 +187,25 @@ class YandexMailService:
             raise YandexIntegrationError("Yandex Mail access has been revoked.")
         try:
             username, password = self.cipher.decrypt_credentials(credential.ciphertext)
-            uid_validity, last_uid = _parse_cursor(connection.sync_cursor)
-            batch = await self.client.fetch_new(
-                username,
-                password,
-                connection.folder or "INBOX",
-                uid_validity,
-                last_uid,
-                limit,
-            )
+            batches = []
+            for folder in self._folders(connection):
+                cursor = (
+                    connection.sync_cursor
+                    if folder == connection.folder
+                    else connection.mail_options.get("cursors", {}).get(folder)
+                )
+                uid_validity, last_uid = _parse_cursor(cursor)
+                kwargs = (
+                    {"since": connection.mail_options.get("since")}
+                    if isinstance(self.client, YandexIMAPClient)
+                    else {}
+                )
+                batch = await self.client.fetch_new(
+                    username, password, folder, uid_validity, last_uid, limit, **kwargs
+                )
+                batches.append(
+                    (folder, batch, last_uid if uid_validity == batch.uid_validity else 0)
+                )
         except YandexIMAPAuthenticationError:
             await self._record_failure(connection, _DETAIL_AUTH_ERROR, IntegrationState.ERROR)
             raise
@@ -199,37 +220,42 @@ class YandexMailService:
         await self.session.commit()
         imported = 0
         analyzed = 0
-        for message in sorted(batch.messages, key=lambda item: item.uid):
-            source = SourceDetail(
-                source_id=uuid5(
-                    _SOURCE_NAMESPACE,
-                    f"{principal.organization_id}:{principal.user_id}:{message.external_id}",
-                ),
-                tenant_id=principal.organization_id,
-                owner_id=principal.user_id,
-                external_id=message.external_id,
-                source_type=_PROVIDER,
-                title=message.subject,
-                content=message.content,
-                source_timestamp=message.timestamp,
-                source_url=None,
-                data_origin=self.data_origin,
-            )
-            existing = await self.repository.get_source_by_id(
-                source.source_id,
-                principal.organization_id,
-                principal.user_id,
-            )
-            stored = await self.repository.record_source_message(source)
-            if existing is None:
-                imported += 1
-            result = await workflow.run_source(stored, principal)
-            if not result.idempotent_replay:
-                analyzed += 1
-            last_uid = message.uid
-            connection.sync_cursor = f"{batch.uid_validity}:{last_uid}"
-            await self.session.commit()
-        connection.sync_cursor = f"{batch.uid_validity}:{last_uid}"
+        for folder, batch, last_uid in batches:
+            for message in sorted(batch.messages, key=lambda item: item.uid):
+                external_id = message.external_id
+                if folder != "INBOX":
+                    namespace = hashlib.sha256(f"{username}:{folder}".encode()).hexdigest()
+                    external_id = f"{namespace}:{external_id}"
+                source = SourceDetail(
+                    source_id=uuid5(
+                        _SOURCE_NAMESPACE,
+                        f"{principal.organization_id}:{principal.user_id}:{external_id}",
+                    ),
+                    tenant_id=principal.organization_id,
+                    owner_id=principal.user_id,
+                    external_id=external_id,
+                    source_type=_PROVIDER,
+                    title=message.subject,
+                    content=message.content,
+                    source_timestamp=message.timestamp,
+                    source_url=None,
+                    data_origin=self.data_origin,
+                )
+                existing = await self.repository.get_source_by_id(
+                    source.source_id,
+                    principal.organization_id,
+                    principal.user_id,
+                )
+                stored = await self.repository.record_source_message(source)
+                if existing is None:
+                    imported += 1
+                result = await workflow.run_source(stored, principal)
+                if not result.idempotent_replay:
+                    analyzed += 1
+                last_uid = message.uid
+                self._advance(connection, folder, f"{batch.uid_validity}:{last_uid}")
+                await self.session.commit()
+            self._advance(connection, folder, f"{batch.uid_validity}:{last_uid}")
         connection.status = IntegrationState.CONNECTED.value
         connection.last_sync_at = datetime.now(UTC)
         connection.detail = _DETAIL_SYNCED
@@ -241,6 +267,23 @@ class YandexMailService:
             last_uid=last_uid,
             uid_validity=batch.uid_validity,
         )
+
+    def _folders(self, connection):
+        selected = connection.mail_options.get("folders") or [connection.folder or "INBOX"]
+        if not set(selected).issubset(self.allowed_folders):
+            raise YandexIntegrationError("Folder is no longer allowed.")
+        return selected
+
+    @staticmethod
+    def _advance(connection, folder, cursor):
+        if folder == (connection.folder or "INBOX"):
+            connection.sync_cursor = cursor
+        else:
+            options = connection.mail_options
+            connection.mail_options = {
+                **options,
+                "cursors": {**options.get("cursors", {}), folder: cursor},
+            }
 
     async def revoke(self, principal: Principal) -> None:
         await self._run_locked(principal, lambda: self._revoke(principal))
@@ -307,6 +350,7 @@ def _integration_status(
 ) -> IntegrationStatus:
     return IntegrationStatus(
         integration_id=connection.id,
+        folders=connection.mail_options.get("folders", []),
         provider=connection.provider,
         status=IntegrationState(connection.status),
         last_sync_at=connection.last_sync_at,

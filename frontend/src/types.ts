@@ -35,6 +35,7 @@ export interface AttentionItem {
 }
 
 export interface IntegrationStatus {
+  folders?: string[];
   integration_id: string;
   provider: string;
   status: IntegrationState;
@@ -90,6 +91,8 @@ export interface YandexConnectRequest {
   /** Yandex application password. Never persist it in browser storage or logs. */
   password: string;
   folder?: string;
+  folders?: string[];
+  initial_days?: number;
 }
 
 export interface YandexConnectResponse {

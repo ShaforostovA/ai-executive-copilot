@@ -2,7 +2,7 @@ import asyncio
 import email
 import imaplib
 import ssl
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.header import decode_header, make_header
 from email.message import Message
 from email.utils import parsedate_to_datetime
@@ -50,6 +50,7 @@ class IMAPClient(Protocol):
         uid_validity: str | None,
         last_uid: int,
         limit: int,
+        since: str | None = None,
     ) -> MailboxBatch:
         pass
 
@@ -96,6 +97,7 @@ class YandexIMAPClient:
         uid_validity: str | None,
         last_uid: int,
         limit: int,
+        since: str | None = None,
     ) -> MailboxBatch:
         return await asyncio.to_thread(
             self._fetch_sync,
@@ -105,6 +107,7 @@ class YandexIMAPClient:
             uid_validity,
             last_uid,
             limit,
+            since,
         )
 
     def _fetch_sync(
@@ -115,6 +118,7 @@ class YandexIMAPClient:
         uid_validity: str | None,
         last_uid: int,
         limit: int,
+        since: str | None = None,
     ) -> MailboxBatch:
         client = imaplib.IMAP4_SSL(
             self.host,
@@ -132,10 +136,17 @@ class YandexIMAPClient:
             )
             if uid_validity is not None and uid_validity != current_validity:
                 last_uid = 0
-            status, data = client.uid("search", None, f"UID {last_uid + 1}:*")
+            criterion = f"UID {last_uid + 1}:*"
+            if since:
+                day = date.fromisoformat(since)
+                month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[day.month - 1]
+                criterion += f" SINCE {day.day:02d}-{month}-{day.year}"
+            status, data = client.uid("search", None, criterion)
             if status != "OK":
                 raise YandexIMAPError("Mailbox UID search failed.")
-            uids = sorted(int(value) for value in data[0].split())[:limit]
+            uids = sorted({int(value) for value in data[0].split() if int(value) > last_uid})[
+                :limit
+            ]
             messages = [self._fetch_message(client, uid, current_validity) for uid in uids]
             return MailboxBatch(uid_validity=current_validity, messages=messages)
         except imaplib.IMAP4.error as exc:
@@ -154,7 +165,7 @@ class YandexIMAPClient:
         uid: int,
         uid_validity: str,
     ) -> MailboxMessage:
-        status, data = client.uid("fetch", str(uid), "(RFC822)")
+        status, data = client.uid("fetch", str(uid), "(BODY.PEEK[])")
         if status != "OK":
             raise YandexIMAPError("Mailbox message fetch failed.")
         raw = next(

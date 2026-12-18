@@ -85,3 +85,27 @@ async def test_verify_credentials_maps_network_error() -> None:
 
     assert str(error.value) == "Mailbox connection failed."
     assert FakeIMAP4SSL.instances[0].logout_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_since_readonly_peek_and_ignore_repeated_uid(monkeypatch):
+    def uid(self, *args):
+        self.uid_calls.append(args)
+        if args[0] == "search":
+            return "OK", [b"8 9 9"]
+        return "OK", [
+            (b"9", b"Date: Thu, 17 Dec 2026 10:00:00 +0000\r\nSubject: test\r\n\r\nmarker")
+        ]
+
+    monkeypatch.setattr(FakeIMAP4SSL, "uid", uid)
+    monkeypatch.setattr(FakeIMAP4SSL, "response", lambda self, key: (key, [b"42"]), raising=False)
+    batch = await YandexIMAPClient("imap.example.test", 993).fetch_new(
+        "user", "test", "INBOX", "42", 8, 5, since="2026-12-01"
+    )
+    assert [item.uid for item in batch.messages] == [9]
+    imap = FakeIMAP4SSL.instances[-1]
+    assert imap.select_args == ("INBOX", True)
+    assert imap.uid_calls == [
+        ("search", None, "UID 9:* SINCE 01-Dec-2026"),
+        ("fetch", "9", "(BODY.PEEK[])"),
+    ]

@@ -354,7 +354,7 @@ class PostgresJobSource:
                 recording,
                 result.minutes,
                 segment_ids,
-                generated_by="mock-rules" if result.minutes is not None else "none",
+                generated_by=result.minutes_provider if result.minutes is not None else "none",
                 warnings=[w for w in result.warnings if w.startswith("minutes_")],
                 transcript_replaced=True,
             )

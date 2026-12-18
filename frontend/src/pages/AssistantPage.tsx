@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ApiError, api } from "../lib/api";
 import { sourcePath } from "../lib/sourceLinks";
 import { useAuth } from "../auth/AuthContext";
+import { LoadingState } from "../components/States";
 import { OriginBadge } from "../components/OriginBadge";
 import type {
   AssistantCitation,
@@ -37,12 +38,14 @@ export function AssistantPage() {
   const [origin, setOrigin] = useState<DataOrigin | null>(null);
   const [historyPersisted, setHistoryPersisted] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function sourceTypes(): SemanticSourceType[] {
     if (sourceFilter === "mail") return ["yandex_email", "email", "synthetic"];
+    if (sourceFilter === "telegram") return ["telegram"];
     if (sourceFilter === "calendar") return ["yandex_calendar"];
     if (sourceFilter === "meetings") {
       return ["transcript_segment", "meeting_minutes", "meeting_decision", "meeting_action_item"];
@@ -61,6 +64,7 @@ export function AssistantPage() {
   const loadConversations = useCallback(async () => {
     try {
       setConversations(await api.assistantConversations());
+      setHistoryLoaded(true);
     } catch (reason) {
       handleError(reason);
     }
@@ -70,7 +74,7 @@ export function AssistantPage() {
     let active = true;
     api.assistantConversations()
       .then((items) => {
-        if (active) setConversations(items);
+        if (active) { setConversations(items); setHistoryLoaded(true); }
       })
       .catch((reason: unknown) => {
         if (active) handleError(reason);
@@ -201,6 +205,7 @@ export function AssistantPage() {
           <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
             <option value="all">Все доступные</option>
             <option value="mail">Почта</option>
+            <option value="telegram">Telegram</option>
             <option value="calendar">Календарь</option>
             <option value="meetings">Протоколы и поручения</option>
           </select>
@@ -213,7 +218,9 @@ export function AssistantPage() {
       <section className="conversation-list" aria-label="Предыдущие диалоги">
         <h2>Предыдущие диалоги</h2>
         {historyBusy ? <p role="status">Загружаем историю…</p> : null}
-        {!historyBusy && conversations.length === 0 ? (
+        {!historyLoaded && !error && <LoadingState label="Загружаем историю…" />}
+        {!historyLoaded && error && <button className="button" type="button" onClick={() => void loadConversations()}>Повторить загрузку истории</button>}
+        {historyLoaded && !historyBusy && conversations.length === 0 ? (
           <p className="muted small">Сохраненных диалогов пока нет.</p>
         ) : null}
         <ul>
@@ -285,7 +292,7 @@ export function AssistantPage() {
             maxLength={2000} rows={3} required disabled={generating}
             placeholder="Например, что я еще не согласовал?" />
         </label>
-        <button className="button button-primary" type="submit" disabled={generating || !question.trim()}>
+        <button className="button button-primary" type="submit" aria-busy={generating} aria-label="Спросить" disabled={generating || !question.trim()}>
           {generating ? "Генерация…" : "Спросить"}
         </button>
       </form>

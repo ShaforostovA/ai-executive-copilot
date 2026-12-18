@@ -23,6 +23,7 @@ export function MeetingDetailPage() {
   const [transcript, setTranscript] = useState<TranscriptView | null>(null);
   const [minutes, setMinutes] = useState<MinutesView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [loadedRevision, setLoadedRevision] = useState(-1);
@@ -32,7 +33,7 @@ export function MeetingDetailPage() {
     let active = true;
     meetingsApi.capabilities().then(
       (capabilities) => {
-        if (active) setCanRegenerate(capabilities.minutes_extractor === "mock");
+        if (active) setCanRegenerate(capabilities.minutes_extractor !== "none");
       },
       () => undefined,
     );
@@ -103,13 +104,15 @@ export function MeetingDetailPage() {
   }, [active, load]);
 
   async function act<T>(operation: () => Promise<T>, after?: (value: T) => void) {
+    if (pending) return;
+    setPending(true);
     setActionError(null);
     try {
       const value = await operation();
       after?.(value);
     } catch (reason) {
       setActionError(messageOf(reason));
-    }
+    } finally { setPending(false); }
   }
 
   function seek(segmentId: string, startMs: number) {
@@ -127,7 +130,8 @@ export function MeetingDetailPage() {
 
   const id = recording.recording_id;
   return (
-    <div className="meeting-detail">
+    <div className="meeting-detail" aria-busy={pending}>
+      {pending && <p role="status">Обрабатываем запрос…</p>}
       <p>
         <Link to="/meetings">← Все встречи</Link>
       </p>

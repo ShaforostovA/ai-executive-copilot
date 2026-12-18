@@ -13,6 +13,7 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from copilot_api.infrastructure.database.base import Base
@@ -75,6 +76,7 @@ class Connection(Base):
         default=DataOrigin.LIVE.value,
     )
     provider_account_id: Mapped[str | None] = mapped_column(String(320))
+    mail_options: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     folder: Mapped[str | None] = mapped_column(String(255))
     sync_cursor: Mapped[str | None] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(
@@ -292,3 +294,23 @@ class CalendarSyncState(Base):
     last_window_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_window_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_successful_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def selected_source():
+    """Filter stored calendar sources at read time, including stale vector candidates."""
+    from sqlalchemy import select
+
+    active = (
+        select(CalendarEventRecord.id)
+        .join(CalendarCollection, CalendarEventRecord.calendar_id == CalendarCollection.id)
+        .where(
+            CalendarEventRecord.source_message_id == SourceMessage.id,
+            CalendarEventRecord.organization_id == SourceMessage.organization_id,
+            CalendarEventRecord.owner_id == SourceMessage.owner_id,
+            CalendarCollection.selected.is_(True),
+            CalendarEventRecord.status != "CANCELLED",
+        )
+        .correlate(SourceMessage)
+        .exists()
+    )
+    return (SourceMessage.source_type != "yandex_calendar") | active

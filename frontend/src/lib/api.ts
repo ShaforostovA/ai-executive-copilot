@@ -107,6 +107,7 @@ export const api = {
   integrations: () => request<IntegrationStatus[]>("/api/v1/integrations"),
   yandexScheduler: () =>
     request<YandexSchedulerStatus>("/api/v1/integrations/yandex/scheduler"),
+  folders: () => request<string[]>("/api/v1/integrations/yandex/folders"),
   connectYandex: (payload: YandexConnectRequest) =>
     postJson<YandexConnectResponse>("/api/v1/integrations/yandex/connect", payload),
   /** Verifies IMAP credentials without reading messages or invoking the AI provider. */

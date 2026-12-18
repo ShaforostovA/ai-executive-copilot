@@ -18,12 +18,20 @@ from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import ClientDisconnect
 
+from copilot_api.infrastructure.gigachat.errors import GigaChatError
+from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
 from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.errors import ErrorBody, ErrorResponse
 from copilot_api.services.dependencies import get_current_principal, get_db_session
 from copilot_api.transcription import api_schemas as api
 from copilot_api.transcription.audio import AudioFormat, AudioValidationError, safe_display_name
 from copilot_api.transcription.export import render
+from copilot_api.transcription.gigachat_minutes import (
+    GigaChatMinutesExtractor,
+    MinutesBudgetError,
+    gigachat_completion,
+    owner_budget,
+)
 from copilot_api.transcription.indexing import NOOP_HOOKS, SemanticIndexHooks
 from copilot_api.transcription.minutes import (
     MinutesContext,
@@ -760,25 +768,53 @@ async def delete_item(
 
 @router.post("/recordings/{recording_id}/minutes/regenerate", response_model=api.MinutesView)
 async def regenerate_minutes(
+    request: Request,
     recording_id: UUID,
     principal: PrincipalDep,
     session: SessionDep,
     settings: SettingsDep,
     hooks: HooksDep,
 ) -> api.MinutesView:
-    """Mock extractor only (deterministic rules, no external calls). GigaChat analysis runs
-    through the worker with the shared AI budget (RC8.4); it is never called here."""
-    if settings.minutes_extractor != "mock":
+    """Explicit reanalysis of an existing transcript, without re-upload or speech processing."""
+    if settings.minutes_extractor == "none":
         raise MeetingError(501, "not_configured", "No minutes extractor is configured.")
     repository = repo(session, hooks)
     owner = owner_of(principal)
     recording = await repository.get(owner, recording_id)
     transcript_data = await repository.transcript_for_minutes(owner, recording_id)
     context = MinutesContext(meeting_date=meeting_date(recording), title=recording.title)
-    extracted = await MockMinutesExtractor().extract(transcript_data, context)
+    if recording.status != "READY" or not transcript_data.segments:
+        raise MeetingError(409, "invalid_state", "No finished transcript.")
+    generated_by = "mock-rules"
+    if settings.minutes_extractor == "gigachat":
+        core = request.app.state.settings
+        if not core.gigachat_enabled:
+            raise MeetingError(503, "not_configured", "GigaChat is disabled.")
+        generated_by = "gigachat"
+        try:
+            async with GigaChatProvider(core) as provider:
+                extractor = GigaChatMinutesExtractor(
+                    gigachat_completion(provider),
+                    owner_budget(
+                        request.app.state.session_factory,
+                        principal.organization_id,
+                        principal.user_id,
+                        core.gigachat_requests_per_minute,
+                        core.gigachat_daily_request_limit,
+                    ),
+                    max_chunk_chars=settings.minutes_max_chunk_chars,
+                    max_chunks=settings.minutes_max_chunks,
+                )
+                extracted = await extractor.extract(transcript_data, context)
+        except MinutesBudgetError as exc:
+            raise MeetingError(429, "rate_limit_exceeded", "Minutes budget exhausted.") from exc
+        except (GigaChatError, ValueError) as exc:
+            raise MeetingError(503, "analysis_failed", "Minutes extraction failed.") from exc
+    else:
+        extracted = await MockMinutesExtractor().extract(transcript_data, context)
     grounded, report = ground_minutes_with_report(extracted, transcript_data, context)
     await repository.replace_ai_minutes(
-        owner, recording_id, grounded, "mock-rules", report.warnings()
+        owner, recording_id, grounded, generated_by, report.warnings()
     )
     return await _minutes_view(repository, owner, recording_id)
 

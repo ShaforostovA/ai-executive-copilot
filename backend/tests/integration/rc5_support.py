@@ -4,18 +4,20 @@ import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from copilot_api.core.security import hash_password
 from copilot_api.infrastructure.database.models import (
     AnalysisResult,
+    CalendarCollection,
+    CalendarEventRecord,
     Connection,
     Organization,
     SourceMessage,
@@ -118,6 +120,49 @@ async def add_analysis(
             )
         )
         await session.flush()
+        if source_type == "yandex_calendar":
+            connection = await session.scalar(
+                select(Connection).where(
+                    Connection.owner_id == principal.user_id,
+                    Connection.provider == "yandex_calendar",
+                )
+            )
+            if not connection:
+                connection = Connection(
+                    owner_id=principal.user_id,
+                    organization_id=principal.organization_id,
+                    provider="yandex_calendar",
+                    status="CONNECTED",
+                    detail="fixture",
+                )
+                session.add(connection)
+                await session.flush()
+            calendar = CalendarCollection(
+                connection_id=connection.id,
+                calendar_id=str(source_id),
+                href="/test/",
+                name="test",
+                selected=True,
+            )
+            session.add(calendar)
+            await session.flush()
+            when = source_timestamp or datetime.now(UTC)
+            session.add(
+                CalendarEventRecord(
+                    organization_id=principal.organization_id,
+                    owner_id=principal.user_id,
+                    calendar_id=calendar.id,
+                    source_message_id=source_id,
+                    uid=str(source_id),
+                    occurrence_id=str(source_id),
+                    resource_href="/test/event.ics",
+                    content_hash="a" * 64,
+                    summary=title,
+                    start_at=when,
+                    end_at=when + timedelta(hours=1),
+                    time_zone="UTC",
+                )
+            )
         session.add(
             AnalysisResult(
                 id=analysis_id,

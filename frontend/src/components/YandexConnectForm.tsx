@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { api } from "../lib/api";
@@ -20,6 +20,18 @@ interface YandexConnectFormProps {
 export function YandexConnectForm({ mode, disabled = false, onConnected, onCancel }: YandexConnectFormProps) {
   const { expireSession } = useAuth();
   const ids = useId();
+  const [folders, setFolders] = useState([YANDEX_FOLDER]);
+  const [available, setAvailable] = useState([YANDEX_FOLDER]);
+  const [days, setDays] = useState(7);
+  useEffect(() => {
+    let active = true;
+    api.folders().then((items) => {
+      if (!active || !items.length) return;
+      setAvailable(items);
+      if (!items.includes(YANDEX_FOLDER)) setFolders([items[0]]);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const [email, setEmail] = useState("");
   // The application password lives only in this input's state until submit; it is never stored elsewhere.
   const [password, setPassword] = useState("");
@@ -39,7 +51,7 @@ export function YandexConnectForm({ mode, disabled = false, onConnected, onCance
     setSubmitting(true);
     setError(null);
     try {
-      const response = await api.connectYandex({ email: email.trim(), password: secret, folder: YANDEX_FOLDER });
+      const response = await api.connectYandex({ email: email.trim(), password: secret, folder: folders[0], folders, initial_days: days });
       setEmail("");
       onConnected(response.integration);
     } catch (reason) {
@@ -106,9 +118,16 @@ export function YandexConnectForm({ mode, disabled = false, onConnected, onCance
         </p>
         {passwordError ? <p className="field-error" id={`${ids}-password-error`}>{passwordError}</p> : null}
       </div>
-      <p className="field-static">
-        Папка: <strong>{YANDEX_FOLDER}</strong> <span className="muted">(только чтение)</span>
-      </p>
+      <label>Папки (только чтение)
+        <select multiple={available.length > 1} value={available.length > 1 ? folders : folders[0]} required disabled={busy}
+          onChange={(e) => setFolders(Array.from(e.target.selectedOptions, (option) => option.value))}>
+          {available.map((folder) => <option key={folder}>{folder}</option>)}
+        </select>
+      </label>
+      <label>Начальный импорт за последние дни
+        <input type="number" min={1} max={365} value={days} required disabled={busy}
+          onChange={(event) => setDays(Number(event.target.value))} />
+      </label>
       {error ? <OperationError error={error} /> : null}
       <div className="form-actions">
         <button className="button button-primary" type="submit" disabled={busy}>

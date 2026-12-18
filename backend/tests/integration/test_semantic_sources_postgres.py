@@ -135,6 +135,7 @@ async def test_postgres_source_mappers_and_fresh_search(db_session: AsyncSession
         calendar_id="calendar-1",
         href="synthetic-calendar",
         name="DEMO calendar",
+        selected=True,
     )
     event = CalendarEventRecord(
         id=uuid4(),
@@ -175,6 +176,14 @@ async def test_postgres_source_mappers_and_fresh_search(db_session: AsyncSession
     assert [hit.source.source_id for hit in hits] == [mail.id]
     assert await repository.get_sources(organization.id, owner.id, {foreign.id}) == []
 
+    # A stale Qdrant hit cannot make a deselected calendar visible to RAG.
+    collection.selected = False
+    await db_session.commit()
+    assert await repository.get_sources(organization.id, owner.id, {calendar.id}) == []
+    assert await search.search(organization.id, owner.id, "согласование", {"yandex_calendar"}) == []
+    collection.selected = True
+    await db_session.commit()
+    assert len(await repository.get_sources(organization.id, owner.id, {calendar.id})) == 1
     await db_session.delete(mail)
     await db_session.commit()
     assert await search.search(organization.id, owner.id, "согласование", {"yandex_email"}) == []

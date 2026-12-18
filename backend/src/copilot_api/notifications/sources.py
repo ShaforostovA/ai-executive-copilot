@@ -11,7 +11,12 @@ from uuid import UUID
 from sqlalchemy import Uuid, and_, func, literal, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from copilot_api.infrastructure.database.models import AnalysisResult, Connection, SourceMessage
+from copilot_api.infrastructure.database.models import (
+    AnalysisResult,
+    Connection,
+    SourceMessage,
+    selected_source,
+)
 from copilot_api.notifications.calendar_feed import (
     CALENDAR_HORIZON_PADDING,
     CALENDAR_PROVIDER,
@@ -105,6 +110,7 @@ def _owner_query(organization_id: UUID, owner_id: UUID):
             SourceMessage.organization_id == organization_id,
             SourceMessage.owner_id == owner_id,
             SourceMessage.hidden.is_(False),
+            selected_source(),
         )
     )
 
