@@ -194,7 +194,7 @@ function YandexSources() {
       <section className="integrations-page">
         <OperationError error={loadError} />
         <button className="button button-secondary" type="button" onClick={() => { setLoading(true); void reload(); }}>
-          Повторить
+          Повторить загрузку подключений Яндекса
         </button>
       </section>
     );

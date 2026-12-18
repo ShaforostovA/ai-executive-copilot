@@ -220,7 +220,7 @@ describe("IntegrationsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось загрузить интеграции");
     expect(screen.getByRole("heading", { name: "Системные сервисы" })).toBeVisible();
     expect(screen.queryByTestId("yandex-status")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    await user.click(screen.getByRole("button", { name: "Повторить загрузку подключений Яндекса" }));
     expect(await screen.findByRole("button", { name: "Синхронизировать сейчас" })).toBeInTheDocument();
   });
 });

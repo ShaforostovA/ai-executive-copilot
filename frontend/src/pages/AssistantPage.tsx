@@ -64,28 +64,34 @@ export function AssistantPage() {
   const historyRequest = useRef(0);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const loadConversations = useCallback(async () => {
+  const fetchConversations = useCallback(async (signal?: AbortSignal) => {
     const current = ++historyRequest.current;
-    setHistoryFailed(false);
-    setRefreshing(true);
     try {
       const summaries = await api.assistantConversations();
-      if (current !== historyRequest.current) return;
+      if (signal?.aborted || current !== historyRequest.current) return;
+      setHistoryFailed(false);
       setConversations(summaries);
       setHistoryLoaded(true);
     } catch (reason) {
-      if (current !== historyRequest.current) return;
+      if (signal?.aborted || current !== historyRequest.current) return;
       if (reason instanceof ApiError && reason.status === 401) handleError(reason);
       else setHistoryFailed(true);
     } finally {
-      if (current === historyRequest.current) setRefreshing(false);
+      if (!signal?.aborted && current === historyRequest.current) setRefreshing(false);
     }
   }, [handleError]);
 
+  function loadConversations() {
+    setHistoryFailed(false);
+    setRefreshing(true);
+    return fetchConversations();
+  }
+
   useEffect(() => {
-    void loadConversations();
-    return () => { historyRequest.current++; };
-  }, [loadConversations]);
+    const controller = new AbortController();
+    void fetchConversations(controller.signal);
+    return () => controller.abort();
+  }, [fetchConversations]);
 
   async function restoreConversation(selectedId: string) {
     setHistoryBusy(true);
