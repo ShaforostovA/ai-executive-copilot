@@ -1,5 +1,24 @@
 # Фактический API contract backend/frontend
 
+## Дополнения к v1 · Issue #15 · 18.12.2026
+
+Все пути относительно /api/v1. Нужна активная сессия. Организация и владелец определяются на сервере. Сохраняются проверки Origin для изменений. В production тестовый /analysis/run закрыт. Публичных входящих webhook нет.
+
+| Метод и путь | Вход и результат |
+|---|---|
+| GET /system/services | Массив name, mode, setup, last_success и problem. Последние два могут отсутствовать по смыслу (null). Возвращаются безопасные сведения о конфигурации и доступные отметки успеха для владельца. Вызовов провайдера нет. |
+| GET /integrations/yandex/folders | Список разрешённых администратором имён. Запрос не обращается к ящику. |
+| POST /integrations/yandex/connect | К прежним полям добавлены folders (до 10, непустой список имеет приоритет над folder) и initial_days (1–365, необязательно). В /integrations добавлено folders. /verify проверяет выбранные папки, /sync ведёт курсоры независимо. Для совместимости last_uid и uid_validity остаются скалярными. |
+| PUT /dashboard/sources/{source_id} | Оба поля обязательны. hidden принимает bool, manual_score принимает целое 0–100 или null для сброса. 204, 404 для недоступного источника, 422 при ошибке полей. GET /dashboard возвращает также скрытые записи, эффективный score и оба поля. |
+| POST /calendar/planner/intent | text длиной 2–1000 и zone (IANA). Возвращает title, duration в минутах, first и last в формате YYYY-MM-DD. 429 при исчерпании лимита, 503 при недоступном AI. |
+| POST /calendar/planner/options | Поля результата intent и zone. Интервал до 31 дня включительно, длительность 15–240 минут, buffer 0–60 по умолчанию 10. work_start и work_end по умолчанию 9 и 18. Ответ содержит options (до 12 моментов начала, шаг 15 минут), calendars, synced, write. |
+| POST /calendar/planner/preview | Дополнительно start с UTC-смещением и calendar_id. Выбранный вариант проходит проверку и получает непрозрачную version со сроком 600 секунд. |
+| POST /calendar/planner/confirm | Только confirmed=true и version. Проверяются владелец, подключение, состав календарей, разрешение на запись и актуальная занятость. UID детерминирован для варианта, перед условным PUT и после него выполняется сверка. Ответ uid и invitations_sent=false. 403 при отключённой записи, 409 при конфликте или устаревшем варианте, 502 при неподтверждённом результате CalDAV. |
+| POST /meetings/recordings/{id}/minutes/items/{item_id}/{verdict} | Новые действия complete и restore для подтверждённого поручения. В MinutesView добавлено поле completed у пункта. |
+| POST /meetings/recordings/{id}/minutes/regenerate | Пересоставляет протокол по сохранённой расшифровке READY. Требует настроенный анализатор и доступный лимит. При сбое исходная расшифровка сохраняется. |
+
+Команды Bot API /import_on и /import_off меняют разрешение конкретного чата активной привязки. Импортированные сообщения имеют source_type=telegram. Комбинация организации, владельца, chat_id и message_id определяет один источник. Разрешение импорта и настройки доставки независимы.
+
 Версия аудита: 15.12.2026, база `integration/kimi/rc6-rc8` (RC4+RC5+RC6+RC7+RC8 persistence).
 
 Источники: FastAPI routers и Pydantic schemas в `backend/src/copilot_api/`, клиент `frontend/src/lib/api.ts`. Этот документ описывает **существующий** контракт, а не желаемый дизайн. До согласованного изменения frontend не должен ожидать дополнительные поля.
@@ -130,7 +149,7 @@ IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR"
 }
 ```
 
-`detail` non-empty и содержит только безопасный текст без email/credentials. `last_sync_at` nullable и содержит время только последней **успешной** синхронизации; ошибки его не изменяют. Ответ **не содержит** email аккаунта, folder, cursor, password, progress или next scheduled sync.
+`detail` non-empty и содержит только безопасный текст без email/credentials. `last_sync_at` nullable и содержит время только последней **успешной** синхронизации; ошибки его не изменяют. Ответ может содержать folders с именами выбранных папок. Email аккаунта, cursor, password, progress и next scheduled sync исключены.
 
 `credentials_configured` — additive boolean, вычисляемый по наличию Fernet ciphertext владельца без дополнительного N+1 query. Для providers без credentials — `false`. Старый frontend может игнорировать поле.
 
@@ -396,7 +415,7 @@ Body отсутствует. 204; идемпотентно удаляет cipher
 
 ## 10. Yandex Calendar endpoints — RC4
 
-Session required для всех. Provider name — `yandex_calendar`. External access — read-only CalDAV PROPFIND/REPORT; mutation внешних календарей/событий отсутствует. Contract/dependencies зафиксированы в Issue #6.
+Session required для всех. Provider name — `yandex_calendar`. Проверка и синхронизация используют только CalDAV PROPFIND/REPORT. Создание вынесено в /calendar/planner/confirm (Issue #15). Contract/dependencies зафиксированы в Issue #6.
 
 ### `POST /api/v1/integrations/calendar/yandex/connect`
 

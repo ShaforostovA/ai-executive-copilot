@@ -1,5 +1,7 @@
 # AI Executive Co-pilot
 
+**MR !50 · проверка MVP от 18.12.2026** — [Запуск LIVE без DEMO на Windows и Linux](docs/LOCAL_LIVE.md) · [Сценарии, доказательства и открытые вопросы](docs/MVP_REQUIREMENTS_TRACEABILITY.md). Итоговая offline-сборка ожидает визуальной приёмки.
+
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
 
 > [v1.0.0-rc.1](docs/V1_RELEASE_CANDIDATE.md) · [Руководство пользователя](docs/USER_GUIDE.md) · [Запуск и установка](docs/ADMIN_GUIDE.md) · [Статус проверок](docs/CURRENT_STATE.md)

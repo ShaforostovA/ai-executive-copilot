@@ -1,5 +1,11 @@
 # Production profiles v1
 
+## Изменения 18.12.2026
+
+Для рабочего места см. [Windows и Linux LIVE](LOCAL_LIVE.md). В полном профиле для small нужны 1600 MiB и резерв 1024 MiB. Прежнего лимита 2048 MiB было недостаточно. Лимит worker повышен до 3072 MiB. Проверены HTTPS, PostgreSQL, передача файла через meeting_audio и распознавание в Docker Linux/amd64. Внешние провайдеры в этом прогоне недоступны. Профиль 4 GiB остаётся минимальным.
+
+В серверном полном профиле включайте TELEGRAM_INDEX_ENABLED=true только при наличии потребителя очереди и согласия на индексацию. В отдельном compute-worker ту же роль играет COMPUTE_INDEX_ENABLED. Нужны защищённое соединение с общей БД, один и тот же доступный для записи каталог аудио (COMPUTE_AUDIO_DIR), локальные веса, временный диск, совпадающие версии кода и миграций. На web-узле остаются API, UI, Caddy, доступ к PostgreSQL, индексу и потребитель очереди индексации. Перед включением пилота на нескольких узлах требуется общее хранилище счётчиков с атомарным резервированием. Разнесённый запуск не испытывался.
+
 Дата: 16.12.2026. Конфигурация проверяется локально через `docker compose config`; VPS и production credentials не изменялись. Это не live deployment acceptance.
 
 ## 1. Выбор профиля
@@ -46,7 +52,7 @@ docker compose --env-file /secure/copilot.env --profile telegram --profile trans
 
 Для offline RC укажите `APP_VERSION=v1.0.0-rc.1` с начальной буквой v. В Full используйте `TRANSCRIPTION_PROVIDER=faster_whisper`. API и worker должны получать один provider. Worker наследует настройки подключения GigaChat и суточный лимит из тех же переменных, что и API. Для Telegram задайте `TELEGRAM_TRANSPORT=live`, `TELEGRAM_BOT_USERNAME` и `TELEGRAM_BOT_TOKEN` только после разрешения. Compose передаёт токен только сервису доставки. Пока разрешения нет, исключите overlay Telegram и параметр `--profile telegram`. Если использование GigaChat не разрешено, выберите minimal или локальное демо.
 
-Ограничения ресурсов full: Qdrant 768 MiB/1 CPU, STT worker 2048 MiB/2 CPU; остальные limits наследуются из base. Не увеличивать worker concurrency без повторного resource test. Обработка идет по одной записи на worker.
+Ограничения ресурсов full: Qdrant 768 MiB/1 CPU, STT worker 3072 MiB/2 CPU; остальные limits наследуются из base. Не увеличивать worker concurrency без повторного resource test. Обработка идет по одной записи на worker.
 
 ## 4. Отдельный compute worker
 
