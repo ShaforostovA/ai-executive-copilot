@@ -1,3 +1,4 @@
+import { navigateTo } from "./navigate";
 import { expect, test } from "@playwright/test";
 
 const email = process.env.E2E_DEMO_EMAIL ?? "demo@example.test";
@@ -71,8 +72,7 @@ test("real backend with mock providers completes the Yandex vertical slice", asy
     .toBeVisible();
   await expect(page.getByText("Ссылка на оригинал недоступна")).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("link", { name: "Интеграции" }).click();
+  await navigateTo(page, "Интеграции");
   await page.getByRole("button", { name: "Отключить", exact: true }).click();
   await page.getByRole("button", { name: "Да, отключить", exact: true }).click();
   await expect(page.getByText("Яндекс Почта отключена")).toBeVisible();

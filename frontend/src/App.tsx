@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { useLocation, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { LoadingState } from "./components/States";
@@ -17,15 +16,12 @@ function ProtectedLayout() {
   const auth = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const navigation = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const nav = navigation.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (nav && active) {
-      nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
-    }
-  }, [pathname, auth.loading]);
+  const routes = [
+    ["/", "Приоритеты"], ["/calendar", "Календарь"], ["/search", "Поиск"],
+    ["/assistant", "AI-ассистент"], ["/meetings", "Встречи"],
+    ["/integrations", "Интеграции"], ["/notifications", "Уведомления"],
+  ];
+  const section = routes.find(([path]) => pathname === path || pathname.startsWith(path + "/"))?.[0];
 
   if (auth.loading) return <main className="page-shell"><LoadingState label="Проверяем сессию…" /></main>;
   if (!auth.user) return <Navigate to="/login" replace />;
@@ -39,14 +35,13 @@ function ProtectedLayout() {
     <>
       <header className="app-header">
         <a className="brand" href="/">AI Executive Co-pilot</a>
-        <nav ref={navigation} className="main-nav" aria-label="Основная навигация">
-          <NavLink to="/" end>Приоритеты</NavLink>
-          <NavLink to="/calendar">Календарь</NavLink>
-          <NavLink to="/search">Поиск</NavLink>
-          <NavLink to="/assistant">AI-ассистент</NavLink>
-          <NavLink to="/meetings">Встречи</NavLink>
-          <NavLink to="/integrations">Интеграции</NavLink>
-          <NavLink to="/notifications">Уведомления</NavLink>
+        <nav className="main-nav" aria-label="Основная навигация">
+          {routes.map(([path, label]) => <NavLink key={path} to={path} end={path === "/"}>{label}</NavLink>)}
+          <select aria-label="Перейти в раздел" value={section ?? ""}
+            onChange={(event) => navigate(event.target.value)}>
+            {!section && <option value="" disabled>Источник</option>}
+            {routes.map(([path, label]) => <option key={path} value={path}>{label}</option>)}
+          </select>
         </nav>
         <div className="account-area">
           <span>{auth.user.email}</span>

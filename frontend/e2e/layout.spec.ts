@@ -10,7 +10,10 @@ for (const width of [1920, 1440, 1024, 824, 390]) {
     await page.getByLabel("Пароль").fill(process.env.E2E_DEMO_PASSWORD ?? "local_demo_password_only");
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page.getByRole("heading", { name: "Что требует внимания" })).toBeVisible();
-    await page.goto("/notifications");
+    if (width < 980) {
+      await page.getByLabel("Перейти в раздел").selectOption("/notifications");
+      await expect(page).toHaveURL(/notifications$/);
+    } else await page.goto("/notifications");
     const morning = page.locator("#morning-time");
     await expect(morning).toBeVisible();
     const a = (await morning.boundingBox())!;

@@ -1,3 +1,4 @@
+import { navigateTo } from "./navigate";
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import type { AttentionItem, Digest, IntegrationStatus, Principal, SourceDetail } from "../src/types";
@@ -226,7 +227,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 test("connect, sync, dashboard update, source without link, revoke", async ({ page }) => {
   const state = await mockApi(page);
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Интеграции" }).click();
+  await navigateTo(page, "Интеграции");
   await expect(page.getByRole("heading", { name: "Интеграции", level: 1 })).toBeVisible();
   await expect(page.getByText("Фоновая синхронизация")).toBeVisible();
   await expect(page.getByText("Выключена")).toBeVisible();
@@ -278,7 +279,7 @@ test("connect, sync, dashboard update, source without link, revoke", async ({ pa
   await expect(page.getByRole("link", { name: /Открыть оригинал/ })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Интеграции" }).click();
+  await navigateTo(page, "Интеграции");
   await page.getByRole("button", { name: "Отключить", exact: true }).click();
   await expect(page.getByRole("group", { name: "Отключить Яндекс Почту?" })).toBeFocused();
   await page.getByRole("button", { name: "Да, отключить", exact: true }).click();

@@ -1,3 +1,4 @@
+import { navigateTo } from "./navigate";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -32,7 +33,7 @@ async function syncMockMail(page: Page) {
 test("semantic search indexes and opens fresh PostgreSQL sources", async ({ page }) => {
   await login(page);
   await syncMockMail(page);
-  await page.getByRole("link", { name: "Поиск", exact: true }).click();
+  await navigateTo(page, "Поиск");
   await page.getByRole("button", { name: "Обновить индекс" }).click();
   await expect(page.getByRole("status")).toContainText("в индексе:");
   await page.getByLabel("Запрос").fill("invoice approval");
@@ -46,11 +47,11 @@ test("semantic search indexes and opens fresh PostgreSQL sources", async ({ page
 test("AI assistant answers with citations, supports follow-up and abstains", async ({ page }) => {
   await login(page);
   await syncMockMail(page);
-  await page.getByRole("link", { name: "Поиск", exact: true }).click();
+  await navigateTo(page, "Поиск");
   await page.getByRole("button", { name: "Обновить индекс" }).click();
   await expect(page.getByRole("status")).toContainText("в индексе:");
 
-  await page.getByRole("link", { name: "AI-ассистент", exact: true }).click();
+  await navigateTo(page, "AI-ассистент");
   await page.getByRole("button", { name: "Какие письма сегодня требуют моего внимания?" }).click();
   await page.getByRole("button", { name: "Спросить" }).click();
   await expect(page.getByText(/Mock invoice approval/).first()).toBeVisible();

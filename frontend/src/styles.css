@@ -353,3 +353,19 @@ button[aria-busy="true"] { cursor: progress; }
 .planner label { display: grid; gap: 4px; min-width: 0; }
 .planner :is(input, select) { width: 100%; min-width: 0; }
 .planner .button { white-space: normal; }
+
+.main-nav select { display: none; }
+.attention-card .card-footer + .card-footer { margin-top: 12px; }
+.attention-card .card-footer select { font: inherit; max-width: 100%; padding: 8px; border: 1px solid #a7bdb2; border-radius: 8px; }
+.attention-card .card-footer { flex-wrap: wrap; }
+@media (max-width: 979px) {
+  .main-nav a { display: none; }
+  .main-nav select {
+    display: block; width: 100%; min-width: 0; border: 0; border-radius: 8px;
+    background: #d8f3dc; color: #12372a; padding: 8px 12px; font-size: 1rem; font-weight: 650;
+  }
+}
+@media (min-width: 980px) and (max-width: 1249px) {
+  .main-nav { justify-content: space-between; }
+  .main-nav a { padding-inline: .5rem; }
+}

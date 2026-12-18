@@ -71,3 +71,4 @@ class ServiceStatus(DashboardModel):
     mode: str
     setup: str
     last_success: AwareDatetime | None = None
+    problem: str | None = None

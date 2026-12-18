@@ -11,7 +11,7 @@ from copilot_api.schemas.semantic import SemanticApiModel, SemanticSearchHit, Se
 class AssistantChatRequest(SemanticApiModel):
     question: str = Field(min_length=1, max_length=2000)
     conversation_id: UUID | None = None
-    source_types: set[SemanticSourceType] = Field(default_factory=set, max_length=8)
+    source_types: set[SemanticSourceType] = Field(default_factory=set, max_length=9)
     limit: int = Field(default=5, ge=1, le=8)
 
     @field_validator("question")
@@ -101,7 +101,7 @@ class AssistantClaim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1, max_length=2000)
-    citation_ids: list[str] = Field(min_length=1, max_length=8)
+    citation_ids: list[str] = Field(min_length=1, max_length=9)
 
 
 class AssistantCompletionResponse(BaseModel):

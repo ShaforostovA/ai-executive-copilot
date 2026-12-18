@@ -208,6 +208,10 @@ def main():
                 "Unsafe provider configuration.",
             )
     if full:
+        require(
+            int(services["transcription-worker"]["mem_limit"]) >= 2624 * 1024 * 1024,
+            "Whisper small needs at least 2624 MiB including the safety reserve.",
+        )
         for name in ("api", "transcription-worker"):
             require(
                 any(

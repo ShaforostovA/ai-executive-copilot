@@ -181,6 +181,9 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
     engine, factory, storage = _queue_runtime(settings)
     work_root = settings.work_dir
     work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
+    from copilot_api.transcription.indexing import NOOP_HOOKS
+
     source = PostgresJobSource(
         factory,
         storage,
@@ -193,6 +196,7 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
             failed_audio_retention_hours=settings.failed_audio_retention_hours,
             playback_retention_hours=settings.playback_retention_hours,
         ),
+        hooks=SemanticIndexHooks() if Settings().semantic_enabled else NOOP_HOOKS,
     )
     pipeline = (
         SubprocessPipeline(settings, work_root)

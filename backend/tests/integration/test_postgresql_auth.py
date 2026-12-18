@@ -374,7 +374,7 @@ async def test_http_auth_cookie_and_dashboard(db_session: AsyncSession) -> None:
         services = client.get("/api/v1/system/services")
         assert services.status_code == 200
         assert services.json()[0]["mode"] == "disabled"
-        assert set(services.json()[0]) == {"name", "mode", "last_success", "setup"}
+        assert set(services.json()[0]) == {"name", "mode", "last_success", "setup", "problem"}
         assert dashboard.json()["attention_items"][0]["source_id"] == str(source.source_id)
         assert client.get(f"/api/v1/sources/{source.source_id}").status_code == 200
         assert client.post("/api/v1/auth/logout").status_code == 204
@@ -1981,3 +1981,97 @@ async def test_calendar_ai_budget_and_shared_dashboard(db_session: AsyncSession)
     assert changed.analyzed_events == 1
     assert analysis_provider.calls == 3
     assert (await db_session.execute(select(func.count()).select_from(AIRequest))).scalar_one() == 3
+
+
+@pytest.mark.asyncio
+async def test_planner_confirm_requires_exact_active_version(db_session, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+
+    from copilot_api.infrastructure.calendar.yandex_caldav import YandexCalDAVClient
+    from copilot_api.routers import calendar
+
+    org, user = await create_user(db_session, "planner", "planner@example.test")
+    principal = calendar_principal(org, user)
+    key = Fernet.generate_key().decode("ascii")
+    service = calendar_service(db_session, MockCalendarProvider(), key)
+    await service.connect(principal, user.email, "synthetic-only")
+    await service.verify(principal)
+    await service.select_calendars(principal, ["mock-work"])
+    await service.sync(principal)
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=os.environ["COPILOT_TEST_DATABASE_URL"],
+        credential_encryption_key=SecretStr(key),
+        session_cookie_secure=False,
+    )
+    writes = []
+    stored = None
+
+    def handler(request):
+        nonlocal stored
+        if request.method == "PROPFIND":
+            return httpx.Response(
+                207,
+                text='<multistatus xmlns="DAV:"><current-user-privilege-set><privilege><bind/></privilege></current-user-privilege-set></multistatus>',
+            )
+        if request.method == "REPORT":
+            return httpx.Response(207, text='<multistatus xmlns="DAV:"/>')
+        if request.method == "GET":
+            return httpx.Response(200, content=stored) if stored else httpx.Response(404)
+        assert request.method == "PUT"
+        stored = request.content
+        writes.append(request.url)
+        return httpx.Response(201)
+
+    def mocked_service(request, session):
+        provider = YandexCalDAVClient(
+            base_url="https://caldav.mock",
+            client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
+        return CalendarService(session, provider, CredentialCipher(SecretStr(key)), settings)
+
+    monkeypatch.setattr(calendar, "_service", mocked_service)
+    url = "/api/v1/calendar/planner/"
+    first = (datetime.now(UTC) + timedelta(days=5)).date()
+    body = {
+        "first": str(first),
+        "last": str(first + timedelta(days=5)),
+        "zone": "Europe/Moscow",
+        "title": "Контроль",
+        "duration": 30,
+    }
+    with TestClient(create_app(settings), headers={"Origin": "http://testserver"}) as client:
+        assert client.post(url + "options", json=body).status_code == 401
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"organization_slug": "planner", "email": user.email, "password": _PASSWORD},
+            ).status_code
+            == 200
+        )
+        options = client.post(url + "options", json=body).json()
+        assert options["write"] is False
+        choice = {**body, "start": options["options"][0], "calendar_id": "mock-work"}
+        version = client.post(url + "preview", json=choice).json()["version"]
+        confirmation = {"confirmed": True, "version": version}
+        assert client.post(url + "confirm", json=confirmation).status_code == 403
+        settings.calendar_write_enabled = True
+        assert (
+            client.post(url + "confirm", json={**confirmation, "title": "tampered"}).status_code
+            == 422
+        )
+        assert (
+            client.post(url + "confirm", json={"confirmed": True, "version": "forged"}).status_code
+            == 409
+        )
+        assert not writes
+        response = client.post(url + "confirm", json=confirmation)
+        assert response.status_code == 200 and response.json()["invitations_sent"] is False
+        assert client.post(url + "confirm", json=confirmation).json() == response.json()
+        assert len(writes) == 1
+        await service.select_calendars(principal, [])
+        assert client.post(url + "confirm", json=confirmation).status_code == 409
+        assert len(writes) == 1

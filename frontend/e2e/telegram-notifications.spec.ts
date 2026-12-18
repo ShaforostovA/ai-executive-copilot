@@ -1,3 +1,4 @@
+import { navigateTo } from "./navigate";
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import type { Digest, Principal } from "../src/types";
@@ -218,7 +219,7 @@ test("notification settings, mute and delivery history", async ({ page }) => {
     }],
   });
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Уведомления" }).click();
+  await navigateTo(page, "Уведомления");
   await expect(page.getByRole("heading", { name: "Уведомления", level: 1 })).toBeVisible();
   await expect(page.getByText(/Пока недоступно: Календарь RC4 еще не объединен/)).toBeVisible();
   await expect(page.getByRole("table")).toContainText("лимит Telegram, повтор позже");

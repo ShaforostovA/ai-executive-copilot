@@ -11,6 +11,7 @@ services:
     command: ["python", "-m", "copilot_api.transcription", "worker"]
     environment:
       COPILOT_ENVIRONMENT: production
+      COPILOT_SEMANTIC_ENABLED: ${COMPUTE_INDEX_ENABLED:-false}
       COPILOT_DATABASE_URL: ${COMPUTE_DATABASE_URL:?Set an external PostgreSQL asyncpg URL}
       COPILOT_GIGACHAT_ENABLED: ${GIGACHAT_ENABLED:-false}
       COPILOT_GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}

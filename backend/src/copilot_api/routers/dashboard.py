@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.database.models import AnalysisResult, SourceMessage
+from copilot_api.infrastructure.semantic.models import SemanticIndexJobRecord
 from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.dashboard import (
     Digest,
@@ -21,6 +22,7 @@ from copilot_api.services.dependencies import (
     get_dashboard_service,
     get_db_session,
 )
+from copilot_api.transcription.models import MeetingRecording
 from copilot_api.transcription.router import get_settings as speech_settings
 
 router = APIRouter(tags=["dashboard"])
@@ -74,6 +76,47 @@ async def system_services(
     settings = request.app.state.settings
     speech = speech_settings(request)
     last = None
+    indexed = spoken = None
+    index_problem = speech_problem = None
+    if not settings.use_demo_repository:
+        if settings.semantic_enabled and not settings.semantic_use_mock_providers:
+            jobs = SemanticIndexJobRecord
+            condition = (
+                jobs.organization_id == principal.organization_id,
+                jobs.owner_id == principal.user_id,
+                jobs.operation == "UPSERT",
+            )
+            indexed = await session.scalar(
+                select(func.max(jobs.updated_at)).where(*condition, jobs.status == "SUCCEEDED")
+            )
+            failed = await session.scalar(
+                select(func.max(jobs.updated_at)).where(
+                    *condition, jobs.status.in_(("FAILED", "RETRY"))
+                )
+            )
+            if failed and (not indexed or failed > indexed):
+                index_problem = "Есть ошибки индексации. Проверьте Qdrant и лимит эмбеддингов."
+        if speech.provider == "faster_whisper":
+            recordings = MeetingRecording
+            condition = (
+                recordings.organization_id == principal.organization_id,
+                recordings.owner_id == principal.user_id,
+                recordings.provider == "faster_whisper",
+            )
+            spoken = await session.scalar(
+                select(func.max(recordings.ready_at)).where(
+                    *condition, recordings.transcript_provider == "faster_whisper"
+                )
+            )
+            failed = await session.scalar(
+                select(func.max(recordings.updated_at)).where(
+                    *condition, recordings.error_code.is_not(None)
+                )
+            )
+            if failed and (not spoken or failed > spoken):
+                speech_problem = (
+                    "Есть ошибки обработки. Проверьте очередь, модель, память и общий том."
+                )
     enabled = settings.gigachat_enabled and bool(settings.gigachat_credentials)
     if enabled and not settings.use_demo_repository:
         last = await session.scalar(
@@ -86,15 +129,29 @@ async def system_services(
                 AnalysisResult.data_origin == "LIVE",
             )
         )
+    problem = None
+    if enabled and settings.pilot_budget_dir is not None:
+        if not settings.pilot_oauth or not settings.pilot_completions:
+            problem = "Внешние вызовы заблокированы нулевым лимитом пилота."
+        if not settings.pilot_embeddings and settings.semantic_enabled:
+            index_problem = "Эмбеддинги заблокированы нулевым лимитом пилота."
+        if any(
+            (settings.pilot_budget_dir / (key + ".pending")).exists()
+            for key in ("oauth", "embeddings", "completions")
+        ):
+            problem = "Есть незавершённый запрос. Проверьте журнал попыток перед повтором."
     return [
         ServiceStatus(
             name="GigaChat",
             mode="configured" if enabled else "disabled",
             setup="GIGACHAT_ENABLED, GIGACHAT_CREDENTIALS",
             last_success=last,
+            problem=problem,
         ),
         ServiceStatus(
             name="Qdrant",
+            last_success=indexed,
+            problem=index_problem,
             mode="mock"
             if settings.semantic_use_mock_providers
             else ("configured" if settings.semantic_enabled else "disabled"),
@@ -102,13 +159,18 @@ async def system_services(
         ),
         ServiceStatus(
             name="AI-ассистент",
+            problem=(problem or index_problem) if settings.assistant_enabled else None,
             mode="mock"
             if settings.assistant_use_mock_provider
             else ("configured" if settings.assistant_enabled else "disabled"),
             setup="FULL, GIGACHAT_ENABLED",
         ),
         ServiceStatus(
-            name="Распознавание аудио", mode=speech.provider, setup="FULL, WHISPER_MODEL_DIR"
+            name="Распознавание аудио",
+            last_success=spoken,
+            problem=speech_problem,
+            mode=speech.provider,
+            setup="FULL, WHISPER_MODEL_DIR",
         ),
     ]
 

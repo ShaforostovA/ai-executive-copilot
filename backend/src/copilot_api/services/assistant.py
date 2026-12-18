@@ -111,7 +111,15 @@ class AssistantService:
             source_types,
             limit,
         )
-        request = self.context_builder.build(question, results, history)
+        # Do not feed stale answers about deleted or deselected sources back to the model.
+        ids = {r.source.source_id for r in results}
+        permitted = [
+            message
+            for message in history
+            if message.role == "user"
+            or (message.citations and all(c.source_id in ids for c in message.citations))
+        ]
+        request = self.context_builder.build(question, results, permitted)
         if request.documents:
             await self.budget.consume(organization_id, owner_id)
             completion = await self.provider.complete(request)
@@ -154,7 +162,9 @@ class AssistantService:
             citations=citations,
             follow_up_question=follow_up,
             history_persisted=self.history_persisted,
-            data_origin=self.data_origin,
+            data_origin=DataOrigin.DEMO
+            if any(r.source.data_origin is DataOrigin.DEMO for r in results)
+            else self.data_origin,
         )
 
     async def list_conversations(

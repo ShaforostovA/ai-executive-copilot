@@ -1,3 +1,4 @@
+import { navigateTo } from "./navigate";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -71,8 +72,7 @@ test("live Yandex sync, analysis, source, filters and idempotent repeat", async 
   await page.getByRole("link", { name: "Открыть источник" }).first().click();
   await expect(page.getByText("Ссылка на оригинал недоступна")).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("link", { name: "Интеграции" }).click();
+  await navigateTo(page, "Интеграции");
   await expect(page.getByText("Последняя синхронизация")).toBeVisible();
   await page.getByRole("button", { name: "Синхронизировать сейчас" }).click();
   await expect(page.getByText("Новых писем нет.")).toBeVisible();

@@ -174,7 +174,7 @@ class SemanticSearchService:
             data_origin=self.data_origin
             or (
                 DataOrigin.DEMO
-                if origins and all(origin is DataOrigin.DEMO for origin in origins)
+                if any(origin is DataOrigin.DEMO for origin in origins)
                 else DataOrigin.LIVE
             ),
         )

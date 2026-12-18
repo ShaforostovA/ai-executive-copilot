@@ -44,6 +44,7 @@ services:
         WORKER_IMAGE: copilot-transcription-worker:${APP_VERSION:-local}
     image: copilot-transcription-local:${APP_VERSION:-local}
     environment:
+      COPILOT_SEMANTIC_ENABLED: "true"
       COPILOT_GIGACHAT_ENABLED: ${GIGACHAT_ENABLED:-false}
       COPILOT_GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       COPILOT_GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -57,7 +58,7 @@ services:
     volumes:
       - ${WHISPER_MODEL_DIR:?Mount the pinned CTranslate2 model directory}:/models/faster-whisper-small:ro
     cpus: 2
-    mem_limit: 2048m
+    mem_limit: 3072m
 
 volumes:
   qdrant_data:

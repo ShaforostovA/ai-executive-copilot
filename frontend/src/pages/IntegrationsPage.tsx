@@ -399,7 +399,8 @@ function ServicePanel() {
     }} /> : services ? <ul className="integration-list">
       {services.map((row) => <li key={row.name}><div><strong>{row.name}</strong>
         <p>{row.mode === "disabled" ? "Отключено" : row.mode === "mock" ? "MOCK" : "Настроено"}
-          {" · "}{row.last_success ? "Последний анализ " + new Date(row.last_success).toLocaleString("ru") : "Нет подтверждения работы"}</p>
+          {" · "}{row.last_success ? "Последний успех " + new Date(row.last_success).toLocaleString("ru") : "Нет подтверждения работы"}</p>
+        {row.problem && <p className="field-error">{row.problem}</p>}
         <small>Настройка · {row.setup}</small></div></li>)}
     </ul> : <LoadingState />}
   </section>;

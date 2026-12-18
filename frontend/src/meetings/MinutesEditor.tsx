@@ -202,6 +202,7 @@ export function MinutesEditor(props: MinutesEditorProps) {
     <section className="meeting-minutes" aria-labelledby="meeting-minutes-title">
       <div className="section-heading">
         <h2 id="meeting-minutes-title">Протокол</h2>
+        {minutes.generated_by === "none" && <p role="status">Протокол не сформирован. Расшифровка сохранена.</p>}
         {props.canRegenerate ? (
           <button className="button button-secondary button-small" type="button" disabled={busy} onClick={() => { setBusy(true); void props.onRegenerate().finally(() => setBusy(false)); }}>
             Пересоставить (ИИ)

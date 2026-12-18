@@ -79,6 +79,6 @@ def _valid_index_key(key: str) -> bool:
 
 
 def _combined_origin(origins: list[DataOrigin]) -> DataOrigin:
-    if origins and all(origin is DataOrigin.DEMO for origin in origins):
+    if any(origin is DataOrigin.DEMO for origin in origins):
         return DataOrigin.DEMO
     return DataOrigin.LIVE

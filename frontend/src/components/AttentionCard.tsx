@@ -38,7 +38,7 @@ export function AttentionCard({ item, reload }: { item: AttentionItem; reload?: 
         </div>
       </div>
       {item.source_type ? <p className="source-type">{sourceTypeLabel(item.source_type)}</p> : null}
-      {item.source_title ? <p className="source-title">{item.source_title}</p> : null}
+      {item.source_title && item.source_title !== item.summary ? <p className="source-title">{item.source_title}</p> : null}
       <h3>{item.summary}</h3>
       <p>{item.importance_reason}</p>
       <div className="action-item">
