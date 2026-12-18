@@ -279,7 +279,7 @@ function CalendarEventCard({
         </div>
         <h3>{event.summary}</h3>
         {event.location ? <p className="muted">{event.location}</p> : null}
-        {event.ai_summary ? <p>{event.ai_summary}</p> : null}
+        {event.ai_summary && event.ai_summary.trim() !== event.summary.trim() ? <p>{event.ai_summary}</p> : null}
         <button className="button button-secondary button-small" type="button" onClick={onToggle} aria-expanded={expanded}>
           {expanded ? "Скрыть подробности" : "Подробнее"}
         </button>

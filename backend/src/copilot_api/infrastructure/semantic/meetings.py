@@ -131,16 +131,19 @@ class PostgresMeetingSemanticSourceRepository:
         for source in sources:
             source_segment_ids.setdefault(source.item_id, []).append(str(source.segment_id))
         origin = DataOrigin.DEMO if recording.transcript_provider == "mock" else DataOrigin.LIVE
+        # A failed or disabled extractor leaves a row with an empty summary.
+        # Publish the transcript without creating a fictitious minutes document.
+        minutes_text = _minutes_content(minutes) if minutes is not None else ""
         source = SourceDetail(
             source_id=recording.id,
             tenant_id=recording.organization_id,
             owner_id=recording.owner_id,
             external_id=f"recording:{recording.id}",
-            source_type="meeting_minutes" if minutes is not None else "transcript_segment",
+            source_type="meeting_minutes" if minutes_text else "transcript_segment",
             title=recording.title,
-            content=minutes.summary
-            if minutes is not None
-            else "\n".join(segment.text for segment in segments),
+            content=minutes_text
+            or "\n".join(segment.text for segment in segments).strip()
+            or recording.title,
             source_timestamp=recording.meeting_at or recording.created_at,
             source_url=None,
             data_origin=origin,
@@ -171,13 +174,13 @@ class PostgresMeetingSemanticSourceRepository:
                     end_time=segment.end_ms / 1000,
                 )
             )
-        if minutes is not None:
+        if minutes is not None and minutes_text:
             documents.append(
                 _document(
                     recording,
                     source_type="meeting_minutes",
                     segment_id=None,
-                    content=_minutes_content(minutes),
+                    content=minutes_text,
                     metadata={
                         "title": recording.title,
                         "schema_version": minutes.schema_version,

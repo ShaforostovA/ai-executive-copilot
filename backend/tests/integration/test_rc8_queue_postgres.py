@@ -674,3 +674,34 @@ async def test_gigachat_minutes_use_shared_owner_ai_budget(factory) -> None:  # 
             )
         )
     assert count == 1
+
+
+async def test_ready_transcript_indexed_after_minutes_failure(factory, storage, tmp_path) -> None:
+    from dataclasses import replace
+
+    from copilot_api.infrastructure.semantic.hooks import SemanticIndexHooks
+    from copilot_api.infrastructure.semantic.meetings import PostgresMeetingSemanticSourceRepository
+
+    _, owner = await create_owner(factory)
+    recording = await uploaded_recording(factory, owner, storage, tmp_path)
+    source = job_source(factory, storage)
+    source.hooks = SemanticIndexHooks()
+    claimed = await source.claim()
+    await source.complete(
+        claimed.spec.job_id,
+        replace(result("Текст сохранён"), minutes=None, warnings=("minutes_failed",)),
+    )
+    async with factory() as session:
+        assert (await session.get(MeetingRecording, recording.id)).status == "READY"
+        assert (
+            await session.scalar(
+                text("select count(*) from semantic_index_jobs where source_id = :id"),
+                {"id": str(recording.id)},
+            )
+            == 1
+        )
+        (snapshot,) = await PostgresMeetingSemanticSourceRepository(session).get_sources(
+            owner.organization_id, owner.owner_id, {recording.id}
+        )
+        assert snapshot.source.content == "Текст сохранён"
+        assert [doc.source_type for doc in snapshot.documents] == ["transcript_segment"]

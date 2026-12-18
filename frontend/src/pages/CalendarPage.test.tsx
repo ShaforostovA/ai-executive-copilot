@@ -64,6 +64,14 @@ describe("CalendarPage", () => {
     expect(screen.getByRole("button", { name: "Неделя" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("does not repeat the title in the analysis or expanded description", async () => {
+    const repeated = " " + baseEvent.summary + " ";
+    mocked.mockResolvedValue({ events: [{ ...baseEvent, ai_summary: repeated, description: repeated }], daily_load: [] });
+    const { container } = render(<CalendarPage />, { wrapper: withAuth(createAuthValue(), ["/calendar"]) });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Подробнее" }));
+    expect(container.querySelector("article.calendar-event")?.textContent?.split(baseEvent.summary)).toHaveLength(2);
+  });
+
   it("shows empty integration guidance", async () => {
     mocked.mockResolvedValue({ events: [], daily_load: [] });
     render(<CalendarPage />, { wrapper: withAuth(createAuthValue(), ["/calendar"]) });
