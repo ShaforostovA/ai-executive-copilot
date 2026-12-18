@@ -1584,11 +1584,14 @@ class LimitedConcurrencyProvider(MockAnalysisProvider):
         super().__init__()
         self.active = 0
         self.max_active = 0
+        self.at_limit = asyncio.Event()
         self.gate = asyncio.Event()
 
     async def analyze(self, source: SourceDetail) -> AttentionItem:
         self.active += 1
         self.max_active = max(self.max_active, self.active)
+        if self.active == 2:
+            self.at_limit.set()
         try:
             await self.gate.wait()
             return await super().analyze(source)
@@ -1610,10 +1613,13 @@ async def test_yandex_auto_sync_limits_concurrent_batches(
     scheduler = automatic_scheduler(settings, client, provider, cipher)
     try:
         task = asyncio.create_task(scheduler.run_once())
-        await asyncio.sleep(0.2)
-        assert provider.max_active == 2
-        provider.gate.set()
-        await asyncio.wait_for(task, timeout=5)
+        # Wait for actual overlap, independent of PostgreSQL connection startup time.
+        try:
+            await asyncio.wait_for(provider.at_limit.wait(), timeout=5)
+            assert provider.max_active == 2
+        finally:
+            provider.gate.set()
+            await asyncio.wait_for(task, timeout=5)
         assert provider.max_active == 2
         assert provider.calls == 3
         assert (

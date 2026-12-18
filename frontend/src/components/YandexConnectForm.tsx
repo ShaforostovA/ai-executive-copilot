@@ -73,7 +73,7 @@ export function YandexConnectForm({ mode, disabled = false, onConnected, onCance
     <form className="connect-form" onSubmit={submit} aria-describedby={`${ids}-intro`}>
       <p className="muted" id={`${ids}-intro`}>
         {mode === "connect"
-          ? "Укажите адрес Яндекс Почты и пароль приложения. Доступ только на чтение папки «Входящие»."
+          ? "Укажите адрес Яндекс Почты и пароль приложения. Доступ только на чтение выбранных папок."
           : "Новый пароль приложения заменит сохраненный, а синхронизация начнется заново с текущего состояния ящика."}
       </p>
       <div className="field">
