@@ -64,21 +64,21 @@ export function AssistantPage() {
   const historyRequest = useRef(0);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const fetchConversations = useCallback(async (signal?: AbortSignal) => {
+  const fetchConversations = useCallback((signal?: AbortSignal) => {
     const current = ++historyRequest.current;
-    try {
-      const summaries = await api.assistantConversations();
-      if (signal?.aborted || current !== historyRequest.current) return;
+    const active = () => !signal?.aborted && current === historyRequest.current;
+    return api.assistantConversations().then((summaries) => {
+      if (!active()) return;
       setHistoryFailed(false);
       setConversations(summaries);
       setHistoryLoaded(true);
-    } catch (reason) {
-      if (signal?.aborted || current !== historyRequest.current) return;
+    }, (reason: unknown) => {
+      if (!active()) return;
       if (reason instanceof ApiError && reason.status === 401) handleError(reason);
       else setHistoryFailed(true);
-    } finally {
-      if (!signal?.aborted && current === historyRequest.current) setRefreshing(false);
-    }
+    }).finally(() => {
+      if (active()) setRefreshing(false);
+    });
   }, [handleError]);
 
   function loadConversations() {
