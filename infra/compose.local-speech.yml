@@ -1,0 +1,28 @@
+services:
+  api:
+    depends_on:
+      meetings-volume-init:
+        condition: service_completed_successfully
+    environment:
+      COPILOT_TRANSCRIPTION_PROVIDER: faster_whisper
+      COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: none
+
+  transcription-worker:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile.transcription-local
+      args:
+        WORKER_IMAGE: copilot-transcription-worker:${APP_VERSION:-local}
+    image: copilot-transcription-local:${APP_VERSION:-local}
+    environment:
+      COPILOT_TRANSCRIPTION_PROVIDER: faster_whisper
+      COPILOT_TRANSCRIPTION_MINUTES_EXTRACTOR: none
+      COPILOT_TRANSCRIPTION_WHISPER_MODEL_PATH: /models/faster-whisper-small
+      COPILOT_TRANSCRIPTION_WHISPER_ALLOW_DOWNLOAD: "false"
+      COPILOT_TRANSCRIPTION_WHISPER_DEVICE: cpu
+      COPILOT_TRANSCRIPTION_WHISPER_RESERVE_MB: "1024"
+      COPILOT_TRANSCRIPTION_WORKER_CONCURRENCY: "1"
+    volumes:
+      - ${WHISPER_MODEL_DIR:?Mount the pinned CTranslate2 model directory}:/models/faster-whisper-small:ro
+    cpus: 2
+    mem_limit: 3072m

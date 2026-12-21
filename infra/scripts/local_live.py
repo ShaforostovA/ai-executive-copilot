@@ -4,6 +4,7 @@ import argparse
 import base64
 import getpass
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -22,6 +23,25 @@ def require(condition, message):
         raise SystemExit(message)
 
 
+def validate_providers(services):
+    for name, service in services.items():
+        settings = service.get("environment", {})
+        if (
+            name in ("api", "telegram", "transcription-worker", "migrate")
+            or "COPILOT_DATABASE_URL" in settings
+        ):
+            require(
+                settings.get("COPILOT_ENVIRONMENT") == "production"
+                and settings.get("COPILOT_USE_DEMO_REPOSITORY", "false") == "false"
+                and not any(
+                    str(v).lower() == "mock"
+                    or ("MOCK" in k and str(v).lower() not in ("false", "0"))
+                    for k, v in settings.items()
+                ),
+                "Unsafe provider configuration.",
+            )
+
+
 def initialize():
     STATE.mkdir(mode=0o700, exist_ok=True)
     require(not FILE.exists(), "Existing configuration preserved.")
@@ -33,6 +53,7 @@ POSTGRES_DB=copilot_live
 POSTGRES_PASSWORD={secrets.token_hex(32)}
 CREDENTIAL_ENCRYPTION_KEY={base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()}
 DOMAIN=localhost:8443
+LIVE_SUBNET=172.31.246.0/24
 ACME_EMAIL=local@example.invalid
 GIGACHAT_ENABLED=false
 GIGACHAT_CREDENTIALS=
@@ -48,6 +69,7 @@ MAIL_SYNC=false
 CALENDAR_SYNC=false
 CALENDAR_WRITE=false
 FULL=false
+LOCAL_SPEECH=false
 GIGACHAT_EMBEDDING_DIMENSION=
 WHISPER_MODEL_DIR=
 """)
@@ -156,6 +178,18 @@ def main():
         ),
         "Restore the generated domain and database/encryption settings.",
     )
+    try:
+        subnet = ipaddress.IPv4Network(values.get("LIVE_SUBNET", "172.31.246.0/24"))
+    except ValueError:
+        raise SystemExit("Invalid LIVE_SUBNET.") from None
+    require(
+        subnet.prefixlen == 24
+        and any(
+            subnet.subnet_of(ipaddress.IPv4Network(block))
+            for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ),
+        "LIVE_SUBNET must be a private IPv4 /24.",
+    )
     ai = values["GIGACHAT_ENABLED"] == "true"
     require(
         not ai or values.get("GIGACHAT_CREDENTIALS"), "Missing GigaChat credentials."
@@ -172,6 +206,13 @@ def main():
     for key in ("PILOT_OAUTH", "PILOT_COMPLETIONS", "PILOT_EMBEDDINGS"):
         require(values.get(key, "0").isdigit(), "Invalid " + key)
     full = values["FULL"] == "true"
+    require(
+        values.get("LOCAL_SPEECH", "false") in ("true", "false"), "Invalid LOCAL_SPEECH"
+    )
+    speech = full or values.get("LOCAL_SPEECH") == "true"
+    require(
+        not full or values.get("LOCAL_SPEECH") != "true", "Choose FULL or LOCAL_SPEECH."
+    )
     if full:
         require(
             ai
@@ -179,6 +220,7 @@ def main():
             and int(values["GIGACHAT_EMBEDDING_DIMENSION"]) > 0,
             "Verify GigaChat and dimension.",
         )
+    if speech:
         model = Path(values.get("WHISPER_MODEL_DIR", ""))
         require(
             model.is_absolute()
@@ -189,25 +231,15 @@ def main():
             "Check local Whisper model.",
         )
         overlay("transcription")
-        overlay("full")
-        overlay("local-budget-worker")
+        overlay("full" if full else "local-speech")
+        if full:
+            overlay("local-budget-worker")
         args.extend(["--profile", "transcription"])
     overlay("local-live")
     config = json.loads(compose("config", "--format", "json"))
     services = config["services"]
-    for service in services.values():
-        settings = service.get("environment", {})
-        if "COPILOT_DATABASE_URL" in settings:
-            require(
-                settings["COPILOT_ENVIRONMENT"] == "production"
-                and settings.get("COPILOT_USE_DEMO_REPOSITORY", "false") == "false"
-                and not any(
-                    v == "mock" or ("MOCK" in k and v == "true")
-                    for k, v in settings.items()
-                ),
-                "Unsafe provider configuration.",
-            )
-    if full:
+    validate_providers(services)
+    if speech:
         require(
             int(services["transcription-worker"]["mem_limit"]) >= 2624 * 1024 * 1024,
             "Whisper small needs at least 2624 MiB including the safety reserve.",
@@ -259,9 +291,34 @@ def main():
         )
         print("Account ready.")
         return
+    # Compose up leaves previously enabled profiles running after a downgrade.
+    for service in ("telegram", "transcription-worker", "qdrant"):
+        if service not in services:
+            ids = (
+                subprocess.run(
+                    [
+                        "docker",
+                        "ps",
+                        "-q",
+                        "--filter",
+                        "label=com.docker.compose.project=" + PROJECT,
+                        "--filter",
+                        "label=com.docker.compose.service=" + service,
+                    ],
+                    capture_output=True,
+                    check=True,
+                    env=env,
+                )
+                .stdout.decode()
+                .split()
+            )
+            if ids:
+                subprocess.run(
+                    ["docker", "stop", *ids], capture_output=True, check=True, env=env
+                )
     print("Building application images...", flush=True)
     compose("build", "api", "frontend")
-    if full:
+    if speech:
         require(
             not subprocess.run(
                 [

@@ -26,7 +26,9 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
 
   const processorText = capabilities.audio_leaves_infrastructure
     ? `Аудио будет передано на распознавание: ${capabilities.processor ?? "внешний сервис"}.`
-    : "Аудио обрабатывается на наших серверах и не передается третьим лицам.";
+    : capabilities.provider === "faster_whisper"
+      ? "Аудио обрабатывается локально на сервере приложения и не передается третьим лицам."
+      : "Аудио обрабатывается на наших серверах и не передается третьим лицам.";
   const option = capabilities.retention_options.find((item) => item.policy === policy);
   const hours = policy === "custom" ? customHours : (option?.hours ?? 0);
   const retentionText =
@@ -62,6 +64,7 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
 
   return (
     <form className="meeting-upload" onSubmit={handleSubmit} noValidate>
+      {capabilities.minutes_extractor === "none" && <p>Доступна расшифровка с таймкодами. Автоматический протокол и выделение поручений отключены.</p>}
       {capabilities.minutes_extractor === "gigachat" && <p>Текст расшифровки и название встречи будут переданы в GigaChat для подготовки протокола.</p>}
       {capabilities.mock_transcription ? (
         <p className="meeting-mock-note" role="note">

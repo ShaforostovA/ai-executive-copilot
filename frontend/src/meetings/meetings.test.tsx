@@ -182,6 +182,15 @@ describe("format helpers", () => {
 });
 
 describe("RecordingUploadForm", () => {
+  it("explains local speech without promising AI minutes", () => {
+    render(<RecordingUploadForm capabilities={{
+      ...capabilities, provider: "faster_whisper", mock_transcription: false, minutes_extractor: "none",
+    }} onSubmit={vi.fn()} />);
+    expect(screen.getByText(/Аудио обрабатывается локально/)).toBeInTheDocument();
+    expect(screen.getByText(/выделение поручений отключены/)).toBeInTheDocument();
+    expect(screen.queryByText(/GigaChat|синтетическая/)).not.toBeInTheDocument();
+  });
+
   it("shows processor and retention before consent and submits the chosen policy", async () => {
     const user = userEvent.setup({ applyAccept: false });
     const onSubmit = vi.fn();
