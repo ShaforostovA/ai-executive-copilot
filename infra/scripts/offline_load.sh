@@ -46,6 +46,16 @@ for name, expected in manifest["images"].items():
     ).strip()
     if actual != expected + " linux/amd64":
         raise SystemExit(f"Image mismatch: {name}")
+api_image = manifest["images"][f"copilot-api:{sys.argv[2]}"]
+head = subprocess.check_output(
+    ["docker", "run", "--rm", "--network", "none", "--pull=never", "--read-only",
+     "--entrypoint", "python", api_image, "-c",
+     "from alembic.script import ScriptDirectory; head, = ScriptDirectory('/app/backend/alembic').get_heads(); print(head)"],
+    text=True,
+).strip()
+if not head or head != manifest["alembic_head"]:
+    raise SystemExit("Packaged API migrations do not match manifest")
+print("Verified Alembic head", head)
 print("Verified seven linux/amd64 images for", manifest["commit"])
 PY
 if [[ "${2:-}" == --verify-import ]]; then exit 0; fi
