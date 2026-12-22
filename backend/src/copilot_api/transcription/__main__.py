@@ -48,6 +48,8 @@ def build_provider(name: str, settings: TranscriptionSettings):
                 model_dir=settings.whisper_model_dir,
                 model_path=settings.whisper_model_path,
                 device=settings.whisper_device,
+                beam_size=settings.whisper_beam_size,
+                vad_filter=settings.whisper_vad_filter,
                 allow_download=settings.whisper_allow_download,
                 allow_slow_cpu=settings.whisper_allow_slow_cpu,
                 reserve_mb=settings.whisper_reserve_mb,

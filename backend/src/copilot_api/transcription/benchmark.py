@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from copilot_api.transcription.audio import UploadLimits
-from copilot_api.transcription.evaluation import char_error_rate, word_error_rate
+from copilot_api.transcription.evaluation import char_error_rate, name_metrics, word_error_rate
 from copilot_api.transcription.hardware import HardwareProfile, detect_hardware
 from copilot_api.transcription.media import MediaTools
 from copilot_api.transcription.pipeline import JobSpec, PipelineConfig, TranscriptionPipeline
@@ -80,6 +80,7 @@ class RunMetrics:
     warnings: list[str]
     wer: float | None = None
     cer: float | None = None
+    names: dict[str, int] | None = None
     text: str | None = None
 
 
@@ -155,7 +156,9 @@ def operator_audio(path: Path, reference_path: Path | None, *, permitted: bool) 
             "Pass --audio-permitted to confirm that this file is synthetic or explicitly "
             "permitted test audio (never a real meeting recording)."
         )
-    reference = reference_path.read_text(encoding="utf-8") if reference_path else None
+    reference = reference_path.read_text(encoding="utf-8-sig") if reference_path else None
+    if reference is not None and not reference.strip():
+        raise ValueError("Reference must contain speech.")
     return BenchmarkAudio(path, "operator-provided", reference, _sha256(path))
 
 
@@ -290,6 +293,10 @@ class BenchmarkOptions:
     model_paths: dict[str, Path] = field(default_factory=dict)
     repeats: int = 2
     beam_size: int = 1
+    vad_filter: bool = True
+    chunk_minutes: int = 10
+    overlap_seconds: int = 2
+    names: tuple[str, ...] = ()
     language: str = "ru"
     allow_slow_cpu: bool = False
     reserve_mb: int = 1024
@@ -331,6 +338,9 @@ def run_benchmark(
             "devices": list(options.devices),
             "repeats": options.repeats,
             "beam_size": options.beam_size,
+            "vad_filter": options.vad_filter,
+            "chunk_minutes": options.chunk_minutes,
+            "overlap_seconds": options.overlap_seconds,
             "language": options.language,
             "allow_slow_cpu": options.allow_slow_cpu,
             "downloads": "disabled",
@@ -358,6 +368,7 @@ def _run_case(
             allow_download=False,  # never, whatever the caller passes
             allow_slow_cpu=options.allow_slow_cpu,
             beam_size=options.beam_size,
+            vad_filter=options.vad_filter,
             reserve_mb=options.reserve_mb,
         ),
         hardware=hardware,
@@ -390,7 +401,11 @@ def _run_case(
         provider,
         media,
         work_root=options.work_dir,
-        config=PipelineConfig(limits=UploadLimits(max_duration_seconds=8 * 60 * 60)),
+        config=PipelineConfig(
+            limits=UploadLimits(max_duration_seconds=8 * 60 * 60),
+            chunk_ms=options.chunk_minutes * 60_000,
+            overlap_ms=options.overlap_seconds * 1000,
+        ),
     )
     for index in range(max(1, options.repeats)):
         cpu_before = _cpu_seconds()
@@ -399,7 +414,9 @@ def _run_case(
             with PeakSampler(use_gpu) as sampler:
                 result = asyncio.run(
                     pipeline.run(
-                        JobSpec(f"bench-{model}-{device}-{index}", audio.path, options.language)
+                        JobSpec(
+                            f"bench-{model}-{device}-{index}", audio.path, language=options.language
+                        )
                     )
                 )
         except TranscriptionError as error:
@@ -426,6 +443,9 @@ def _run_case(
                 warnings=list(result.warnings),
                 wer=wer,
                 cer=cer,
+                names=name_metrics(audio.reference, hypothesis, options.names)
+                if options.names and audio.reference
+                else None,
                 text=hypothesis if options.keep_text else None,
             )
         )

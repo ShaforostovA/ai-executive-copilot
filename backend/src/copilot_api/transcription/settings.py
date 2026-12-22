@@ -64,6 +64,8 @@ class TranscriptionSettings(BaseSettings):
     whisper_model_dir: Path | None = None  # Hugging Face cache layout
     whisper_model_path: Path | None = None  # or a plain CTranslate2 model directory
     whisper_device: Literal["auto", "cpu", "cuda"] = "auto"
+    whisper_beam_size: int = Field(default=1, ge=1, le=10)
+    whisper_vad_filter: bool = True
     whisper_allow_download: bool = False
     whisper_allow_slow_cpu: bool = False
     whisper_reserve_mb: int = Field(default=1024, ge=0, le=16384)

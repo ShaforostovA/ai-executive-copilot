@@ -6,6 +6,8 @@ services:
     volumes:
       - pilot_budget:/var/lib/copilot/budget
     environment:
+      COPILOT_TRANSCRIPTION_WHISPER_BEAM_SIZE: ${WHISPER_BEAM_SIZE:-1}
+      COPILOT_TRANSCRIPTION_WHISPER_VAD_FILTER: ${WHISPER_VAD_FILTER:-true}
       COPILOT_PILOT_BUDGET_DIR: /var/lib/copilot/budget
       COPILOT_PILOT_OAUTH: ${PILOT_OAUTH:-0}
       COPILOT_PILOT_COMPLETIONS: ${PILOT_COMPLETIONS:-0}

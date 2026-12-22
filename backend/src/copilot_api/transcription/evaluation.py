@@ -6,6 +6,7 @@ production recordings. Pure functions without dependencies, so results are repro
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -58,6 +59,72 @@ def real_time_factor(processing_seconds: float, audio_seconds: float) -> float:
     if audio_seconds <= 0:
         raise ValueError("Audio duration must be positive.")
     return processing_seconds / audio_seconds
+
+
+def name_metrics(reference: str, hypothesis: str, names: Sequence[str]) -> dict[str, int]:
+    """Count exact mentions of predeclared single-word names, never fuzzy guesses."""
+    expected = Counter(normalize_text(reference).split())
+    observed = Counter(normalize_text(hypothesis).split())
+    keys = {normalize_text(name) for name in names}
+    if not keys or len(keys) != len(names) or any(" " in key or not expected[key] for key in keys):
+        raise ValueError("Use distinct single-word names present in the reference.")
+    return {
+        "expected": sum(expected[k] for k in keys),
+        "recognized": sum(min(expected[k], observed[k]) for k in keys),
+        "extra_known_mentions": sum(max(0, observed[k] - expected[k]) for k in keys),
+    }
+
+
+def action_metrics(expected: list[dict], reviewed: list[dict]) -> dict:
+    """Match by independently reviewed task meaning, never by assignee or deadline."""
+    from datetime import date
+
+    def fields(item):
+        assignee = item["assignee"]
+        deadline = item["due_date"]
+        if assignee is not None and (not isinstance(assignee, str) or not normalize_text(assignee)):
+            raise ValueError("Invalid assignee")
+        if deadline is not None and date.fromisoformat(deadline).isoformat() != deadline:
+            raise ValueError("Expected YYYY-MM-DD")
+        return normalize_text(assignee or ""), deadline
+
+    gold = {item["id"]: fields(item) for item in expected}
+    if len(gold) != len(expected) or not all(isinstance(k, str) and k for k in gold):
+        raise ValueError("Invalid reference IDs")
+    matched = set()
+    duplicates = invented = owners = deadlines = correct = 0
+    for item in reviewed:
+        key = item["match"]
+        owner, due = fields(item)
+        if not isinstance(item["text"], str) or not item["text"].strip():
+            raise ValueError("Missing predicted task")
+        if key is None:
+            invented += 1
+            continue
+        if key not in gold:
+            raise ValueError("Unknown reference ID")
+        if key in matched:
+            duplicates += 1
+            continue
+        matched.add(key)
+        owner_ok = owner == gold[key][0]
+        date_ok = due == gold[key][1] and not (due is None and item.get("due_text"))
+        owners += owner_ok
+        deadlines += date_ok
+        correct += owner_ok and date_ok
+    return {
+        "expected": len(gold),
+        "predicted": len(reviewed),
+        "matched": len(matched),
+        "missed": len(gold) - len(matched),
+        "invented": invented,
+        "duplicates": duplicates,
+        "recall": len(matched) / len(gold) if gold else None,
+        "precision": len(matched) / len(reviewed) if reviewed else None,
+        "correct_assignees": owners,
+        "correct_deadlines": deadlines,
+        "fully_correct": correct,
+    }
 
 
 @dataclass(frozen=True)

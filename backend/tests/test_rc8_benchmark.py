@@ -230,3 +230,76 @@ def test_real_faster_whisper_api_surface_and_offline_refusal(tmp_path) -> None:
         assert not (tmp_path / "empty-cache").exists() or not any(
             (tmp_path / "empty-cache").rglob("*.bin")
         )
+
+
+def test_review_metrics_keep_speech_and_task_errors_separate():
+    from copilot_api.transcription.evaluation import action_metrics, name_metrics
+
+    assert name_metrics("Анна, Анна и Игорь", "АННА и Игорь, Игорь", ["Анна", "Игорь"]) == {
+        "expected": 3,
+        "recognized": 2,
+        "extra_known_mentions": 1,
+    }
+    with pytest.raises(ValueError):
+        name_metrics("Анна", "", ["Анна", "анна"])
+    expected = [
+        {"id": "a", "assignee": "Анна", "due_date": None},
+        {"id": "b", "assignee": None, "due_date": "2026-12-24"},
+        {"id": "c", "assignee": "Игорь", "due_date": None},
+    ]
+    first = {
+        "match": "a",
+        "text": "План",
+        "assignee": "анна",
+        "due_date": None,
+        "due_text": "завтра",
+    }
+    second = {"match": "b", "text": "Отчёт", "assignee": "Игорь", "due_date": "2026-12-24"}
+    metrics = action_metrics(expected, [first, first, second, {**second, "match": None}])
+    assert metrics == {
+        "expected": 3,
+        "predicted": 4,
+        "matched": 2,
+        "missed": 1,
+        "invented": 1,
+        "duplicates": 1,
+        "recall": 2 / 3,
+        "precision": 0.5,
+        "correct_assignees": 1,
+        "correct_deadlines": 1,
+        "fully_correct": 0,
+    }
+    assert action_metrics([], [])["recall"] is None
+    with pytest.raises(ValueError):
+        action_metrics(expected, [{**first, "match": "unknown"}])
+
+
+@needs_ffmpeg
+def test_language_vad_and_beam_reach_engine(tmp_path, monkeypatch):
+    seen = []
+    transcribe = EchoModel.transcribe
+
+    def track(self, path, **options):
+        seen.append(options)
+        return transcribe(self, path, **options)
+
+    monkeypatch.setattr(EchoModel, "transcribe", track)
+    report = run_benchmark(
+        make_synthetic_audio(tmp_path / "s.wav", 1, runner=fake_espeak),
+        BenchmarkOptions(
+            models=("small",),
+            devices=("cpu",),
+            repeats=1,
+            work_dir=tmp_path / "work",
+            language="en",
+            model_dir=tmp_path / "model",
+            beam_size=5,
+            vad_filter=False,
+            names=("Мария",),
+        ),
+        hardware=CPU_HOST,
+        module_loader=echo_loader,
+    )
+    assert seen[0]["language"] == "en" and seen[0]["beam_size"] == 5
+    assert seen[0]["vad_filter"] is False
+    assert report["cases"][0]["runs"][0]["names"]["recognized"] == 1
