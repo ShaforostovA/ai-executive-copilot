@@ -112,12 +112,19 @@ class AssistantService:
             limit,
         )
         # Do not feed stale answers about deleted or deselected sources back to the model.
-        ids = {r.source.source_id for r in results}
+        # Relevance can change between questions. The cited evidence must still match.
+        evidence = [r.to_hit().model_dump(exclude={"score"}) for r in results]
         permitted = [
             message
             for message in history
             if message.role == "user"
-            or (message.citations and all(c.source_id in ids for c in message.citations))
+            or (
+                message.citations
+                and all(
+                    c.model_dump(exclude={"citation_id", "score"}) in evidence
+                    for c in message.citations
+                )
+            )
         ]
         request = self.context_builder.build(question, results, permitted)
         if request.documents:

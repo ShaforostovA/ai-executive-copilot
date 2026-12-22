@@ -101,6 +101,25 @@ async def test_grounded_chat_follow_up_and_local_history() -> None:
 
 
 @pytest.mark.asyncio
+async def test_history_drops_changed_evidence_even_with_same_source_id() -> None:
+    class Inspector(MockAssistantProvider):
+        async def complete(self, request):
+            self.roles = [item.role for item in request.history]
+            return await super().complete(request)
+
+    provider = Inspector()
+    service, conversations, _, _ = await assistant_service(
+        [source("Согласовать годовой бюджет до пятницы.")], provider
+    )
+    question = "Какие письма требуют внимания?"
+    first = await service.chat(TENANT, OWNER, question)
+    history = conversations.conversations[first.conversation_id].messages
+    history[-1].citations[0] = first.citations[0].model_copy(update={"snippet": "Старый текст"})
+    await service.chat(TENANT, OWNER, question, first.conversation_id)
+    assert provider.roles == ["user"]
+
+
+@pytest.mark.asyncio
 async def test_insufficient_context_and_prompt_injection_fixture() -> None:
     service, _, _, _ = await assistant_service(
         [

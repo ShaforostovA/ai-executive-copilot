@@ -80,3 +80,45 @@ test("AI assistant answers with citations, supports follow-up and abstains", asy
   }).click();
   await expect(previous).toHaveCount(0);
 });
+
+test("slow failed request preserves question, blocks double submission and allows retry", async ({ page }) => {
+  await login(page);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Что требует внимания" })).toBeVisible();
+  await navigateTo(page, "AI-ассистент");
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/assistant/chat", async (route) => {
+    calls += 1;
+    if (calls > 1) return route.continue();
+    await gate;
+    await route.abort("failed");
+  });
+  const input = page.getByLabel("Ваш вопрос");
+  const submit = page.getByRole("button", { name: "Спросить" });
+  const question = "Какая погода на Марсе?";
+  await input.fill(question);
+  await submit.click();
+  try {
+    await expect(page.getByText("Формируем ответ по источникам…")).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await submit.evaluate((button: HTMLButtonElement) => button.click());
+    await expect.poll(() => calls).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(input).toHaveValue(question);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("В доступных источниках недостаточно информации для ответа.")).toBeVisible();
+  const sent = page.locator(".assistant-message-user .assistant-message-content");
+  await expect(sent).toHaveCount(1);
+  await expect(sent).toHaveText(question);
+  expect(calls).toBe(2);
+
+  await navigateTo(page, "Поиск");
+  await page.getByLabel("Запрос").fill("незнакомыйзапрос987654321");
+  await page.getByRole("button", { name: "Найти" }).click();
+  await expect(page.getByRole("heading", { name: /ничего не найдено/ })).toBeVisible();
+});
