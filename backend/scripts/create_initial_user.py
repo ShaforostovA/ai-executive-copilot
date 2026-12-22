@@ -1,6 +1,6 @@
 import asyncio
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from copilot_api.core.config import Settings
 from copilot_api.core.security import hash_password
@@ -8,7 +8,7 @@ from copilot_api.infrastructure.database.engine import (
     create_database_engine,
     create_session_factory,
 )
-from copilot_api.infrastructure.database.models import Organization, User
+from copilot_api.infrastructure.database.models import AuthSession, Organization, User
 
 
 def required(name: str) -> str:
@@ -41,7 +41,9 @@ async def create_initial_user() -> None:
                 await session.flush()
             user = (
                 await session.execute(
-                    select(User).where(
+                    select(User)
+                    .with_for_update()
+                    .where(
                         User.organization_id == organization.id,
                         User.email == email,
                     )
@@ -56,6 +58,7 @@ async def create_initial_user() -> None:
                 )
                 session.add(user)
             else:
+                await session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
                 user.password_hash = hash_password(password)
                 user.is_active = True
             await session.commit()

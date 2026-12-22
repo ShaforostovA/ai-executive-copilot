@@ -26,6 +26,7 @@ class AuthService:
     ) -> AuthenticatedSession | None:
         query = (
             select(User, Organization)
+            .with_for_update(of=User)
             .join(Organization, User.organization_id == Organization.id)
             .where(
                 Organization.slug == organization_slug.strip().lower(),

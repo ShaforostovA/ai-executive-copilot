@@ -1,6 +1,10 @@
 """A single synthetic owner journey with real PostgreSQL and no provider network."""
 
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -271,3 +275,39 @@ async def test_live_and_demo_cookie_names_isolate_sessions(factory, database_url
         assert live.post("/api/v1/auth/logout").status_code == 204
         assert live.get(me).status_code == 401
         assert demo.get(me).json()["user_id"] == str(b.user_id)
+
+
+@pytest.mark.asyncio
+async def test_admin_reset_invalidates_only_target_sessions(factory, database_url):  # noqa: F811
+    from rc8_support import PASSWORD
+
+    from copilot_api.services.auth import AuthService
+
+    owner, _ = await create_owner(factory)
+    other, _ = await create_owner(factory, "second@example.test")
+    async with factory() as session:
+        auth_service = AuthService(session, 30)
+        first = await auth_service.login(owner.organization_slug, owner.email, PASSWORD)
+        second = await auth_service.login(owner.organization_slug, owner.email, PASSWORD)
+        independent = await auth_service.login(other.organization_slug, other.email, PASSWORD)
+    new_password = uuid4().hex
+    subprocess.run(
+        [sys.executable, str(Path(__file__).parents[2] / "scripts/create_initial_user.py")],
+        env=dict(
+            os.environ,
+            COPILOT_DATABASE_URL=database_url,
+            COPILOT_ADMIN_ORGANIZATION_SLUG=owner.organization_slug,
+            COPILOT_ADMIN_ORGANIZATION_NAME="Synthetic",
+            COPILOT_ADMIN_EMAIL=owner.email,
+            COPILOT_ADMIN_PASSWORD=new_password,
+        ),
+        check=True,
+        capture_output=True,
+    )
+    async with factory() as session:
+        auth_service = AuthService(session, 30)
+        assert await auth_service.get_principal(first.token) is None
+        assert await auth_service.get_principal(second.token) is None
+        assert await auth_service.get_principal(independent.token) == other
+        assert await auth_service.login(owner.organization_slug, owner.email, PASSWORD) is None
+        assert await auth_service.login(owner.organization_slug, owner.email, new_password)
