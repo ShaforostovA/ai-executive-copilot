@@ -170,7 +170,7 @@ async def system_services(
             last_success=spoken,
             problem=speech_problem,
             mode=speech.provider,
-            setup="FULL, WHISPER_MODEL_DIR",
+            setup="LOCAL_SPEECH или FULL, WHISPER_MODEL_DIR",
         ),
     ]
 
