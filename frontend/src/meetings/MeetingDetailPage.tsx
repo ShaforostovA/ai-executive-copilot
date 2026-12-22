@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ErrorState, LoadingState } from "../components/States";
 import { ApiError } from "../lib/api";
 import { loadFullTranscript, meetingsApi } from "./api";
@@ -18,6 +18,7 @@ function messageOf(error: unknown): string {
 export function MeetingDetailPage() {
   const { recordingId = "" } = useParams();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [recording, setRecording] = useState<RecordingView | null>(null);
   const [transcript, setTranscript] = useState<TranscriptView | null>(null);
@@ -25,9 +26,19 @@ export function MeetingDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ hash: string; id: string } | null>(null);
+  const highlighted = selection?.hash === hash ? selection.id
+    : hash.startsWith("#segment-") ? hash.slice("#segment-".length) : null;
   const [loadedRevision, setLoadedRevision] = useState(-1);
   const [canRegenerate, setCanRegenerate] = useState(false);
+
+  // The target does not exist until the recording and its transcript have loaded.
+  useEffect(() => {
+    if (loadedRevision < 0 || !/^#(segment|item)-[\w-]+$/.test(hash)) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "center" });
+  }, [hash, loadedRevision]);
 
   useEffect(() => {
     let active = true;
@@ -116,7 +127,7 @@ export function MeetingDetailPage() {
   }
 
   function seek(segmentId: string, startMs: number) {
-    setHighlighted(segmentId);
+    setSelection({ hash, id: segmentId });
     document.getElementById(`segment-${segmentId}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" });
     const audio = audioRef.current;
     if (audio && recording?.audio_available) {
@@ -239,6 +250,7 @@ export function MeetingDetailPage() {
                 minutes={minutes}
                 canRegenerate={canRegenerate}
                 selectedSegmentId={highlighted}
+                citedItemId={hash.startsWith("#item-") ? hash.slice(6) : undefined}
                 onSeekSource={(source: SourceView) => seek(source.segment_id, source.start_ms)}
                 onSummary={(summary) => act(() => meetingsApi.editSummary(id, summary), setMinutes)}
                 onAdd={(kind, changes) => act(() => meetingsApi.addItem(id, kind, changes), setMinutes)}

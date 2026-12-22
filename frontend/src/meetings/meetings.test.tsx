@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meetingsApi } from "./api";
+import { sourcePath } from "../lib/sourceLinks";
 import { assigneeLabel, dueLabel, errorLabel, formatTimestamp, localInputToIso, speakerName, validateRecordingFile } from "./format";
 import { MeetingDetailPage } from "./MeetingDetailPage";
 import { MeetingsPage } from "./MeetingsPage";
@@ -251,9 +252,9 @@ describe("MeetingsPage", () => {
   });
 });
 
-function renderDetail() {
+function renderDetail(path = "/meetings/rec-1") {
   return render(
-    <MemoryRouter initialEntries={["/meetings/rec-1"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/meetings/:recordingId" element={<MeetingDetailPage />} />
         <Route path="/meetings" element={<p>Список встреч</p>} />
@@ -267,6 +268,19 @@ describe("MeetingDetailPage", () => {
     api.get.mockResolvedValue(recording);
     api.transcript.mockResolvedValue(transcript);
     api.minutes.mockResolvedValue(minutes);
+  });
+
+  it.each([
+    ["transcript_segment", "seg-2", "segment-seg-2"],
+    ["meeting_action_item", "item-2", "item-item-2"],
+    ["meeting_decision", "item-1", "item-item-1"],
+  ] as const)("focuses %s citations after loading without autoplay", async (source_type, segment_id, id) => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    renderDetail(sourcePath({ source_id: "rec-1", source_type, segment_id }));
+    await waitFor(() => expect(document.getElementById(id)).toHaveFocus());
+    if (source_type === "transcript_segment") expect(document.activeElement).toHaveAttribute("aria-current", "true");
+    expect(play).not.toHaveBeenCalled();
+    play.mockRestore();
   });
 
   it("labels mock STT and AI proposals and confirms an item", async () => {

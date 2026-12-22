@@ -201,6 +201,12 @@ def _relevant_document(question: str, document: AssistantContextDocument) -> boo
     if any(token in query for token in ("встреч", "расписан", "календар", "конфликт", "пересек")):
         return source_type == "yandex_calendar"
     if "поруч" in query:
+        if source_type == "transcript_segment":
+            return (
+                "поруч" in document.content.casefold()
+                and lexical_relevance_score(query, source_type, document.title, document.content)
+                > 0
+            )
         return source_type == "meeting_action_item"
     if any(token in query for token in ("протокол", "транскрип")):
         return source_type in {

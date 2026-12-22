@@ -76,6 +76,11 @@ test("upload → queue → worker → minutes → listen to a fragment → delet
   await expect(page.getByText("Ответственный: Мария.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: title, exact: true }).click();
   await expect(page.getByRole("button", { name: "Удалить встречу" })).toBeVisible();
+  await expect(page).toHaveURL(/#item-[\w-]+$/);
+  const citedItem = page.locator(".meeting-item[aria-current='true']");
+  await expect(citedItem).toHaveAttribute("id", new URL(page.url()).hash.slice(1));
+  await expect(citedItem).toContainText(/медиаплан/i);
+  await expect(citedItem).toBeFocused();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Удалить встречу" }).click();

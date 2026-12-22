@@ -7,6 +7,7 @@ interface MinutesEditorProps {
   minutes: MinutesView;
   canRegenerate: boolean;
   selectedSegmentId: string | null;
+  citedItemId?: string;
   onSeekSource: (source: SourceView) => void;
   onSummary: (summary: string) => Promise<void>;
   onAdd: (kind: ItemKind, changes: ItemChanges) => Promise<void>;
@@ -138,7 +139,9 @@ function ItemRow({ item, props }: { item: ItemView; props: MinutesEditorProps })
     );
   }
   return (
-    <li className={item.review_status === "rejected" ? "meeting-item is-rejected" : "meeting-item"}>
+    <li id={`item-${item.item_id}`} tabIndex={-1}
+        aria-current={props.citedItemId === item.item_id ? "true" : undefined}
+        className={item.review_status === "rejected" ? "meeting-item is-rejected" : "meeting-item"}>
       <div>
         <strong>{item.text}</strong> <ItemBadges item={item} />
       </div>

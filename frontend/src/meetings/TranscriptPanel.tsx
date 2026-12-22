@@ -78,7 +78,7 @@ function SegmentRow({
   }
 
   return (
-    <li id={`segment-${segment.segment_id}`} className={highlighted ? "is-highlighted" : undefined} aria-current={highlighted ? "true" : undefined}>
+    <li id={`segment-${segment.segment_id}`} tabIndex={-1} className={highlighted ? "is-highlighted" : undefined} aria-current={highlighted ? "true" : undefined}>
       <button
         type="button"
         className="link-button transcript-time"
