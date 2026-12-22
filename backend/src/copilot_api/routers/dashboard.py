@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from copilot_api.infrastructure.database.models import AnalysisResult, SourceMessage
+from copilot_api.infrastructure.gigachat.live_acceptance import LiveCompletionLimiter
 from copilot_api.infrastructure.semantic.models import SemanticIndexJobRecord
 from copilot_api.schemas.auth import Principal
 from copilot_api.schemas.dashboard import (
@@ -131,15 +132,18 @@ async def system_services(
         )
     problem = None
     if enabled and settings.pilot_budget_dir is not None:
-        if not settings.pilot_oauth or not settings.pilot_completions:
-            problem = "Внешние вызовы заблокированы нулевым лимитом пилота."
-        if not settings.pilot_embeddings and settings.semantic_enabled:
-            index_problem = "Эмбеддинги заблокированы нулевым лимитом пилота."
-        if any(
-            (settings.pilot_budget_dir / (key + ".pending")).exists()
-            for key in ("oauth", "embeddings", "completions")
-        ):
-            problem = "Есть незавершённый запрос. Проверьте журнал попыток перед повтором."
+        directory = settings.pilot_budget_dir
+
+        def warning(key: str, limit: int) -> str | None:
+            reason = LiveCompletionLimiter(directory / f"{key}.json", limit).problem()
+            return f"{key}: {reason}" if reason else None
+
+        oauth = warning("oauth", settings.pilot_oauth)
+        problem = warning("completions", settings.pilot_completions) or oauth
+        if settings.semantic_enabled:
+            index_problem = (
+                index_problem or warning("embeddings", settings.pilot_embeddings) or oauth
+            )
     return [
         ServiceStatus(
             name="GigaChat",

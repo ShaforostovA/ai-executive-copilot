@@ -1,4 +1,5 @@
 import asyncio
+import ssl
 import time
 from collections.abc import Callable
 from uuid import uuid4
@@ -50,7 +51,11 @@ class GigaChatProvider(AnalysisProvider):
         self.settings = settings
         self._credentials = credentials
         self._client = client or httpx.AsyncClient(
-            verify=(str(settings.gigachat_ca_bundle) if settings.gigachat_ca_bundle else True),
+            verify=(
+                ssl.create_default_context(cafile=str(settings.gigachat_ca_bundle))
+                if settings.gigachat_ca_bundle
+                else True
+            ),
             timeout=httpx.Timeout(settings.gigachat_timeout_seconds),
         )
         self._owns_client = client is None

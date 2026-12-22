@@ -59,6 +59,19 @@ class LiveCompletionLimiter:
             settings.live_acceptance_completion_limit,
         )
 
+    def problem(self) -> str | None:
+        """Read-only snapshot for operators. Only consume() can reserve a call."""
+        try:
+            if self.counter_path.with_suffix(".pending").exists():
+                return "Есть незавершённый запрос. Сверьте журнал попыток перед повтором."
+            if self.limit == 0:
+                return "Установлен нулевой лимит пилота."
+            if self._read_count() >= self.limit:
+                return "Лимит пилота исчерпан."
+        except (OSError, TypeError, ValueError):
+            return "Проверьте доступность и формат журнала попыток."
+        return None
+
     def consume(self) -> None:
         try:
             self.counter_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

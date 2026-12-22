@@ -9,6 +9,7 @@ import json
 import os
 import re
 import secrets
+import ssl
 import subprocess
 from pathlib import Path
 
@@ -42,6 +43,31 @@ def validate_providers(services):
             )
 
 
+def validate_ai(values):
+    require(
+        values.get("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
+        in {"GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP"},
+        "Check GIGACHAT_SCOPE against the API project.",
+    )
+    bundle = values.get("GIGACHAT_CA_BUNDLE")
+    if bundle:
+        path = Path(bundle)
+        require(
+            path.is_absolute() and path.is_file(),
+            "Check absolute GIGACHAT_CA_BUNDLE path.",
+        )
+        try:
+            require(
+                b"PRIVATE KEY" not in path.read_bytes(),
+                "Use public CA certificates only.",
+            )
+            ssl.create_default_context(cafile=str(path))
+        except (ValueError, OSError):
+            raise SystemExit(
+                "Invalid GIGACHAT_CA_BUNDLE. Use a trusted PEM certificate chain."
+            ) from None
+
+
 def initialize():
     STATE.mkdir(mode=0o700, exist_ok=True)
     require(not FILE.exists(), "Existing configuration preserved.")
@@ -57,6 +83,8 @@ LIVE_SUBNET=172.31.246.0/24
 ACME_EMAIL=local@example.invalid
 GIGACHAT_ENABLED=false
 GIGACHAT_CREDENTIALS=
+GIGACHAT_SCOPE=GIGACHAT_API_PERS
+GIGACHAT_CA_BUNDLE=
 AI_DAILY_LIMIT=1
 PILOT_OAUTH=0
 PILOT_COMPLETIONS=0
@@ -72,6 +100,8 @@ FULL=false
 LOCAL_SPEECH=false
 GIGACHAT_EMBEDDING_DIMENSION=
 WHISPER_MODEL_DIR=
+WHISPER_BEAM_SIZE=1
+WHISPER_VAD_FILTER=true
 """)
     print("Created private .local-live/.env. Back it up securely before use.")
 
@@ -191,6 +221,7 @@ def main():
         "LIVE_SUBNET must be a private IPv4 /24.",
     )
     ai = values["GIGACHAT_ENABLED"] == "true"
+    validate_ai(values)
     require(
         not ai or values.get("GIGACHAT_CREDENTIALS"), "Missing GigaChat credentials."
     )
@@ -203,8 +234,15 @@ def main():
         ),
         "Check Telegram settings.",
     )
+    daily = values.get("AI_DAILY_LIMIT", "1")
+    require(
+        daily.isdecimal() and 1 <= int(daily) <= 10000,
+        "Invalid AI_DAILY_LIMIT (1..10000)",
+    )
     for key in ("PILOT_OAUTH", "PILOT_COMPLETIONS", "PILOT_EMBEDDINGS"):
-        require(values.get(key, "0").isdigit(), "Invalid " + key)
+        require(values.get(key, "0").isdecimal(), "Invalid " + key)
+        if ai and not int(values.get(key, "0")):
+            print(f"{key}=0 blocks this operation. Verify approved limits before use.")
     full = values["FULL"] == "true"
     require(
         values.get("LOCAL_SPEECH", "false") in ("true", "false"), "Invalid LOCAL_SPEECH"
@@ -221,12 +259,22 @@ def main():
             "Verify GigaChat and dimension.",
         )
     if speech:
+        require(
+            values.get("WHISPER_BEAM_SIZE", "1") in {str(n) for n in range(1, 11)}
+            and values.get("WHISPER_VAD_FILTER", "true") in ("true", "false"),
+            "Use WHISPER_BEAM_SIZE=1..10 and WHISPER_VAD_FILTER=true or false.",
+        )
         model = Path(values.get("WHISPER_MODEL_DIR", ""))
         require(
             model.is_absolute()
             and all(
                 (model / f).is_file()
-                for f in ("model.bin", "config.json", "tokenizer.json")
+                for f in (
+                    "model.bin",
+                    "config.json",
+                    "tokenizer.json",
+                    "vocabulary.txt",
+                )
             ),
             "Check local Whisper model.",
         )
@@ -236,6 +284,10 @@ def main():
             overlay("local-budget-worker")
         args.extend(["--profile", "transcription"])
     overlay("local-live")
+    if ai and values.get("GIGACHAT_CA_BUNDLE"):
+        overlay("local-ca")
+        if full:
+            overlay("local-ca-worker")
     config = json.loads(compose("config", "--format", "json"))
     services = config["services"]
     validate_providers(services)

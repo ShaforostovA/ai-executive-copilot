@@ -426,7 +426,13 @@ def test_custom_ca_bundle_preserves_certificate_verification(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    import ssl
+
+    import certifi
+
     ca_bundle = tmp_path / "gigachat-ca.pem"
+    first_ca = Path(certifi.where()).read_bytes().split(b"-----END CERTIFICATE-----")[0]
+    ca_bundle.write_bytes(first_ca + b"-----END CERTIFICATE-----\n")
     settings = provider_settings.model_copy(update={"gigachat_ca_bundle": ca_bundle})
     client_arguments: dict[str, object] = {}
 
@@ -437,8 +443,13 @@ def test_custom_ca_bundle_preserves_certificate_verification(
     monkeypatch.setattr(httpx, "AsyncClient", client_factory)
     GigaChatProvider(settings)
 
-    assert client_arguments["verify"] == str(ca_bundle)
-    assert client_arguments["verify"] is not False
+    context = client_arguments["verify"]
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert len(context.get_ca_certs()) == 1
+    ca_bundle.write_text("invalid")
+    with pytest.raises(ssl.SSLError):
+        GigaChatProvider(settings)
 
 
 def test_empty_ca_bundle_uses_system_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -529,3 +540,20 @@ async def test_pilot_reserves_before_send_persists_and_blocks_ambiguous_retry(
         with pytest.raises(LiveCompletionLimitError):
             await provider._post(str(settings.gigachat_embeddings_url), headers={}, json_payload={})
         assert len(attempts) == 1
+
+
+def test_read_only_pilot_status(tmp_path):
+    from copilot_api.infrastructure.gigachat.live_acceptance import LiveCompletionLimiter
+
+    path = tmp_path / "oauth.json"
+    assert "нулевой" in LiveCompletionLimiter(path, 0).problem()
+    limiter = LiveCompletionLimiter(path, 1)
+    assert limiter.problem() is None
+    assert not path.exists()
+    limiter.consume()
+    assert "исчерпан" in limiter.problem()
+    path.write_text("invalid")
+    assert "формат" in limiter.problem()
+    path.with_suffix(".pending").touch()
+    assert "незавершённый" in limiter.problem()
+    assert path.read_text() == "invalid"

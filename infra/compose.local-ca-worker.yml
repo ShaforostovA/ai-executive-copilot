@@ -1,0 +1,11 @@
+services:
+  transcription-worker:
+    environment:
+      COPILOT_GIGACHAT_CA_BUNDLE: /run/copilot/gigachat-ca.pem
+    volumes:
+      - type: bind
+        source: ${GIGACHAT_CA_BUNDLE:?Choose a verified public PEM bundle}
+        target: /run/copilot/gigachat-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

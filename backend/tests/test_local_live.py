@@ -3,9 +3,23 @@ from pathlib import Path
 
 import pytest
 
-validate = runpy.run_path(str(Path(__file__).parents[2] / "infra/scripts/local_live.py"))[
-    "validate_providers"
-]
+launcher = runpy.run_path(str(Path(__file__).parents[2] / "infra/scripts/local_live.py"))
+validate = launcher["validate_providers"]
+
+
+def test_ai_preflight_validates_public_ca_and_scope(tmp_path):
+    import certifi
+
+    check = launcher["validate_ai"]
+    check({})
+    check({"GIGACHAT_SCOPE": "GIGACHAT_API_B2B", "GIGACHAT_CA_BUNDLE": certifi.where()})
+    with pytest.raises(SystemExit, match="SCOPE"):
+        check({"GIGACHAT_SCOPE": "wrong"})
+    pem = tmp_path / "ca.pem"
+    for data in ("broken", "-----BEGIN PRIVATE KEY-----"):
+        pem.write_text(data)
+        with pytest.raises(SystemExit):
+            check({"GIGACHAT_CA_BUNDLE": str(pem)})
 
 
 @pytest.mark.parametrize("name", ["api", "telegram", "transcription-worker", "migrate"])
