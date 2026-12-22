@@ -166,6 +166,7 @@ test("planner edits invalidate explicit confirmation", async ({ page }) => {
       writes++;
       return route.fulfill({ json: { uid: "synthetic-only" } });
     }
+    expect(route.request().postDataJSON()).toMatchObject({ work_start: 8, work_end: 17 });
     if (action === "preview") previews++;
     return route.fulfill({ json: {
       options: ["2027-01-11T09:30:00Z"], calendars: { work: "Рабочий" }, write: true,
@@ -175,6 +176,10 @@ test("planner edits invalidate explicit confirmation", async ({ page }) => {
   await page.goto("/calendar");
   await page.getByText("Запланировать встречу").click();
   await page.getByLabel("Цель").fill("Тест");
+  await page.getByLabel("Конец рабочего дня").selectOption("9");
+  await expect(page.getByRole("button", { name: "Подобрать время" })).toBeDisabled();
+  await page.getByLabel("Начало рабочего дня").selectOption("8");
+  await page.getByLabel("Конец рабочего дня").selectOption("17");
   await page.getByRole("button", { name: "Подобрать время" }).click();
   const check = page.getByRole("button", { name: "Проверить вариант" });
   await check.click();

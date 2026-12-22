@@ -21,6 +21,8 @@ export function Planner() {
     title: "", first: dateKey(new Date()), last: dateKey(new Date(Date.now() + 604800000)), duration: 30,
   }));
   const [buffer, setBuffer] = useState(10);
+  const [workStart, setWorkStart] = useState(9);
+  const [workEnd, setWorkEnd] = useState(18);
   const [options, setOptions] = useState<Options>();
   const [start, setStart] = useState("");
   const [target, setTarget] = useState("");
@@ -34,7 +36,7 @@ export function Planner() {
     setBusy(true);
     reset();
     try {
-      const body = { ...intent, zone, buffer };
+      const body = { ...intent, zone, buffer, work_start: workStart, work_end: workEnd };
       if (step === "intent") {
         setOptions(undefined);
         setIntent(await postJson<Intent>(path + step, { text, zone }));
@@ -61,7 +63,7 @@ export function Planner() {
   return <details className="planner">
     <summary>Запланировать встречу</summary>
     <fieldset disabled={busy} aria-busy={busy} onChange={reset}>
-      <legend>Рабочие дни, 09:00–18:00 · {zone}</legend>
+      <legend>Понедельник — пятница · {zone}</legend>
       <label>Запрос для GigaChat
         <input value={text} placeholder="Обсудить бюджет завтра, 45 минут" onChange={(e) => {
           setText(e.target.value); setOptions(undefined);
@@ -76,8 +78,15 @@ export function Planner() {
         <label>По дату<input type="date" value={intent.last} onChange={(e) => setIntent({ ...intent, last: e.target.value })} /></label>
         <label>Длительность, мин<input type="number" min={15} max={240} value={intent.duration} onChange={(e) => setIntent({ ...intent, duration: Number(e.target.value) })} /></label>
         <label>Перерыв, мин<input type="number" min={0} max={60} value={buffer} onChange={(e) => setBuffer(Number(e.target.value))} /></label>
+        <label>Начало рабочего дня<select value={workStart} onChange={(e) => setWorkStart(Number(e.target.value))}>
+          {Array.from({ length: 23 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
+        </select></label>
+        <label>Конец рабочего дня<select value={workEnd} onChange={(e) => setWorkEnd(Number(e.target.value))}>
+          {Array.from({ length: 23 }, (_, i) => <option key={i} value={i + 1}>{String(i + 1).padStart(2, "0")}:00</option>)}
+        </select></label>
       </div>
-      <button className="button" type="button" disabled={!intent.title.trim()} onClick={() => void act("options")}>Подобрать время</button>
+      {workEnd <= workStart && <p role="alert">Конец рабочего дня должен быть позже начала.</p>}
+      <button className="button" type="button" disabled={!intent.title.trim() || workEnd <= workStart} onClick={() => void act("options")}>Подобрать время</button>
       {options && <>
         <p>Синхронизация {new Date(options.synced).toLocaleString("ru")}. Занятость участников неизвестна. Приглашения не отправляются.</p>
         {!options.options.length && <p>Нет свободных вариантов</p>}
