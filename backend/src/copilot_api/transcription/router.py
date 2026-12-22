@@ -794,7 +794,7 @@ async def regenerate_minutes(
         try:
             async with GigaChatProvider(core) as provider:
                 extractor = GigaChatMinutesExtractor(
-                    gigachat_completion(provider),
+                    gigachat_completion(provider, principal.organization_id, principal.user_id),
                     owner_budget(
                         request.app.state.session_factory,
                         principal.organization_id,
@@ -838,7 +838,10 @@ async def export_meeting(
     segments = await repository.segments(owner, recording_id, -1, 100_000)
     speakers = await repository.speakers(owner, recording_id)
     body = render(recording, bundle, segments, speakers, markdown=format == "md")
-    stamp = (recording.meeting_at or recording.created_at).astimezone(UTC).strftime("%Y-%m-%d")
+    stamp = (
+        meeting_date(recording)
+        or (recording.meeting_at or recording.created_at).astimezone(UTC).date()
+    )
     return PlainTextResponse(
         body,
         media_type="text/markdown; charset=utf-8"

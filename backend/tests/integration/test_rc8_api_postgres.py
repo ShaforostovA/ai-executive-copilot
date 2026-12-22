@@ -122,7 +122,10 @@ async def test_mock_vertical_slice_with_isolation_and_range(factory, tmp_path) -
         too_big = client.post(f"{BASE}/recordings", json=create_payload(6 * 1024 * 1024))
         assert too_big.status_code == 413
 
-        created = client.post(f"{BASE}/recordings", json=create_payload(len(audio)))
+        created = client.post(
+            f"{BASE}/recordings",
+            json=create_payload(len(audio), meeting_at="2026-12-14T00:30:00+05:00"),
+        )
         assert created.status_code == 201, created.text
         recording_id = created.json()["recording"]["recording_id"]
         url = created.json()["upload_url"]
@@ -249,6 +252,16 @@ async def test_mock_vertical_slice_with_isolation_and_range(factory, tmp_path) -
         assert export.status_code == 200 and "## Расшифровка" in export.text
         assert "Исправленная фраза" in export.text and "mock" in export.text
         assert "attachment" in export.headers["content-disposition"]
+        plain = client.get(f"{BASE}/recordings/{recording_id}/export?format=txt")
+        assert plain.status_code == 200 and "Исправленная фраза" in plain.text
+        assert "## Расшифровка" not in plain.text
+        assert (
+            plain.headers["content-disposition"] == 'attachment; filename="meeting-2026-12-14.txt"'
+        )
+        assert (
+            export.headers["content-disposition"] == 'attachment; filename="meeting-2026-12-14.md"'
+        )
+        assert "no-store" in plain.headers["cache-control"]
 
         assert client.delete(f"{BASE}/recordings/{recording_id}").status_code == 204
         assert client.get(f"{BASE}/recordings/{recording_id}").status_code == 404
