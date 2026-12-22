@@ -1,5 +1,9 @@
 # Фактический API contract backend/frontend
 
+## Уточнение от 22.12.2026
+
+Схемы и маршруты не изменены. В GET /api/v1/system/services поле problem может сообщить о состоянии накопительных журналов oauth, completions и embeddings. Проверка не расходует попытки и не подтверждает доступ поставщика. POST /api/v1/assistant/chat исключает предыдущий ответ из контекста, если какой-либо цитируемый фрагмент изменился или отсутствует в текущей выборке. Изменение одного score не исключает ответ.
+
 Клиент использует существующие source_id, source_type и segment_id в поиске и цитатах. Для transcript_segment поле segment_id идентифицирует фрагмент, для meeting_action_item и meeting_decision — пункт протокола. Соответствующие адреса имеют вид /meetings/{source_id}#segment-{segment_id} или /meetings/{source_id}#item-{segment_id}. Если идентификатор отсутствует, клиент открывает запись целиком. Фрагмент URL не участвует в авторизации API.
 
 В профиле LOCAL_SPEECH существующий GET /api/v1/meetings/capabilities сообщает provider=faster_whisper, mock_transcription=false и minutes_extractor=none. После READY клиент читает /meetings/recordings/{id}/transcript. Отсутствие протокола с ответом 409 на GET /meetings/recordings/{id}/minutes не мешает показу текста. Кнопка повторного анализа скрыта при none. Новых полей и миграций нет.
