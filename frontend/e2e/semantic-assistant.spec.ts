@@ -119,6 +119,8 @@ test("slow failed request preserves question, blocks double submission and allow
 
   await navigateTo(page, "Поиск");
   await page.getByLabel("Запрос").fill("незнакомыйзапрос987654321");
+  // The fixture imports mail. Its mock vector scores can also match unrelated words.
+  await page.getByLabel("Источник").selectOption("telegram");
   await page.getByRole("button", { name: "Найти" }).click();
   await expect(page.getByRole("heading", { name: /ничего не найдено/ })).toBeVisible();
 });
