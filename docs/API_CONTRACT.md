@@ -1,5 +1,9 @@
 # Фактический API contract backend/frontend
 
+Клиент использует существующие source_id, source_type и segment_id в поиске и цитатах. Для transcript_segment поле segment_id идентифицирует фрагмент, для meeting_action_item и meeting_decision — пункт протокола. Соответствующие адреса имеют вид /meetings/{source_id}#segment-{segment_id} или /meetings/{source_id}#item-{segment_id}. Если идентификатор отсутствует, клиент открывает запись целиком. Фрагмент URL не участвует в авторизации API.
+
+В профиле LOCAL_SPEECH существующий GET /api/v1/meetings/capabilities сообщает provider=faster_whisper, mock_transcription=false и minutes_extractor=none. После READY клиент читает /meetings/recordings/{id}/transcript. Отсутствие протокола с ответом 409 на GET /meetings/recordings/{id}/minutes не мешает показу текста. Кнопка повторного анализа скрыта при none. Новых полей и миграций нет.
+
 ## Дополнения к v1 · Issue #15 · 18.12.2026
 
 Все пути относительно /api/v1. Нужна активная сессия. Организация и владелец определяются на сервере. Сохраняются проверки Origin для изменений. В production тестовый /analysis/run закрыт. Публичных входящих webhook нет.

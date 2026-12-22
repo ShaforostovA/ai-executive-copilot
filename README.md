@@ -1,5 +1,7 @@
 # AI Executive Co-pilot
 
+**21.12.2026 · локальное продолжение MR !50** — [профили LIVE и локальная речь](docs/LOCAL_LIVE.md), [проверенные сценарии и ограничения](docs/MVP_REQUIREMENTS_TRACEABILITY.md), [материалы для пилота](docs/PILOT_MEASUREMENTS.md). Для мобильного клиента используется адаптивная PWA.
+
 **MR !50 · проверка MVP от 18.12.2026** — [Запуск LIVE без DEMO на Windows и Linux](docs/LOCAL_LIVE.md) · [Сценарии, доказательства и открытые вопросы](docs/MVP_REQUIREMENTS_TRACEABILITY.md). Итоговая offline-сборка ожидает визуальной приёмки.
 
 B2B SaaS-ассистент руководителя. Основной репозиторий — **GitLab**, GitHub — автоматически обновляемое **read-only зеркало**.
