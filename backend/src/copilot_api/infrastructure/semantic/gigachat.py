@@ -13,6 +13,7 @@ from copilot_api.infrastructure.gigachat.errors import (
     GigaChatTimeoutError,
 )
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+from copilot_api.infrastructure.gigachat.usage import batch as usage_batch
 from copilot_api.infrastructure.semantic.budget import (
     FileEmbeddingBudget,
     InMemoryEmbeddingBudget,
@@ -63,10 +64,11 @@ class GigaChatEmbeddingProvider(GigaChatProvider, EmbeddingProvider):
         batch_size = self.settings.gigachat_embedding_batch_size
         for start in range(0, len(texts), batch_size):
             batch = texts[start : start + batch_size]
-            batch_vectors = await self._request_batch(batch)
-            dimensions = {len(vector) for vector in batch_vectors}
-            if self._dimension is not None and dimensions != {self._dimension}:
-                raise GigaChatResponseError("GigaChat embedding dimension mismatch.")
+            with usage_batch():
+                batch_vectors = await self._request_batch(batch)
+                dimensions = {len(vector) for vector in batch_vectors}
+                if self._dimension is not None and dimensions != {self._dimension}:
+                    raise GigaChatResponseError("GigaChat embedding dimension mismatch.")
             if self._dimension is None:
                 self._dimension = len(batch_vectors[0])
             vectors.extend(batch_vectors)
@@ -85,8 +87,13 @@ class GigaChatEmbeddingProvider(GigaChatProvider, EmbeddingProvider):
                     self.retry_count += 1
                     await self._backoff(attempt)
                     continue
-                if response.status_code == 401 and not refreshed:
+                if (
+                    response.status_code == 401
+                    and not refreshed
+                    and attempt < self.settings.gigachat_embedding_max_attempts
+                ):
                     refreshed = True
+                    self.retry_count += 1
                     token = await self._get_access_token(force_refresh=True)
                     continue
                 if response.status_code in {429, 500, 502, 503, 504}:

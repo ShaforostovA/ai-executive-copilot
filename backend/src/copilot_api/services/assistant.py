@@ -6,6 +6,7 @@ from copilot_api.infrastructure.database.repository import (
     AIRequestLimitError,
     PostgresDashboardRepository,
 )
+from copilot_api.infrastructure.gigachat.usage import operation
 from copilot_api.infrastructure.semantic.conversations import ConversationRepository
 from copilot_api.infrastructure.semantic.rag import (
     AssistantContextBuilder,
@@ -129,7 +130,8 @@ class AssistantService:
         request = self.context_builder.build(question, results, permitted)
         if request.documents:
             await self.budget.consume(organization_id, owner_id)
-            completion = await self.provider.complete(request)
+            with operation(organization_id, owner_id, "assistant"):
+                completion = await self.provider.complete(request)
         else:
             completion = AssistantCompletionResponse(insufficient_context=True)
         answer, insufficient, citations, follow_up = self._validate_completion(

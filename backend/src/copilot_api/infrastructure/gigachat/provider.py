@@ -24,6 +24,7 @@ from copilot_api.infrastructure.gigachat.schemas import (
     GigaChatAnalysis,
     OAuthTokenResponse,
 )
+from copilot_api.infrastructure.gigachat.usage import attempt, operation
 from copilot_api.schemas.common import DataOrigin
 from copilot_api.schemas.dashboard import AttentionItem, SourceDetail
 from copilot_api.services.interfaces import AnalysisProvider
@@ -76,6 +77,16 @@ class GigaChatProvider(AnalysisProvider):
             await self._client.aclose()
 
     async def analyze(self, source: SourceDetail) -> AttentionItem:
+        with operation(
+            source.tenant_id,
+            source.owner_id,
+            "analysis_" + source.source_type
+            if source.source_type in {"telegram", "yandex_email", "email", "yandex_calendar"}
+            else "analysis",
+        ):
+            return await self._analyze(source)
+
+    async def _analyze(self, source: SourceDetail) -> AttentionItem:
         token = await self._get_access_token()
         response = await self._request_completion(source, token)
         if response.status_code == 401:
@@ -234,13 +245,15 @@ class GigaChatProvider(AnalysisProvider):
         if self.settings.pilot_budget_dir is not None:
             pending = await asyncio.to_thread(self._reserve_pilot_call, url)
         try:
-            response = await self._client.post(
-                url,
-                headers=headers,
-                data=data,
-                json=json_payload,
-                timeout=self.settings.gigachat_timeout_seconds,
-            )
+            async with attempt(self.settings, url) as received:
+                response = await self._client.post(
+                    url,
+                    headers=headers,
+                    data=data,
+                    json=json_payload,
+                    timeout=self.settings.gigachat_timeout_seconds,
+                )
+                received(response)
             if pending and response.status_code < 500:
                 pending.unlink()
             return response

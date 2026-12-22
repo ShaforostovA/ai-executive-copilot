@@ -540,6 +540,9 @@ async def test_pilot_reserves_before_send_persists_and_blocks_ambiguous_retry(
         with pytest.raises(LiveCompletionLimitError):
             await provider._post(str(settings.gigachat_embeddings_url), headers={}, json_payload={})
         assert len(attempts) == 1
+        files = list((tmp_path / "usage").glob("*.json"))
+        assert len(files) == 1
+        assert json.loads(files[0].read_text())["result"] == "timeout"
 
 
 def test_read_only_pilot_status(tmp_path):
@@ -557,3 +560,143 @@ def test_read_only_pilot_status(tmp_path):
     path.with_suffix(".pending").touch()
     assert "незавершённый" in limiter.problem()
     assert path.read_text() == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_usage_tracks_refresh_and_private_owner_costs(
+    provider_settings, synthetic_source, tmp_path
+):
+    import runpy
+    from decimal import Decimal
+    from uuid import uuid4
+
+    summarize = runpy.run_path(str(Path(__file__).parents[1] / "scripts/ai_usage.py"))["summarize"]
+    settings = provider_settings.model_copy(
+        update={"pilot_budget_dir": tmp_path, "pilot_oauth": 2, "pilot_completions": 2}
+    )
+    calls = 0
+
+    def handler(request):
+        nonlocal calls
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response("sensitive-test-token")
+        calls += 1
+        if calls == 1:
+            return httpx.Response(401, text="secret exchange")
+        return httpx.Response(
+            200,
+            json={
+                **completion_response().json(),
+                "usage": {
+                    "prompt_tokens": 12,
+                    "completion_tokens": 3,
+                    "private": "secret exchange",
+                },
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await GigaChatProvider(settings, client=client).analyze(synthetic_source)
+    root = tmp_path / "usage"
+    raw = [p.read_text() for p in root.glob("*.json")]
+    for sensitive in (
+        "secret exchange",
+        "sensitive-test-token",
+        "test-credentials",
+        synthetic_source.content,
+        synthetic_source.title,
+        _ANALYSIS["summary"],
+    ):
+        assert sensitive not in "".join(raw)
+    events = [json.loads(line) for line in raw]
+    assert len(events) == len({e["request_id"] for e in events}) == 4
+    assert len({e["operation_id"] for e in events}) == 1
+    assert all(
+        e["duration_ms"] >= 0 and e["organization_id"] == str(synthetic_source.tenant_id)
+        for e in events
+    )
+    assert summarize(root, {}, uuid4()) == []
+    assert summarize(root, {}, start=datetime(2099, 1, 1).date()) == []
+    rows = summarize(root, {settings.gigachat_model: Decimal("2")}, synthetic_source.owner_id)
+    row = next(r for r in rows if r["category"] == "completions")
+    assert row["attempts"] == 2 and row["retries"] == 1 and row["missing_total"] == 1
+    assert row["results"] == {"success": 1, "http_error": 1}
+    assert row["total_tokens"] == 15 and row["estimated_rub"] == "0.03"
+    assert json.loads((tmp_path / "completions.json").read_text())["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_shared_provider_owner_context_and_embedding_batches(provider_settings, tmp_path):
+    import asyncio
+    from uuid import uuid4
+
+    from copilot_api.infrastructure.gigachat.usage import operation
+    from copilot_api.infrastructure.semantic.gigachat import GigaChatEmbeddingProvider
+
+    settings = provider_settings.model_copy(
+        update={
+            "ai_usage_dir": tmp_path,
+            "gigachat_embedding_batch_size": 1,
+            "gigachat_embedding_dimension": 2,
+            "gigachat_embedding_max_attempts": 1,
+        }
+    )
+
+    async def handler(request):
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response()
+        await asyncio.sleep(0)
+        return httpx.Response(
+            200,
+            json={"data": [{"index": 0, "embedding": [0.0, 1.0], "usage": {"prompt_tokens": 5}}]},
+        )
+
+    org, a, b = uuid4(), uuid4(), uuid4()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GigaChatEmbeddingProvider(settings, client=client)
+
+        async def run(owner, purpose, count):
+            with operation(org, owner, purpose):
+                return await provider.embed(["private"] * count)
+
+        await asyncio.gather(run(a, "index", 2), run(b, "search", 1))
+    events = [json.loads(p.read_text()) for p in tmp_path.glob("*.json")]
+    batches = [e for e in events if e["category"] == "embeddings"]
+    assert len(batches) == 3 and len({e["operation_id"] for e in batches}) == 3
+    assert all(e["attempt"] == 1 and e["total_tokens"] == 5 for e in batches)
+    assert sorted((e["purpose"], e["owner_id"]) for e in batches) == [
+        ("index", str(a)),
+        ("index", str(a)),
+        ("search", str(b)),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_usage_failure_prevents_unrecorded_send(provider_settings, tmp_path):
+    root = tmp_path / "bad"
+    root.write_text("invalid")
+    settings = provider_settings.model_copy(update={"ai_usage_dir": root})
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: pytest.fail("unrecorded send"))
+    ) as client:
+        with pytest.raises(GigaChatConfigurationError):
+            await GigaChatProvider(settings, client=client)._get_access_token()
+
+
+@pytest.mark.asyncio
+async def test_invalid_ai_output_keeps_metered_tokens(
+    provider_settings, synthetic_source, tmp_path
+):
+    settings = provider_settings.model_copy(update={"ai_usage_dir": tmp_path})
+
+    def handler(request):
+        if request.url.path == "/api/v2/oauth":
+            return oauth_response()
+        return httpx.Response(200, json={"usage": {"total_tokens": 8}, "choices": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(GigaChatResponseError):
+            await GigaChatProvider(settings, client=client).analyze(synthetic_source)
+    events = [json.loads(p.read_text()) for p in tmp_path.glob("*.json")]
+    failed = next(e for e in events if e["category"] == "completions")
+    assert failed["result"] == "invalid_response" and failed["total_tokens"] == 8

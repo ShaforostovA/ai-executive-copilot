@@ -131,7 +131,7 @@ def build_pipeline(
             if job.organization_id is None or job.owner_id is None:
                 raise ValueError("GigaChat minutes require an owner-scoped queued job.")
             return GigaChatMinutesExtractor(
-                gigachat_completion(provider),
+                gigachat_completion(provider, job.organization_id, job.owner_id),
                 owner_budget(
                     session_factory,
                     job.organization_id,

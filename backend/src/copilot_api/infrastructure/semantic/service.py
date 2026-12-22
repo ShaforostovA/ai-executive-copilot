@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from copilot_api.infrastructure.gigachat.usage import operation
 from copilot_api.infrastructure.semantic.interfaces import (
     EmbeddingProvider,
     SemanticDocument,
@@ -51,7 +52,8 @@ class SemanticMemoryService:
             if not changed:
                 return 0
             self.metrics.embedding_requests += 1
-            vectors = await self.embeddings.embed([document.content for document in changed])
+            with operation(tenant_id, owner_id, "index"):
+                vectors = await self.embeddings.embed([document.content for document in changed])
             await self.store.upsert(changed, vectors)
             self.metrics.indexed_documents += len(changed)
             self.metrics.upserted_documents += len(changed)
@@ -70,7 +72,8 @@ class SemanticMemoryService:
     ) -> list[SemanticResult]:
         self.metrics.search_requests += 1
         try:
-            vector = await self.embeddings.embed_query(text)
+            with operation(tenant_id, owner_id, "search"):
+                vector = await self.embeddings.embed_query(text)
             return await self.store.search(
                 tenant_id,
                 owner_id,

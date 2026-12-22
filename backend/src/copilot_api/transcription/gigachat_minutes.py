@@ -118,11 +118,19 @@ class GigaChatMinutesExtractor:
         return merge_minutes(parts)
 
 
-def gigachat_completion(provider: Any) -> Completion:
+def gigachat_completion(
+    provider: Any, organization_id: UUID | None = None, owner_id: UUID | None = None
+) -> Completion:
     """Adapter over the existing GigaChatProvider (same OAuth cache, limiter and errors)."""
     from copilot_api.infrastructure.gigachat.schemas import CompletionResponse
 
     async def complete(messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
+        from copilot_api.infrastructure.gigachat.usage import operation
+
+        with operation(organization_id, owner_id, "minutes"):
+            return await send(messages, schema)
+
+    async def send(messages, schema):
         settings = provider.settings
         token = await provider._get_access_token()  # noqa: SLF001 - shared provider internals
         payload = {

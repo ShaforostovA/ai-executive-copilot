@@ -108,8 +108,17 @@ WHISPER_VAD_FILTER=true
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["init", "check", "start", "user", "stop"])
-    action = parser.parse_args().action
+    parser.add_argument(
+        "action", choices=["init", "check", "start", "user", "stop", "usage"]
+    )
+    parser.add_argument("--rate", action="append", default=[])
+    parser.add_argument("--owner")
+    parser.add_argument("--start")
+    parser.add_argument("--end")
+    cli = parser.parse_args()
+    action = cli.action
+    if action != "usage" and (cli.rate or cli.owner or cli.start or cli.end):
+        parser.error("Report options require usage.")
     if action == "init":
         initialize()
         return
@@ -164,6 +173,20 @@ def main():
 
     overlay("prod")
     overlay("telegram")
+    if action == "usage":
+        overlay("local-live")
+        flags = ["--rate=" + value for value in cli.rate]
+        for field in ("owner", "start", "end"):
+            if value := getattr(cli, field):
+                flags.append(f"--{field}={value}")
+        print(
+            compose(
+                "exec", "-T", "api", "python", "backend/scripts/ai_usage.py", *flags
+            )
+            .decode()
+            .strip()
+        )
+        return
     if values.get("TELEGRAM_TRANSPORT") == "live":
         args.extend(["--profile", "telegram"])
     if action == "stop":

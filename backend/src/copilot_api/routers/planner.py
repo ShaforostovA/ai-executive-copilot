@@ -19,6 +19,7 @@ from copilot_api.infrastructure.database.repository import (
 )
 from copilot_api.infrastructure.gigachat.errors import GigaChatError
 from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+from copilot_api.infrastructure.gigachat.usage import operation
 from copilot_api.routers import calendar
 from copilot_api.schemas.auth import Principal
 from copilot_api.services.calendar import CalendarIntegrationError, CalendarService
@@ -110,12 +111,13 @@ async def extract(body: Prompt, request: Request, user: User, session: DB) -> In
             settings.gigachat_requests_per_minute,
             settings.gigachat_daily_request_limit,
         )
-        async with GigaChatProvider(settings) as provider:
-            raw = await provider.structured_reply(
-                f"Сегодня {today}. Извлеки только цель встречи (title), длительность в минутах (duration), первую и последнюю допустимые даты (first, last). Если не указано, 30 минут и ближайшие 7 дней. Ничего не бронируй.",
-                body.text,
-                Intent.model_json_schema(),
-            )
+        with operation(user.organization_id, user.user_id, "planner"):
+            async with GigaChatProvider(settings) as provider:
+                raw = await provider.structured_reply(
+                    f"Сегодня {today}. Извлеки только цель встречи (title), длительность в минутах (duration), первую и последнюю допустимые даты (first, last). Если не указано, 30 минут и ближайшие 7 дней. Ничего не бронируй.",
+                    body.text,
+                    Intent.model_json_schema(),
+                )
         return Intent.model_validate_json(raw)
     except AIRequestLimitError:
         raise HTTPException(429, "Лимит AI исчерпан.") from None
