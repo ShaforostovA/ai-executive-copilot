@@ -25,3 +25,16 @@ def write_wav(
             chunk.append(struct.pack("<" + "h" * channels, *([value] * channels)))
         output.writeframes(b"".join(chunk))
     return path
+
+
+def directory_link(link: Path, target: Path) -> None:
+    """Use a real NTFS directory junction when Windows denies unprivileged symlinks."""
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+        assert link.is_junction()

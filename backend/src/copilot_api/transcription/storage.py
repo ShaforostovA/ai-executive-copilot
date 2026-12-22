@@ -169,11 +169,14 @@ class AudioStorage:
         keep = {str(key) for key in known_keys}
         cutoff = time.time() - older_than_seconds
         removed = 0
-        candidates = list((self.root / "incoming").glob("*.part"))
+        incoming = self.root / "incoming"
+        candidates = []
+        if not incoming.is_symlink() and not incoming.is_junction():
+            candidates.extend(incoming.glob("*.part"))
         audio_root = self.root / "audio"
-        if audio_root.is_dir():
+        if audio_root.is_dir() and not audio_root.is_symlink() and not audio_root.is_junction():
             for org_dir in audio_root.iterdir():
-                if org_dir.is_dir() and not org_dir.is_symlink():
+                if org_dir.is_dir() and not org_dir.is_symlink() and not org_dir.is_junction():
                     candidates.extend(p for p in org_dir.iterdir() if p.name not in keep)
         for path in candidates:
             try:

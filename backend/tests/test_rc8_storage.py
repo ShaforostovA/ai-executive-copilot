@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from rc8_audio_fixtures import write_wav
+from rc8_audio_fixtures import directory_link, write_wav
 
 from copilot_api.transcription.audio import AudioValidationError, UploadLimits
 from copilot_api.transcription.runtime import SubprocessPipeline, WorkerCrashedError
@@ -132,6 +132,28 @@ def test_paths_cannot_escape_and_sweep_spares_fresh_and_known_files(storage) -> 
     assert storage.audio_path(org, known).exists() and storage.audio_path(org, fresh).exists()
     assert not storage.audio_path(org, orphan).exists()
     assert storage.delete(org, orphan)  # already gone counts as deleted
+
+
+@pytest.mark.parametrize("linked", ["incoming", "audio", "organization"])
+def test_sweep_never_follows_directory_links(storage, tmp_path, linked):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    storage.root.mkdir()
+    link = storage.root / linked
+    folder = outside
+    if linked == "organization":
+        link = storage.root / "audio" / str(uuid4())
+        link.parent.mkdir()
+    if linked == "audio":
+        folder = outside / str(uuid4())
+        folder.mkdir()
+    directory_link(link, outside)
+    original = folder / ("file.part" if linked == "incoming" else str(uuid4()))
+    original.write_bytes(b"untouched")
+    past = time.time() - 10_000
+    os.utime(original, (past, past))
+    assert storage.sweep(set(), 3600) == 0
+    assert original.read_bytes() == b"untouched"
 
 
 def test_zone_labels_never_guess() -> None:

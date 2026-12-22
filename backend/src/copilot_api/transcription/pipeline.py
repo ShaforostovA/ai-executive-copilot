@@ -320,7 +320,7 @@ def sweep_stale_work_dirs(work_root: Path, older_than_seconds: float) -> int:
     Call on worker start with a threshold above the job timeout, so a directory of a job that
     another worker is still running on the same volume is never touched.
     """
-    if not work_root.is_dir():
+    if not work_root.is_dir() or work_root.is_symlink() or work_root.is_junction():
         return 0
     cutoff = time.time() - older_than_seconds
     removed = 0
@@ -330,6 +330,7 @@ def sweep_stale_work_dirs(work_root: Path, older_than_seconds: float) -> int:
                 entry.name.startswith("job-")
                 and entry.is_dir()
                 and not entry.is_symlink()
+                and not entry.is_junction()
                 and entry.stat().st_mtime < cutoff
             ):
                 shutil.rmtree(entry, ignore_errors=True)
