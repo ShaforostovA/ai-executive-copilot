@@ -1,0 +1,26 @@
+.setup-layout,.setup-layout fieldset,.setup-layout form,.settings-grid{display:grid;gap:1rem;align-items:start;min-width:0}
+.setup-layout{grid-template-columns: minmax(0,245px) minmax(0,1fr)}
+.setup-layout nav{display:grid;gap:4px}
+.setup-layout nav a{padding:.75rem;border-radius:10px;font-weight:600;text-decoration:none}
+.setup-layout nav a:is([aria-current],:hover){background:#d8f3dc;color:#12372a}
+.setup-layout fieldset{margin:0;padding:0;border:none}
+.setup-layout :is(form,article){min-width:0;background:white;border-radius:16px;padding:1.15rem;border:1px solid #d5e4dc}
+.setup-layout :is(h2,h3){margin:0 0 .7rem}
+.setup-layout p{line-height:1.5}
+.setup-layout small{color:#466054;line-height:1.5}
+.setup-layout label{display:grid;gap:.45rem;min-width:0;font-weight:600;margin:.5rem 0}
+.setup-layout :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;border:1px solid #8da49a;border-radius:9px;padding:.7rem;font:inherit;background:white}
+.setup-layout select:focus-visible{outline:3px solid #e9b949}
+.setup-layout .setup-check,.setup-row{display:flex;align-items:center;gap:.55rem}
+.setup-row{flex-wrap:wrap}
+.setup-layout input[type=checkbox]{width:1.25rem;height:1.25rem;flex:none;accent-color:#146c4e}
+.setup-layout .button{width:fit-content;white-space:normal}
+.settings-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:stretch}
+.setup-pill{display:inline-block;font-size:.85rem;font-weight:650;color:#12372a;background:#e4f4eb;padding:.35rem .7rem;border-radius:1rem}
+.setup-layout progress,.cpu-chart{display:block;width:100%;accent-color:#146c4e;margin:.5rem 0}
+.cpu-chart{max-height:110px;background:#e1eee6;border-radius:12px}
+.setup-feedback{min-height:1.85rem;color:#146c4e}
+.setup [role=alert]{color:#932f25}
+.settings-busy{border-radius:1rem;min-height:280px;padding:2rem;background:linear-gradient(#fff 25%,#ebf3ee 25% 35%,#fff 35%)}
+@media(max-width:780px){.setup-layout{grid-template-columns:minmax(0,1fr)}.setup-layout nav{grid-template-columns:repeat(2,minmax(0,1fr))}.setup-layout nav a{font-size:.875rem;padding:.5rem}}
+@media(min-width:980px) and (max-width:1510px){.app-header .main-nav{order:3;width:100%;justify-content:space-between}.app-header .main-nav a{padding-inline:.4rem;font-size:.9rem}}

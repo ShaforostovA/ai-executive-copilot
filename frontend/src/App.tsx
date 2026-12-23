@@ -12,6 +12,8 @@ import { SourcePage } from "./pages/SourcePage";
 import { NotificationsPage } from "./telegram/NotificationsPage";
 import { SemanticSearchPage } from "./pages/SemanticSearchPage";
 
+import { SettingsPage } from "./pages/SettingsPage";
+
 function ProtectedLayout() {
   const auth = useAuth();
   const navigate = useNavigate();
@@ -19,7 +21,7 @@ function ProtectedLayout() {
   const routes = [
     ["/", "Приоритеты"], ["/calendar", "Календарь"], ["/search", "Поиск"],
     ["/assistant", "AI-ассистент"], ["/meetings", "Встречи"],
-    ["/integrations", "Интеграции"], ["/notifications", "Уведомления"],
+    ["/integrations", "Интеграции"], ["/notifications", "Уведомления"], ["/settings", "Настройки"],
   ];
   const section = routes.find(([path]) => pathname === path || pathname.startsWith(path + "/"))?.[0];
 
@@ -60,6 +62,7 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<ProtectedLayout />}>
+        <Route path="/settings" element={<SettingsPage />} />
         <Route index element={<DashboardPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/search" element={<SemanticSearchPage />} />

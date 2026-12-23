@@ -18,6 +18,7 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
   const [meetingAt, setMeetingAt] = useState("");
   const [policy, setPolicy] = useState<RetentionPolicy>(capabilities.default_retention_policy);
   const [customHours, setCustomHours] = useState(24);
+  const [transfer,setTransfer] = useState(false);
   const [consent, setConsent] = useState(false);
 
   if (!capabilities.enabled) {
@@ -40,13 +41,14 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null;
     setFile(selected);
+    setTransfer(false);
     setFileError(selected ? validateRecordingFile(selected, capabilities) : null);
     if (selected && !title) setTitle(selected.name.replace(/\.[^.]+$/, ""));
   }
 
   const customValid = policy !== "custom" || (customHours >= 1 && customHours <= capabilities.max_retention_hours);
   const ready =
-    file !== null && fileError === null && title.trim().length > 0 && consent && customValid && !busy;
+    file !== null && fileError === null && title.trim().length > 0 && consent && (!capabilities.audio_leaves_infrastructure || transfer) && customValid && !busy;
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -136,6 +138,7 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
         ) : null}
       </fieldset>
       <div className="meeting-consent">
+          {capabilities.audio_leaves_infrastructure && <label><input type="checkbox" checked={transfer} onChange={(e)=>setTransfer(e.target.checked)} /> Разрешаю передачу этой записи в {capabilities.processor} и расход лимита распознавания</label>}
         <p>
           {processorText} {retentionText} {failedText}
         </p>

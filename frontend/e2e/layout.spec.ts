@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.use({ timezoneId: "Europe/Moscow" });
 
-for (const width of [1920, 1440, 1024, 824, 390]) {
+for (const width of [1920, 1440, 1366, 1024, 824, 768, 390, 375]) {
   test(`stable calendar and notification geometry at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/login");

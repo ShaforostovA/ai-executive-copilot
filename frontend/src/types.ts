@@ -2,6 +2,7 @@ export type DataOrigin = "DEMO" | "LIVE";
 export type IntegrationState = "NOT_CONFIGURED" | "CONNECTED" | "DEGRADED" | "ERROR";
 
 export interface Principal {
+  setup_pending?: boolean;
   user_id: string;
   organization_id: string;
   organization_slug: string;
