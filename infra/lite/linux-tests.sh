@@ -68,8 +68,17 @@ docker run --rm --network "$net" -e COPILOT_TEST_DATABASE_URL -e COPILOT_TEST_QD
 python -V
 pytest -q --tb=short -rs backend/tests/integration --junitxml=/tmp/summary.xml
 python -c "import xml.etree.ElementTree as ET; cases=list(ET.parse(\"/tmp/summary.xml\").iter(\"testcase\")); assert any(c.get(\"name\")==\"test_daily_journey\" for c in cases) and not any(c.find(\"skipped\") is not None for c in cases)"'
+export PROBE_KEY PROBE_ID
+PROBE_KEY=$(openssl rand -base64 32 | tr '/+' '_-')
+PROBE_ID=$(openssl rand -hex 8)
+restore_probe() {
+  docker run --rm -i --network "$net" -e COPILOT_TEST_DATABASE_URL -e PROBE_KEY -e PROBE_ID "$test_image" python - "$1" < infra/lite/restore_probe.py
+}
+restore_probe seed
 docker exec "$pg" sh -ec 'pg_dump -Fc -U tester disposable > /tmp/verify.dump; createdb -U tester restored; pg_restore -e -U tester -d restored /tmp/verify.dump'
 [[ $(docker exec "$pg" psql -U tester -d restored -XAtc "select version_num from alembic_version" | tr -d '\r') = lite_20261223_01 ]]
+restore_probe verify
+unset PROBE_KEY PROBE_ID
 docker run --rm -i --network "$net" "$test_image" python - <<'PY'
 import httpx
 c=httpx.Client(base_url='http://qdrant:6333')
