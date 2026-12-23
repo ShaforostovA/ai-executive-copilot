@@ -79,7 +79,9 @@ class GigaChatMinutesExtractor:
         *,
         max_chunk_chars: int = 24_000,
         max_chunks: int = 8,
+        include_actions: bool = True,
     ) -> None:
+        self.include_actions = include_actions
         self.completion = completion
         self.budget = budget
         self.max_chunk_chars = max_chunk_chars
@@ -90,6 +92,10 @@ class GigaChatMinutesExtractor:
         if len(chunks) > self.max_chunks:
             raise MinutesBudgetError("The transcript needs more model calls than allowed.")
         schema = MeetingMinutes.model_json_schema()
+        prompt = MINUTES_SYSTEM_PROMPT
+        if not self.include_actions:
+            schema["properties"].pop("action_items")
+            prompt += " Не извлекай поручения. Поле action_items исключено из формата."
         parts: list[MeetingMinutes] = []
         header = (
             f"Название встречи: {context.title or 'не указано'}\n"
@@ -99,7 +105,7 @@ class GigaChatMinutesExtractor:
             await self.budget()
             content = await self.completion(
                 [
-                    {"role": "system", "content": MINUTES_SYSTEM_PROMPT},
+                    {"role": "system", "content": prompt},
                     {
                         "role": "user",
                         "content": (
@@ -115,7 +121,10 @@ class GigaChatMinutesExtractor:
                 parts.append(MeetingMinutes.model_validate_json(content))
             except ValidationError as error:
                 raise MinutesExtractionError("The model returned invalid minutes.") from error
-        return merge_minutes(parts)
+        result = merge_minutes(parts)
+        if not self.include_actions:
+            result.action_items = []
+        return result
 
 
 def gigachat_completion(

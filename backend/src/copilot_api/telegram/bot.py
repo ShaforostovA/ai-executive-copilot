@@ -217,6 +217,21 @@ class BotService:
         found = await TelegramLinkService(session).active_link_for_telegram_user(telegram_user_id)
         if found is None or found.chat_id != chat_id:
             return None
+        from copilot_api.core.config import Settings
+        from copilot_api.infrastructure.database.models import User
+        from copilot_api.services.control import SystemPolicy, active
+
+        core = Settings()
+        if core.deployment_profile != "legacy":
+            owner = await session.get(User, found.owner_id)
+            if (
+                not owner
+                or not owner.is_active
+                or not active(
+                    "telegram", (await session.get(SystemPolicy, 1)).config, owner.preferences, core
+                )
+            ):
+                return None
         return found
 
     def _context(self, settings: NotificationSettings) -> RenderContext:
@@ -517,6 +532,19 @@ class TelegramPoller:
             await session.commit()
 
     async def poll_once(self, offset: int | None) -> int | None:
+        from copilot_api.core.config import Settings
+        from copilot_api.services.control import SystemPolicy, lock
+
+        if Settings().deployment_profile != "legacy":
+            async with self.session_factory() as session:
+                await lock(session)
+                if "telegram" in (await session.get(SystemPolicy, 1)).config.get("enabled", []):
+                    return await self._poll_enabled(offset)
+            await self.sleep(5)
+            return offset
+        return await self._poll_enabled(offset)
+
+    async def _poll_enabled(self, offset):
         updates = await self.transport.get_updates(offset, self.settings.poll_timeout_seconds)
         for update in sorted(updates, key=lambda item: int(item["update_id"])):
             update_id = int(update["update_id"])

@@ -156,7 +156,7 @@ class YandexMailService:
     async def sync(
         self,
         principal: Principal,
-        workflow: AnalysisWorkflowService,
+        workflow: AnalysisWorkflowService | None,
         limit: int = 50,
     ) -> YandexSyncResponse:
         return await self._run_locked(
@@ -176,7 +176,7 @@ class YandexMailService:
     async def _sync(
         self,
         principal: Principal,
-        workflow: AnalysisWorkflowService,
+        workflow: AnalysisWorkflowService | None,
         limit: int,
     ) -> YandexSyncResponse:
         connection = await self._connection(principal)
@@ -249,9 +249,10 @@ class YandexMailService:
                 stored = await self.repository.record_source_message(source)
                 if existing is None:
                     imported += 1
-                result = await workflow.run_source(stored, principal)
-                if not result.idempotent_replay:
-                    analyzed += 1
+                if workflow is not None:
+                    result = await workflow.run_source(stored, principal)
+                    if not result.idempotent_replay:
+                        analyzed += 1
                 last_uid = message.uid
                 self._advance(connection, folder, f"{batch.uid_validity}:{last_uid}")
                 await self.session.commit()

@@ -14,7 +14,11 @@ AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
 PrincipalDependency = Annotated[Principal, Depends(get_current_principal)]
 
 
-@router.post("/login", response_model=Principal)
+class LoginResult(Principal):
+    setup_pending: bool = False
+
+
+@router.post("/login", response_model=LoginResult, response_model_exclude_unset=True)
 async def login(
     payload: LoginRequest,
     response: Response,
@@ -33,6 +37,12 @@ async def login(
         raise HTTPException(status_code=401, detail="Invalid credentials.")
     settings = request.app.state.settings
     _set_session_cookie(response, request, authenticated, settings.session_ttl_minutes)
+    if settings.deployment_profile != "legacy":
+        from copilot_api.infrastructure.database.models import User
+
+        user = await service.session.get(User, authenticated.principal.user_id)
+        if user.access_role == "system" and user.preferences.get("step", 0) < 11:
+            return LoginResult(**authenticated.principal.model_dump(), setup_pending=True)
     return authenticated.principal
 
 

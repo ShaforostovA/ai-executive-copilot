@@ -207,6 +207,32 @@ class NotificationDispatcher:
         )
 
     async def deliver(self, row: NotificationOutbox) -> None:
+        from fastapi import HTTPException
+
+        from copilot_api.core.config import Settings
+        from copilot_api.services.control import permit
+
+        category = NotificationCategory(row.category)
+        module = {
+            NotificationCategory.MORNING_DIGEST: "morning",
+            NotificationCategory.EVENING_SUMMARY: "evening",
+        }.get(category, "notifications")
+        try:
+            async with permit(self.session_factory, Settings(), row.owner_id, module):
+                await self._deliver_allowed(row)
+        except HTTPException as error:
+            if error.status_code == 403:
+                await self._finish(
+                    row, DeliveryStatus.SKIPPED, error=DeliveryError.DISABLED_BY_SETTINGS
+                )
+            else:
+                await self._finish(
+                    row,
+                    DeliveryStatus.DEFERRED,
+                    next_attempt_at=self.clock() + timedelta(minutes=2),
+                )
+
+    async def _deliver_allowed(self, row):
         now = self.clock()
         category = NotificationCategory(row.category)
         async with self.session_factory() as session:

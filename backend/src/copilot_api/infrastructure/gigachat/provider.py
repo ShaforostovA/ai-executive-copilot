@@ -46,7 +46,9 @@ class GigaChatProvider(AnalysisProvider):
         client: httpx.AsyncClient | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        credentials = settings.gigachat_credentials
+        from copilot_api.services.control import key_for
+
+        credentials = settings.gigachat_credentials or key_for("gigachat")
         if credentials is None or not credentials.get_secret_value().strip():
             raise GigaChatConfigurationError("COPILOT_GIGACHAT_CREDENTIALS is required.")
         self.settings = settings

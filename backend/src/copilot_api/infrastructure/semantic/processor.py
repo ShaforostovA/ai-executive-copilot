@@ -31,15 +31,27 @@ class SemanticIndexingJobProcessor:
         memory: SemanticMemoryService,
         max_segment_chars: int = 1200,
         overlap_chars: int = 200,
+        settings=None,
     ) -> None:
         self.session_factory = session_factory
+        self.settings = settings
         self.memory = memory
         self.max_segment_chars = max_segment_chars
         self.overlap_chars = overlap_chars
 
     async def upsert(self, job: IndexingJob) -> None:
         try:
-            await self._upsert(job)
+            from fastapi import HTTPException
+
+            from copilot_api.services.control import permit
+
+            if self.settings is None:
+                await self._upsert(job)
+            else:
+                async with permit(self.session_factory, self.settings, job.owner_id, "memory"):
+                    await self._upsert(job)
+        except HTTPException as exc:
+            raise IndexingTemporaryError("Indexing paused") from exc
         except _TEMPORARY_ERRORS as exc:
             raise IndexingTemporaryError("Temporary semantic provider failure") from exc
 

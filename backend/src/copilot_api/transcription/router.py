@@ -206,8 +206,15 @@ def _retention(settings: TranscriptionSettings, request: api.RecordingCreate) ->
     return "custom", hours
 
 
+def consent_version(settings):
+    return settings.consent_text_version + (
+        "-speechkit" if settings.provider == "speechkit" else ""
+    )
+
+
 def _processor(settings: TranscriptionSettings) -> tuple[bool, str | None]:
-    # Mock and local faster-whisper keep audio inside our infrastructure (worker volume).
+    if settings.provider == "speechkit":
+        return True, "Yandex SpeechKit"
     return False, None
 
 
@@ -245,7 +252,7 @@ async def capabilities(
         diarization=settings.diarization != "disabled",
         audio_leaves_infrastructure=leaves,
         processor=processor,
-        consent_text_version=settings.consent_text_version,
+        consent_text_version=consent_version(settings),
         retention_options=[
             api.RetentionOption(
                 policy="delete_after_processing",
@@ -278,7 +285,12 @@ async def create_recording(
     session: SessionDep,
     settings: SettingsDep,
 ) -> api.RecordingCreated:
-    if body.consent_text_version != settings.consent_text_version:
+    if (
+        settings.provider == "speechkit"
+        and request.app.state.settings.deployment_profile == "legacy"
+    ):
+        raise MeetingError(403, "consent_required", "Managed consent required.")
+    if body.consent_text_version != consent_version(settings):
         raise MeetingError(422, "consent_version_unknown", "Please re-read the consent text.")
     if body.size_bytes > settings.limits().max_bytes:
         raise MeetingError(413, "file_too_large", "The file exceeds the upload limit.")
@@ -804,6 +816,7 @@ async def regenerate_minutes(
                     ),
                     max_chunk_chars=settings.minutes_max_chunk_chars,
                     max_chunks=settings.minutes_max_chunks,
+                    include_actions="actions" in getattr(request.state, "permissions", {"actions"}),
                 )
                 extracted = await extractor.extract(transcript_data, context)
         except MinutesBudgetError as exc:

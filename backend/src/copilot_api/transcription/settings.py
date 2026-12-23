@@ -15,8 +15,9 @@ class TranscriptionSettings(BaseSettings):
         env_prefix="COPILOT_TRANSCRIPTION_", env_file=".env", extra="ignore"
     )
 
-    # Planned: "salute_speech", "yandex_speechkit", "remote" (external compute node).
-    provider: Literal["disabled", "mock", "faster_whisper"] = "disabled"
+    provider: Literal["disabled", "mock", "faster_whisper", "speechkit"] = "disabled"
+    speechkit_daily_chunks: int = Field(default=0, ge=0, le=5000)
+    speechkit_org_daily_chunks: int = Field(default=0, ge=0, le=50000)
     max_upload_mb: int = Field(default=200, ge=1, le=1024)
     max_duration_minutes: int = Field(default=180, ge=1, le=480)
     # Audio retention offered before consent (RC8.2): delete right after processing, keep for

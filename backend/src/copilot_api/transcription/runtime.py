@@ -76,6 +76,10 @@ class WorkerCrashedError(TranscriptionUnavailableError):
 
 
 def build_provider(settings: TranscriptionSettings) -> Any:
+    if settings.provider == "speechkit":
+        from copilot_api.transcription.speechkit import SpeechKit
+
+        return SpeechKit(settings)
     if settings.provider == "mock":
         return MockTranscriptionProvider()
     if settings.provider == "faster_whisper":
@@ -101,6 +105,7 @@ def build_pipeline(
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     core_settings: Settings | None = None,
+    include_actions: bool = True,
 ) -> TranscriptionPipeline:
     extractor = MockMinutesExtractor() if settings.minutes_extractor == "mock" else None
     extractor_factory = None
@@ -141,6 +146,7 @@ def build_pipeline(
                 ),
                 max_chunk_chars=settings.minutes_max_chunk_chars,
                 max_chunks=settings.minutes_max_chunks,
+                include_actions=include_actions,
             )
 
     return TranscriptionPipeline(
@@ -172,17 +178,49 @@ def _child_main(settings_json: str, job: JobSpec, work_root: str, conn: Any) -> 
         os.setsid()
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # the parent decides when to stop
     settings = TranscriptionSettings.model_validate_json(settings_json)
-    pipeline = build_pipeline(settings, Path(work_root))
 
     def report(stage: ProcessingStage, percent: int) -> None:
         with contextlib.suppress(OSError):
             conn.send(("progress", stage.value, percent))
 
     async def run_child() -> PipelineResult:
+        pipeline = None
         try:
-            return await pipeline.run(job, progress=report)
+            core = Settings()
+            if core.deployment_profile == "legacy":
+                if settings.provider == "speechkit":
+                    raise TranscriptionRejectedError()
+                pipeline = build_pipeline(settings, Path(work_root))
+                return await pipeline.run(job, progress=report)
+            from fastapi import HTTPException
+
+            from copilot_api.infrastructure.database.engine import (
+                create_database_engine,
+                create_session_factory,
+            )
+            from copilot_api.services.control import permit
+
+            engine = create_database_engine(core)
+            factory = create_session_factory(engine)
+            try:
+                async with permit(factory, core, job.owner_id, "speech") as allowed:
+                    effective = settings
+                    if settings.minutes_extractor == "gigachat" and "minutes" not in allowed:
+                        effective = settings.model_copy(update={"minutes_extractor": "none"})
+                    pipeline = build_pipeline(
+                        effective, Path(work_root), include_actions="actions" in allowed
+                    )
+                    if settings.provider == "speechkit":
+                        pipeline.provider.factory = factory
+                        pipeline.provider.job = job
+                    return await pipeline.run(job, progress=report)
+            except HTTPException as error:
+                raise TranscriptionUnavailableError() from error
+            finally:
+                await engine.dispose()
         finally:
-            await pipeline.aclose()
+            if pipeline is not None:
+                await pipeline.aclose()
 
     try:
         result = asyncio.run(run_child())

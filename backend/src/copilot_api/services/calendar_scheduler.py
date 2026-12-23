@@ -104,6 +104,19 @@ class CalendarSyncScheduler:
                 logger.error("Calendar automatic sync failed: %s", type(result).__name__)
 
     async def sync_principal(self, principal: Principal) -> CalendarSyncResponse | None:
+        from fastapi import HTTPException
+
+        from copilot_api.services.control import permit
+
+        try:
+            async with permit(
+                self.session_factory, self.settings, principal.user_id, "calendar_auto"
+            ) as permissions:
+                return await self._sync_permitted(principal, permissions)
+        except HTTPException:
+            return None
+
+    async def _sync_permitted(self, principal, permissions):
         key = (principal.organization_id, principal.user_id)
         if key in self.running:
             return None
@@ -121,7 +134,11 @@ class CalendarSyncScheduler:
                             self.settings,
                             self.semantic_hooks,
                         )
-                        if self.analysis_provider_factory is None:
+                        if (
+                            self.analysis_provider_factory is None
+                            or permissions is not None
+                            and "calendar_ai" not in permissions
+                        ):
                             result = await service.sync(principal)
                         else:
                             provider_factory = self.analysis_provider_factory

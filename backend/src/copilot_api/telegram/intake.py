@@ -64,6 +64,13 @@ class MessageIntake:
         rows = (await session.execute(query)).all()
         accepted = False
         for link, user, org in rows:
+            if self.core.deployment_profile != "legacy":
+                from copilot_api.services.control import SystemPolicy, active, lock
+
+                await lock(session)
+                cfg = (await session.get(SystemPolicy, 1)).config
+                if not active("telegram", cfg, user.preferences, self.core):
+                    continue
             if (
                 group
                 and command != "/import_off"
@@ -108,7 +115,7 @@ class MessageIntake:
             # Do not retry a possibly billed analysis on redelivery.
             if await repo.get_source_by_id(source.source_id, org.id, user.id):
                 continue
-            if self.core.gigachat_enabled:
+            if self.core.gigachat_enabled and self.core.deployment_profile == "legacy":
                 async with self.provider_factory(self.core) as provider:
                     flow = AnalysisWorkflowService(
                         repo,
@@ -125,6 +132,8 @@ class MessageIntake:
             return None
         if accepted:
             return (
-                "Сообщение обработано." if self.core.gigachat_enabled else "Сохранено. AI отключён."
+                "Сообщение обработано."
+                if (self.core.gigachat_enabled and self.core.deployment_profile == "legacy")
+                else "Сохранено. AI отключён."
             )
         return "Проверьте привязку и разрешение /import_on. Дубли не импортируются."

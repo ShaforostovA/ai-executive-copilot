@@ -32,7 +32,10 @@ def get_app_settings(request: Request) -> Settings:
 
 
 async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
-    async with request.app.state.session_factory() as session:
+    from contextlib import AsyncExitStack
+
+    async with AsyncExitStack() as stack, request.app.state.session_factory() as session:
+        request.state.policy_stack = stack
         yield session
 
 
@@ -58,6 +61,25 @@ async def get_current_principal(
     ).get_principal(token)
     if principal is None:
         raise HTTPException(status_code=401, detail="Authentication required.")
+    if settings.deployment_profile != "legacy":
+        from copilot_api.services.control import permit, required
+
+        path = request.scope["route"].path.removeprefix(settings.api_v1_prefix)
+        key = required(path, request.method)
+        if key:
+            request.state.permissions = await request.state.policy_stack.enter_async_context(
+                permit(request.app.state.session_factory, settings, principal.user_id, key)
+            )
+            if key == "speech" and path.endswith(("/content", "/retry", "/retranscribe")):
+                from sqlalchemy import text
+
+                queued = await session.scalar(
+                    text(
+                        "select count(*) from transcription_jobs where status in ('QUEUED','LEASED','RETRY')"
+                    )
+                )
+                if queued >= (5 if settings.deployment_profile == "lite" else 32):
+                    raise HTTPException(429, "Очередь распознавания заполнена. Повторите позже.")
     return principal
 
 
@@ -73,6 +95,10 @@ def get_dashboard_service(
 
 
 async def get_analysis_provider(request: Request) -> AsyncIterator[AnalysisProvider]:
+    permissions = getattr(request.state, "permissions", None)
+    if permissions is not None and "mail_ai" not in permissions:
+        yield None
+        return
     if not request.app.state.settings.gigachat_enabled:
         raise HTTPException(status_code=503, detail="LIVE AI is disabled.")
     async with GigaChatProvider(request.app.state.settings) as provider:
@@ -82,7 +108,11 @@ async def get_analysis_provider(request: Request) -> AsyncIterator[AnalysisProvi
 async def get_optional_analysis_provider(
     request: Request,
 ) -> AsyncIterator[AnalysisProvider | None]:
-    if not request.app.state.settings.gigachat_enabled:
+    allowed = getattr(request.state, "permissions", None)
+    task = "calendar_ai" if "/calendar/" in request.url.path else "mail_ai"
+    if not request.app.state.settings.gigachat_enabled or (
+        allowed is not None and task not in allowed
+    ):
         yield None
         return
     async with GigaChatProvider(request.app.state.settings) as provider:

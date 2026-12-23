@@ -13,6 +13,23 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @property
+    def managed_stt(self):
+        from copilot_api.transcription.settings import TranscriptionSettings
+
+        return TranscriptionSettings().provider
+
+    @property
+    def managed_telegram(self):
+        from copilot_api.telegram.settings import TelegramApiSettings
+
+        return TelegramApiSettings().transport == "live"
+
+    deployment_profile: Literal["legacy", "lite", "standard", "full", "compute"] = "legacy"
+    host_metrics_path: Path = Path("/run/copilot/metrics.json")
+    module_limits: dict[str, dict[str, int]] = {}
+    os_reserve_mib: int = Field(default=768, ge=512)
+    disk_reserve_mib: int = Field(default=3072, ge=1024)
     app_name: str = "AI Executive Co-pilot API"
     app_version: str = "0.1.0"
     environment: Literal["development", "test", "production"] = "development"

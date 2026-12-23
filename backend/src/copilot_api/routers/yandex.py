@@ -111,7 +111,7 @@ def get_yandex_scheduler_status(
         enabled=settings.yandex_auto_sync_enabled,
         active=(
             settings.yandex_auto_sync_enabled
-            and settings.gigachat_enabled
+            and (settings.gigachat_enabled or settings.deployment_profile != "legacy")
             and not settings.use_demo_repository
         ),
         interval_seconds=settings.yandex_auto_sync_interval_seconds,
@@ -124,18 +124,22 @@ async def sync_yandex(
     request: Request,
     principal: Annotated[Principal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    provider: Annotated[AnalysisProvider, Depends(get_analysis_provider)],
+    provider: Annotated[AnalysisProvider | None, Depends(get_analysis_provider)],
 ) -> YandexSyncResponse:
     settings = request.app.state.settings
-    workflow = AnalysisWorkflowService(
-        PostgresDashboardRepository(
-            session,
-            getattr(request.app.state, "semantic_index_hooks", None),
-        ),
-        provider,
-        settings.gigachat_model,
-        settings.gigachat_requests_per_minute,
-        settings.gigachat_daily_request_limit,
+    workflow = (
+        None
+        if provider is None
+        else AnalysisWorkflowService(
+            PostgresDashboardRepository(
+                session,
+                getattr(request.app.state, "semantic_index_hooks", None),
+            ),
+            provider,
+            settings.gigachat_model,
+            settings.gigachat_requests_per_minute,
+            settings.gigachat_daily_request_limit,
+        )
     )
     try:
         return await _service(request, session).sync(principal, workflow)

@@ -231,7 +231,11 @@ class PostgresJobSource:
                 select(RecordingConsent).where(RecordingConsent.recording_id == recording.id)
             )
             problem = None
-            if consent is None or consent.provider != self.config.provider:
+            if (
+                consent is None
+                or consent.provider != self.config.provider
+                or (self.config.provider == "speechkit" and not consent.audio_leaves_infrastructure)
+            ):
                 # Audio must never go to a processor the owner did not agree to.
                 problem = "consent_mismatch"
             elif (

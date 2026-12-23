@@ -264,6 +264,25 @@ class PostgresDashboardRepository:
         per_minute_limit: int,
         daily_limit: int,
     ) -> None:
+        import os
+
+        org_limit = int(os.environ.get("COPILOT_ORG_DAILY_LIMIT", "0"))
+        if org_limit > 0:
+            await self.session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": str(organization_id)}
+            )
+            used = await self.session.scalar(
+                select(func.count())
+                .select_from(AIRequest)
+                .where(
+                    AIRequest.organization_id == organization_id,
+                    AIRequest.created_at
+                    >= datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0),
+                )
+            )
+            if used >= org_limit:
+                await self.session.rollback()
+                raise AIRequestLimitError("Organization budget exceeded.")
         lock_key = f"{organization_id}:{owner_id}"
         await self.session.execute(
             text("SELECT pg_advisory_xact_lock(hashtext(:key))"),

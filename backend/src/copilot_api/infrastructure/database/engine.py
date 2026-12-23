@@ -7,6 +7,11 @@ def create_database_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
         settings.database_url.get_secret_value(),
         pool_pre_ping=True,
+        **(
+            {"pool_size": 5, "max_overflow": 3, "pool_timeout": 4}
+            if settings.deployment_profile == "lite"
+            else {}
+        ),
         connect_args={"timeout": settings.database_connect_timeout_seconds},
     )
 

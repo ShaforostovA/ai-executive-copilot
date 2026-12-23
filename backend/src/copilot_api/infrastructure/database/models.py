@@ -32,7 +32,24 @@ class Organization(Base):
     )
 
 
+class SystemPolicy(Base):
+    __tablename__ = "system_policy"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    config: Mapped[dict] = mapped_column(JSONB)
+
+
+class ControlEvent(Base):
+    __tablename__ = "control_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[UUID | None] = mapped_column(Uuid)
+    organization_id: Mapped[UUID | None] = mapped_column(Uuid)
+    action: Mapped[str] = mapped_column(String(128))
+
+
 class User(Base):
+    access_role: Mapped[str] = mapped_column(String(16), server_default="user")
+    preferences: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("organization_id", "email"),)
 

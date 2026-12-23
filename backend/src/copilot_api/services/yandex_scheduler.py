@@ -70,7 +70,7 @@ class YandexSyncScheduler:
     def active(self) -> bool:
         return (
             self.settings.yandex_auto_sync_enabled
-            and self.settings.gigachat_enabled
+            and (self.settings.gigachat_enabled or self.settings.deployment_profile != "legacy")
             and not self.settings.use_demo_repository
         )
 
@@ -109,6 +109,19 @@ class YandexSyncScheduler:
                 )
 
     async def sync_principal(self, principal: Principal) -> YandexSyncResponse | None:
+        from fastapi import HTTPException
+
+        from copilot_api.services.control import permit
+
+        try:
+            async with permit(
+                self.session_factory, self.settings, principal.user_id, "mail_auto"
+            ) as permissions:
+                return await self._sync_permitted(principal, permissions)
+        except HTTPException:
+            return None
+
+    async def _sync_permitted(self, principal, permissions):
         key = (principal.organization_id, principal.user_id)
         if key in self.running:
             return None
@@ -125,6 +138,10 @@ class YandexSyncScheduler:
                         or CredentialCipher(self.settings.credential_encryption_key),
                         self.settings.allowed_folder_set,
                     )
+                    if permissions is not None and "mail_ai" not in permissions:
+                        return await service.sync(
+                            principal, None, self.settings.yandex_auto_sync_batch_size
+                        )
                     async with self.provider_factory() as provider:
                         workflow = AnalysisWorkflowService(
                             repository,

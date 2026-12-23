@@ -173,6 +173,8 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
     from copilot_api.transcription.worker import TranscriptionWorker, WorkerConfig
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    if Settings().deployment_profile != "legacy" and settings.isolation != "subprocess":
+        raise SystemExit("Managed workers require per-job isolation")
     if not settings.enabled:
         print("COPILOT_TRANSCRIPTION_PROVIDER is disabled; nothing to do.", file=sys.stderr)
         return 78

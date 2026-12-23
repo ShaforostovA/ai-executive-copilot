@@ -103,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 SemanticMemoryService(semantic_embeddings, semantic_store),
                 settings.semantic_max_segment_chars,
                 settings.semantic_overlap_chars,
+                settings=settings,
             ),
         )
     if settings.semantic_enabled:
@@ -156,9 +157,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else None
         )
         start_embeddings = getattr(semantic_embeddings, "start", None)
-        if start_embeddings is not None:
+        if start_embeddings is not None and settings.deployment_profile == "legacy":
             await start_embeddings()
-        if settings.semantic_reconcile_on_startup:
+        if settings.semantic_reconcile_on_startup and settings.deployment_profile == "legacy":
             await SemanticStartupReconciler(
                 session_factory,
                 SemanticMemoryService(semantic_embeddings, semantic_store),
