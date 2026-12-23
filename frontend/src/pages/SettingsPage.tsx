@@ -92,7 +92,7 @@ export function SettingsPage(){
  <label>Название организации<input name="name" required maxLength={200} defaultValue={data.organization}/></label><button className="button">Сохранить название</button></form>}
  <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void save({action:"profile",value:f.get("zone"),start:Number(f.get("start")),end:Number(f.get("end"))});}}>
  <label>Часовой пояс<input required name="zone" defaultValue={p.timezone??"Europe/Moscow"}/></label>
- <div className="settings-grid"><label>Начало дня<input name="start" type="number" required min={0} max={23} defaultValue={p.start??9}/></label><label>Конец дня<input name="end" type="number" required min={1} max={24} defaultValue={p.end??18}/></label></div>
+ <div className="settings-grid"><label>Начало дня<input name="start" type="number" required min={0} max={22} defaultValue={p.start??9}/></label><label>Конец дня<input name="end" type="number" required min={1} max={23} defaultValue={p.end??18}/></label></div>
  <button className="button button-primary">Сохранить настройки</button></form>
  {system&&!wizard&&<button className="button" onClick={async()=>{if(p.step===11&&!await save({action:"wizard",step:0}))return;setParams({tab:"wizard"});}}>Открыть мастер настройки</button>}</>}
  {panel==="users"&&<><p>{user?.email} · {roles[role]}</p>{role!=="user"&&<>

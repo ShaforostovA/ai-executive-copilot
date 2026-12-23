@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { postJson } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { postJson, request } from "../lib/api";
 import { dateKey } from "../lib/calendar";
 
 interface Intent { title: string; first: string; last: string; duration: number }
@@ -15,7 +15,10 @@ function localTime(value: string) {
 }
 
 export function Planner() {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const [zone, setZone] = useState(browserZone);
+  const edited = useRef(false);
+  const [profileError, setProfileError] = useState(false);
   const [text, setText] = useState("");
   const [intent, setIntent] = useState<Intent>(() => ({
     title: "", first: dateKey(new Date()), last: dateKey(new Date(Date.now() + 604800000)), duration: 30,
@@ -23,6 +26,20 @@ export function Planner() {
   const [buffer, setBuffer] = useState(10);
   const [workStart, setWorkStart] = useState(9);
   const [workEnd, setWorkEnd] = useState(18);
+  useEffect(() => {
+    let current = true;
+    request<{preferences:{start?:number;end?:number;timezone?:string}}>("/api/v1/settings")
+      .then(({preferences}) => {
+        if (!current || edited.current) return;
+        if (preferences.start !== undefined && preferences.end !== undefined) {
+          setWorkStart(preferences.start);
+          setWorkEnd(preferences.end);
+        }
+        if (preferences.timezone) setZone(preferences.timezone);
+      })
+      .catch(() => { if (current) setProfileError(true); });
+    return () => { current = false; };
+  }, []);
   const [options, setOptions] = useState<Options>();
   const [start, setStart] = useState("");
   const [target, setTarget] = useState("");
@@ -30,7 +47,7 @@ export function Planner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
-  function reset() { setVersion(""); setError(""); setCreated(""); }
+  function reset() { edited.current = true; setVersion(""); setError(""); setCreated(""); }
   async function act(step: "intent" | "options" | "preview" | "confirm") {
     if (busy) return;
     setBusy(true);
@@ -64,6 +81,8 @@ export function Planner() {
     <summary>Запланировать встречу</summary>
     <fieldset disabled={busy} aria-busy={busy} onChange={reset}>
       <legend>Понедельник — пятница · {zone}</legend>
+      {zone !== browserZone && <p>Рабочие часы заданы в {zone}. Варианты и подтверждение показываются по времени устройства · {browserZone}.</p>}
+      {profileError && <p role="status">Рабочие часы из профиля недоступны. Проверьте параметры вручную.</p>}
       <label>Запрос для GigaChat
         <input value={text} placeholder="Обсудить бюджет завтра, 45 минут" onChange={(e) => {
           setText(e.target.value); setOptions(undefined);
@@ -100,7 +119,7 @@ export function Planner() {
         </div>
         {!options.write ? <p>Запись отключена администратором · CALENDAR_WRITE</p> :
           version ? <div>
-            <p>{intent.title} · {options.calendars[target]} · {start.replace("T", " ")} · {zone} · {intent.duration} мин</p>
+            <p>{intent.title} · {options.calendars[target]} · {start.replace("T", " ")} · {browserZone} · {intent.duration} мин</p>
             <button type="button" className="button" onClick={() => void act("confirm")}>Подтверждаю создание события без приглашений</button>
           </div> : <button type="button" className="button" disabled={!start} onClick={() => void act("preview")}>Проверить вариант</button>}
       </>}

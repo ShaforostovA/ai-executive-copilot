@@ -61,8 +61,8 @@ class Change(BaseModel):
     confirmed: bool = False
     target: UUID | None = None
     step: int = Field(default=0, ge=0, le=11)
-    start: int = Field(default=9, ge=0, le=23)
-    end: int = Field(default=18, ge=1, le=24)
+    start: int = Field(default=9, ge=0, le=22)
+    end: int = Field(default=18, ge=1, le=23)
     password: SecretStr | None = None
     current: SecretStr | None = None
 
