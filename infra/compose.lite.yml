@@ -1,0 +1,56 @@
+# Experimental. Sum of hard limits including one-shot jobs: 1088 MiB / 0.89 CPU.
+x-runtime: &runtime
+  restart: "on-failure:3"
+  stop_grace_period: 35s
+  pids_limit: 96
+  logging:
+    driver: local
+    options: {max-size: "5m", max-file: "3"}
+services:
+  budget-init:
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: 0.02
+  postgres:
+    <<: *runtime
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.25
+    command: ["postgres","-c","shared_buffers=48MB","-c","work_mem=1MB","-c","maintenance_work_mem=16MB","-c","max_connections=22","-c","max_parallel_workers=0","-c","autovacuum_max_workers=1","-c","max_wal_size=256MB"]
+  migrate:
+    mem_limit: 208m
+    memswap_limit: 208m
+    cpus: 0.12
+    environment:
+      COPILOT_DEPLOYMENT_PROFILE: lite
+  api:
+    <<: *runtime
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.38
+    environment:
+      COPILOT_DEPLOYMENT_PROFILE: lite
+      COPILOT_ORG_DAILY_LIMIT: "20"
+      COPILOT_YANDEX_AUTO_SYNC_MAX_CONCURRENT: "1"
+      COPILOT_CALENDAR_AUTO_SYNC_MAX_CONCURRENT: "1"
+      COPILOT_YANDEX_AUTO_SYNC_BATCH_SIZE: "10"
+      COPILOT_LOGIN_RATE_LIMIT_ATTEMPTS: "10"
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    command: ["uvicorn","copilot_api.main:app","--host","0.0.0.0","--port","8000","--workers","1","--limit-concurrency","24","--timeout-keep-alive","3"]
+  frontend:
+    <<: *runtime
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.05
+    environment:
+      NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+  caddy:
+    <<: *runtime
+    mem_limit: 80m
+    memswap_limit: 80m
+    cpus: 0.07
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 56MiB

@@ -83,7 +83,7 @@ docker exec "$test_id" createdb -U postgres restore_check
 docker exec -i "$test_id" pg_restore -U postgres -d restore_check --exit-on-error --no-owner --no-acl < database.dump
 check=$(docker exec "$test_id" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d restore_check \
   -c 'SELECT version_num FROM alembic_version' -c 'SELECT count(*) FROM users')
-[[ "$check" =~ ^v1_20261217_0003[[:space:]][0-9]+$ ]]
+[[ "$check" =~ ^lite_20261223_01[[:space:]][0-9]+$ ]]
 printf '%s\n' "$stamp" > VERIFIED
 mv -T --no-clobber "$snapshot" "$base/$stamp"
 test ! -e "$snapshot"

@@ -1,0 +1,23 @@
+[Unit]
+Description=Read-only host samples for closed Co-pilot
+After=docker.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=copilot-metrics
+RuntimeDirectoryPreserve=restart
+ExecStart=/usr/bin/python3 -I /usr/local/lib/copilot-host-metrics.py
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+MemoryMax=48M
+CPUQuota=3%
+[Install]
+WantedBy=multi-user.target

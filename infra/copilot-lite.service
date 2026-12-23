@@ -1,0 +1,16 @@
+[Unit]
+Description=Closed Co-pilot LITE
+Requires=docker.service copilot-metrics.service
+After=docker.service copilot-metrics.service
+StartLimitIntervalSec=600
+StartLimitBurst=3
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/copilot-closed
+ExecStart=/usr/bin/docker compose --env-file /etc/copilot-closed/closed.env -p copilot-lite -f infra/compose.prod.yml -f infra/compose.closed.yml -f infra/compose.lite.yml -f infra/compose.lite-host.yml up -d --no-build --pull never --wait --wait-timeout 360
+ExecStop=/usr/bin/docker compose --env-file /etc/copilot-closed/closed.env -p copilot-lite -f infra/compose.prod.yml -f infra/compose.closed.yml -f infra/compose.lite.yml -f infra/compose.lite-host.yml stop
+TimeoutStartSec=420
+TimeoutStopSec=150
+[Install]
+WantedBy=multi-user.target

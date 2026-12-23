@@ -1,0 +1,10 @@
+[Unit]
+Description=Closed Co-pilot backup and isolated PostgreSQL restore check
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/copilot-closed/infra/lite/backup.sh
+TimeoutStartSec=45min
