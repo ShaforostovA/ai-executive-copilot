@@ -54,6 +54,7 @@ class Change(BaseModel):
         "password",
         "revoke",
         "credential",
+        "probe",
     ]
     key: str = Field(default="", max_length=64)
     value: str = Field(default="", max_length=320)
@@ -209,6 +210,13 @@ async def view(request: Request, p: Actor, db: DB):
         organization=org.name,
         preferences=prefs,
         managed=s.deployment_profile != "legacy",
+        test_available=bool(
+            system
+            and s.deployment_profile != "legacy"
+            and active("external", cfg, prefs, s)
+            and cfg.get("text") == "gigachat"
+            and not reason("mail_ai", cfg, s)
+        ),
         modules=modules,
         credentials=list(cfg.get("keys", {})) if system else [],
         providers={k: cfg.get(k, "disabled") for k in CHOICES} if system else {},
@@ -224,9 +232,82 @@ async def view(request: Request, p: Actor, db: DB):
     )
 
 
+async def test_provider(db, request, p, body):
+    from copilot_api.infrastructure.database.repository import (
+        AIRequestLimitError,
+        PostgresDashboardRepository,
+    )
+    from copilot_api.infrastructure.gigachat.errors import GigaChatError
+    from copilot_api.infrastructure.gigachat.provider import GigaChatProvider
+    from copilot_api.infrastructure.gigachat.usage import operation
+    from copilot_api.services.control import permit
+
+    s = request.app.state.settings
+    ensure(s.deployment_profile != "legacy" and body.confirmed and body.key == "gigachat")
+    async with permit(request.app.state.session_factory, s, p.user_id, "external"):
+        ensure((await actor(db, p)).access_role == "system")
+        cfg = (await db.get(SystemPolicy, 1)).config
+        ensure(
+            cfg.get("text") == "gigachat" and not reason("mail_ai", cfg, s),
+            "Сначала настройте GigaChat",
+            409,
+        )
+        ensure(
+            not await db.scalar(
+                text("""select exists(select 1 from control_events
+            where action='probe.gigachat' and organization_id=:org and created_at>=current_date)"""),
+                {"org": p.organization_id},
+            ),
+            "Тест уже запрашивался сегодня. Повторно запрос не отправлен.",
+            429,
+        )
+        db.add(
+            ControlEvent(
+                action="probe.gigachat", actor=p.user_id, organization_id=p.organization_id
+            )
+        )
+        try:
+            await PostgresDashboardRepository(db).consume_ai_request(
+                p.organization_id,
+                p.user_id,
+                s.gigachat_requests_per_minute,
+                s.gigachat_daily_request_limit,
+            )
+            await db.commit()
+        except AIRequestLimitError:
+            raise HTTPException(429, "Лимит AI исчерпан") from None
+
+        class Answer(BaseModel):
+            ok: Literal[True]
+
+        try:
+            limited = s.model_copy(update={"gigachat_max_tokens": min(32, s.gigachat_max_tokens)})
+            with operation(p.organization_id, p.user_id, "settings_test"):
+                async with GigaChatProvider(limited) as provider:
+                    reply = await provider.structured_reply(
+                        "Ответь JSON с ok=true", "Проверка подключения", Answer.model_json_schema()
+                    )
+                    Answer.model_validate_json(reply)
+        except (GigaChatError, ValueError, TimeoutError):
+            db.add(
+                ControlEvent(
+                    action="probe.error", actor=p.user_id, organization_id=p.organization_id
+                )
+            )
+            await db.commit()
+            raise HTTPException(
+                503, "Ошибка проверки GigaChat. Проверьте ключ, сертификаты и лимиты."
+            ) from None
+        db.add(ControlEvent(action="probe.ok", actor=p.user_id, organization_id=p.organization_id))
+        await db.commit()
+        return {"ok": True}
+
+
 @router.put("")
 async def change(body: Change, request: Request, p: Actor, db: DB):
     s = request.app.state.settings
+    if body.action == "probe":
+        return await test_provider(db, request, p, body)
     await lock(db, write=True)
     user = await actor(db, p)
     system = user.access_role == "system"

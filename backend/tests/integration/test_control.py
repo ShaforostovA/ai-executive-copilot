@@ -11,7 +11,7 @@ from copilot_api.services.control import lock
 
 
 @pytest.mark.asyncio
-async def test_control(factory, database_url):  # noqa:F811
+async def test_control(factory, database_url, monkeypatch):  # noqa:F811
     a, _ = await create_owner(factory)
     b, _ = await create_owner(factory)
     async with factory() as db:
@@ -73,6 +73,31 @@ async def test_control(factory, database_url):  # noqa:F811
                 confirmed=True,
             ),
         ).is_success
+        from unittest.mock import AsyncMock, MagicMock
+
+        from copilot_api.infrastructure.gigachat import provider
+
+        mock = MagicMock()
+        call = AsyncMock(return_value='{"ok":true}')
+        mock.return_value.__aenter__.return_value.structured_reply = call
+        monkeypatch.setattr(provider, "GigaChatProvider", mock)
+        probe = dict(action="probe", key="gigachat", confirmed=True)
+        assert c.put(url, json=probe).status_code == 403
+        assert c.put(
+            url, json=dict(action="toggle", key="external", enabled=True, confirmed=True)
+        ).is_success
+        assert c.put(url, json=probe).status_code == 403
+        assert c.put(url, json=dict(action="consent", enabled=True, confirmed=True)).is_success
+        assert c.put(url, json=probe).status_code == 409
+        c.app.state.settings = s.model_copy(
+            update={"gigachat_enabled": True, "gigachat_credentials": "dummy-only"}
+        )
+        assert c.put(url, json={**probe, "confirmed": False}).status_code == 403
+        call.assert_not_awaited()
+        assert c.put(url, json=probe).is_success
+        assert c.put(url, json=probe).status_code == 429
+        call.assert_awaited_once()
+        c.app.state.settings = s
         assert PASSWORD not in c.get(url).text
         async with factory() as conn:
             assert PASSWORD not in str((await conn.get(SystemPolicy, 1)).config)

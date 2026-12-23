@@ -9,7 +9,7 @@ const tabs: Record<string,string>={general:"Общие настройки", user
 const roles:Record<string,string>={system:"Системный администратор",organization:"Администратор организации",user:"Пользователь"};
 const labels:Record<string,string>={text:"Генерация текста",embedding:"Векторизация",stt:"Распознавание речи",disabled:"Выключено",gigachat:"GigaChat",e5_small:"multilingual-e5-small",compute:"Вычислительный узел",speechkit:"Яндекс SpeechKit",faster_whisper:"Локальный faster-whisper"};
 type Module={key:string;title:string;description:string;status:string;enabled:boolean;paused:boolean;blocked:boolean;hint:string;verdict:string|null;api:string;deps:string[];paid:boolean;limits:{cpu:number;disk:number;ram:number}|null};
-type Settings={credentials:string[];role:string;managed:boolean;organization:string;preferences:{timezone?:string;start?:number;end?:number;step?:number;consent?:boolean};members:{email:string;active:boolean;role:string;id:string}[];events:{time:string;action:string;actor:string}[];modules:Module[];choices:Record<string,string[]>;providers:Record<string,string>;sessions:number};
+type Settings={test_available:boolean;credentials:string[];role:string;managed:boolean;organization:string;preferences:{timezone?:string;start?:number;end?:number;step?:number;consent?:boolean};members:{email:string;active:boolean;role:string;id:string}[];events:{time:string;action:string;actor:string}[];modules:Module[];choices:Record<string,string[]>;providers:Record<string,string>;sessions:number};
 type Metrics={profile:string;host:null|{timestamp:number;cpus:number;cpu:number;average:number;peak:number;history:number[];memory:number;available:number;disk:number;disk_free:number;swap:number;swap_free:number;paused_until:number};queues:Record<string,number>;postgres:string;qdrant:string;text_model:string|null;embedding:string|null;stt:string;api_cgroup:Record<string,string>;reserve:number;disk_reserve:number};
 const steps=[["Организация","general"],["Личные настройки","general"],["Ресурсы сервера","resources"],["Яндекс Почта","integrations"],["Яндекс Календарь","integrations"],["GigaChat","ai"],["Telegram","integrations"],["Векторизация","ai"],["Распознавание речи","ai"],["Уведомления и расписания","jobs"],["Проверка готовности","modules"]];
 function ResourcePanel(){
@@ -58,7 +58,7 @@ export function SettingsPage(){
  const save=useCallback(async (change:Record<string,unknown>,question?:string)=>{
   if(pending.current|| (question&&!window.confirm(question)))return;
   pending.current=true;setBusy(true);setFailed("");setNotice("");
-  try{await putJson(endpoint,{...change,confirmed:Boolean(question)});setData(await request<Settings>(endpoint));setNotice("Изменения сохранены");return true;}
+  try{await putJson(endpoint,{...change,confirmed:Boolean(question)});setData(await request<Settings>(endpoint));setNotice(change.action==="probe"?"GigaChat ответил на тестовый запрос":"Изменения сохранены");return true;}
   catch(e){setFailed(e instanceof Error?e.message:"Не удалось сохранить");}
   finally{pending.current=false;setBusy(false);}
  },[]);
@@ -104,6 +104,8 @@ export function SettingsPage(){
 
  {panel==="integrations"&&<article><p>Почта, календарь и Telegram подключаются отдельно для каждого пользователя.</p><Link to="/integrations">Подключить или проверить сервисы</Link> · <Link to="?tab=modules">Разрешения модулей</Link></article>}
  {panel==="ai"&&<>
+ {system&&managed&&<article><h3>Проверка GigaChat</h3>
+ {data.test_available?<button type="button" className="button" disabled={busy} onClick={()=>void save({action:"probe",key:"gigachat"},"Отправить один платный запрос GigaChat с фразой «Проверка подключения»? Ответ ограничен 32 токенами. Тест доступен один раз в сутки на организацию.")}>Отправить платный тест</button>:<p>Для платного теста настройте сервер и ключ, выберите GigaChat, разрешите внешние AI-провайдеры и подтвердите передачу данных.</p>}</article>}
  {system&&managed&&["gigachat","speechkit"].map(k=><CredentialForm key={k} k={k} exists={data.credentials.includes(k)} save={save}/>)}
  {system&&<article><p>Выбор не запускает платные операции. Ключи и модель должны быть подготовлены на сервере. Смена векторизации требует совместимого индекса и отдельного решения о переиндексации.</p>
  {Object.entries(data.choices).map(([k,choices])=><label key={k}>{labels[k]}<select disabled={!managed} value={data.providers[k]} onChange={e=>void save({action:"provider",key:k,value:e.target.value},"Изменить провайдера? Прежде чем включать модуль, проверьте параметры сервера.")}>{choices.map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>)}</article>}
