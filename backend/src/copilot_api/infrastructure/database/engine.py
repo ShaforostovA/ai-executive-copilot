@@ -3,7 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from copilot_api.core.config import Settings
 
 
-def create_database_engine(settings: Settings) -> AsyncEngine:
+def create_database_engine(
+    settings: Settings, *, application_name: str = "copilot-api"
+) -> AsyncEngine:
     return create_async_engine(
         settings.database_url.get_secret_value(),
         pool_pre_ping=True,
@@ -12,7 +14,10 @@ def create_database_engine(settings: Settings) -> AsyncEngine:
             if settings.deployment_profile == "lite"
             else {}
         ),
-        connect_args={"timeout": settings.database_connect_timeout_seconds},
+        connect_args={
+            "timeout": settings.database_connect_timeout_seconds,
+            "server_settings": {"application_name": application_name},
+        },
     )
 
 

@@ -158,6 +158,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if semantic_index_worker is not None
             else None
         )
+        app.state.managed_tasks = {
+            "maintenance": maintenance_task,
+            "mail": auto_sync_task,
+            "calendar": calendar_sync_task,
+            "index": semantic_indexing_task,
+        }
         start_embeddings = getattr(semantic_embeddings, "start", None)
         if start_embeddings is not None and settings.deployment_profile == "legacy":
             await start_embeddings()

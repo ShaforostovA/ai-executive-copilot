@@ -150,7 +150,7 @@ def _queue_runtime(settings: TranscriptionSettings):  # noqa: ANN202
 
     core = Settings()
     settings.ensure_allowed_for_environment(core.environment)
-    engine = create_database_engine(core)
+    engine = create_database_engine(core, application_name="copilot-transcription")
     storage = AudioStorage(settings.storage_dir, settings.storage_min_free_percent)
     storage.ensure_layout()
     return engine, create_session_factory(engine), storage

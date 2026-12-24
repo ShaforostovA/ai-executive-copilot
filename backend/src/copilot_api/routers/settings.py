@@ -85,8 +85,14 @@ async def resources(db, s):
             await db.execute(
                 text("""select
     (select count(*) from transcription_jobs where status in ('QUEUED','RETRY')) speech,
-    (select count(*) from transcription_jobs where status='LEASED') running,
-    (select count(*) from semantic_index_jobs where status='QUEUED') indexing,
+    (select count(*) from transcription_jobs where status='LEASED' and lease_until>now()) running,
+    (select count(*) from pg_stat_activity where datname=current_database() and application_name='copilot-transcription') stt_connections,
+    (select count(*) from pg_stat_activity where datname=current_database() and application_name in ('copilot-telegram-bot','copilot-telegram-all')) bot_connections,
+    (select count(*) from pg_stat_activity where datname=current_database() and application_name in ('copilot-telegram-worker','copilot-telegram-all')) delivery_connections,
+    (select count(*) from notification_outbox where status in ('PENDING','DEFERRED','RETRY')) delivery,
+    (select count(*) from notification_outbox where status='SENDING' and lease_until>now()) sending,
+    (select count(*) from semantic_index_jobs where status='LEASED' and lease_until>now()) vector_active,
+    (select count(*) from semantic_index_jobs where status in ('QUEUED','RETRY')) indexing,
     (select count(*) from pg_locks where locktype='advisory' and objid=23122602 and granted) busy,
     (select count(*) from ai_requests where created_at>=current_date) ai_today""")
             )
@@ -113,6 +119,10 @@ async def resources(db, s):
 async def metrics(request: Request, p: Actor, db: DB):
     ensure((await actor(db, p)).access_role == "system")
     snapshot = await resources(db, request.app.state.settings)
+    snapshot["tasks"] = {
+        key: "Выключено" if task is None else "Ошибка" if task.done() else "Работает"
+        for key, task in getattr(request.app.state, "managed_tasks", {}).items()
+    }
     if "memory" in (await db.get(SystemPolicy, 1)).config.get("enabled", []):
         try:
             await asyncio.wait_for(request.app.state.semantic_store.healthcheck(), 2)

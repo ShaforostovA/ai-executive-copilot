@@ -10,7 +10,7 @@ const roles:Record<string,string>={system:"Системный администр
 const labels:Record<string,string>={text:"Генерация текста",embedding:"Векторизация",stt:"Распознавание речи",disabled:"Выключено",gigachat:"GigaChat",e5_small:"multilingual-e5-small",compute:"Вычислительный узел",speechkit:"Яндекс SpeechKit",faster_whisper:"Локальный faster-whisper"};
 type Module={key:string;title:string;description:string;status:string;enabled:boolean;paused:boolean;blocked:boolean;hint:string;verdict:string|null;api:string;deps:string[];paid:boolean;limits:{cpu:number;disk:number;ram:number}|null};
 type Settings={test_available:boolean;credentials:string[];role:string;managed:boolean;organization:string;preferences:{timezone?:string;start?:number;end?:number;step?:number;consent?:boolean};members:{email:string;active:boolean;role:string;id:string}[];events:{time:string;action:string;actor:string}[];modules:Module[];choices:Record<string,string[]>;providers:Record<string,string>;sessions:number};
-type Metrics={profile:string;host:null|{timestamp:number;cpus:number;cpu:number;average:number;peak:number;history:number[];memory:number;available:number;disk:number;disk_free:number;swap:number;swap_free:number;paused_until:number};queues:Record<string,number>;postgres:string;qdrant:string;text_model:string|null;embedding:string|null;stt:string;api_cgroup:Record<string,string>;reserve:number;disk_reserve:number};
+type Metrics={tasks:Record<string,string>;profile:string;host:null|{timestamp:number;cpus:number;cpu:number;average:number;peak:number;history:number[];memory:number;available:number;disk:number;disk_free:number;swap:number;swap_free:number;paused_until:number};queues:Record<string,number>;postgres:string;qdrant:string;text_model:string|null;embedding:string|null;stt:string;api_cgroup:Record<string,string>;reserve:number;disk_reserve:number};
 const steps=[["Организация","general"],["Личные настройки","general"],["Ресурсы сервера","resources"],["Яндекс Почта","integrations"],["Яндекс Календарь","integrations"],["GigaChat","ai"],["Telegram","integrations"],["Векторизация","ai"],["Распознавание речи","ai"],["Уведомления и расписания","jobs"],["Проверка готовности","modules"]];
 function ResourcePanel(){
  const [metrics,setMetrics]=useState<Metrics|null>(null);
@@ -29,6 +29,7 @@ function ResourcePanel(){
  const h=metrics.host;
  return <><h3>Сервер · {metrics.profile.toUpperCase()}</h3>
  {h?<><p>Проверено {new Date(h.timestamp*1000).toLocaleTimeString("ru")} · {h.cpus} CPU</p>
+ {(h.available<256||h.disk_free<metrics.disk_reserve)&&<strong role="alert">Недостаточный резерв памяти или места на диске. Проверьте очередь и архивы.</strong>}
  {h.paused_until>h.timestamp&&<strong role="alert">Фоновые операции приостановлены из-за нагрузки.</strong>}
  <div className="settings-grid">{[["CPU",h.cpu,100,"%"],["RAM",h.memory-h.available,h.memory,"MiB"],["Swap",h.swap-h.swap_free,h.swap,"MiB"],["Диск",h.disk-h.disk_free,h.disk,"MiB"]].map(([label,used,total,unit])=><article key={label}><strong>{label}</strong>
  <p>{used} / {total} {unit}</p><progress aria-label={String(label)} value={Number(used)} max={Number(total)||1}/>
@@ -37,7 +38,9 @@ function ResourcePanel(){
  <svg role="img" aria-label="Последние замеры загрузки CPU" viewBox="0 0 300 48" className="cpu-chart"><polyline fill="none" stroke="#146c4e" strokeWidth="2" points={h.history.map((v,i)=>[i*27,47-v*.45].join(",")).join(" ")}/></svg>
  <p>Резерв ОС {metrics.reserve} MiB · диска {metrics.disk_reserve} MiB</p></>:<p role="alert">Нет свежего отчёта хоста. Проверьте службу copilot-metrics. Тяжёлые операции заблокированы.</p>}
  <h3>Службы и очереди</h3><p>PostgreSQL · {metrics.postgres} / Qdrant · {metrics.qdrant}</p>
- <p>Слот обработки · {metrics.queues.busy ? "занят":"свободен"}. Распознавание · {metrics.queues.running} в работе, {metrics.queues.speech} в очереди. Индексация · {metrics.queues.indexing} в очереди.</p>
+ <p>Слот обработки · {metrics.queues.busy ? "занят":"свободен"}. Распознавание · {metrics.queues.running} в работе, {metrics.queues.speech} в очереди. Индексация · {metrics.queues.vector_active} в работе, {metrics.queues.indexing} в очереди. Уведомления · {metrics.queues.sending} в работе, {metrics.queues.delivery} в очереди.</p>
+ <p>Планировщики API · почта {metrics.tasks.mail}, календарь {metrics.tasks.calendar}, индекс {metrics.tasks.index}, обслуживание {metrics.tasks.maintenance}.</p>
+ <p>Подключения к БД · обработка аудио {metrics.queues.stt_connections}, бот {metrics.queues.bot_connections}, доставка {metrics.queues.delivery_connections}. Число подключений само по себе не подтверждает исправность сервиса.</p>
  <p>Конфигурация сервера · {metrics.text_model??"Генерация выключена"} / {metrics.embedding??"Векторизация выключена"} / {labels[metrics.stt]??metrics.stt}. Запросов AI сегодня · {metrics.queues.ai_today}</p>
  <details><summary>Контейнер API · cgroup</summary>{Object.entries(metrics.api_cgroup).map(([k,v])=><p key={k}>{k} · {v}</p>)}</details></>;
 }

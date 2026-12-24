@@ -31,7 +31,7 @@ async def run(mode: str) -> int:
     if not telegram.enabled:
         logger.error("COPILOT_TELEGRAM_TRANSPORT=disabled; nothing to run.")
         return 2
-    engine = create_database_engine(core)
+    engine = create_database_engine(core, application_name="copilot-telegram-" + mode)
     session_factory = create_session_factory(engine)
     if telegram.transport == "live":
         token = telegram.bot_token.get_secret_value() if telegram.bot_token else ""
@@ -46,7 +46,7 @@ async def run(mode: str) -> int:
     tasks: list[asyncio.Task] = []
     try:
         if mode in ("bot", "all"):
-            if telegram.transport == "live":
+            if telegram.transport == "live" and core.deployment_profile == "legacy":
                 try:
                     await transport.set_my_commands(BOT_COMMANDS)
                 except TelegramError as error:
