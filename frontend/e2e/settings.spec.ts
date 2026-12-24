@@ -9,15 +9,21 @@ test("settings, profile persistence and responsive navigation",async({page})=>{
   await page.getByRole("button",{name:"Войти"}).click();
   await navigateTo(page,"Настройки");
   await expect(page.getByRole("heading",{name:"Общие настройки"})).toBeVisible();
-  await page.getByLabel("Начало дня").fill("8");
+  const previous = await page.getByLabel("Начало дня").inputValue();
+  const next = previous === "8" ? "7" : "8";
+  await page.getByLabel("Начало дня").fill(next);
   await page.getByText("Сохранить настройки").click();
   await expect(page.getByText("Изменения сохранены")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Начало дня")).toHaveValue("8");
+  await expect(page.getByLabel("Начало дня")).toHaveValue(next);
   await expect(page.getByText("Ресурсы сервера")).toHaveCount(0);
   await page.goto("/calendar");
   await page.getByText("Запланировать встречу",{exact:true}).click();
-  await expect(page.getByLabel("Начало рабочего дня")).toHaveValue("8");
+  await expect(page.getByLabel("Начало рабочего дня")).toHaveValue(next);
+  await page.goto("/settings");
+  await page.getByLabel("Начало дня").fill(previous);
+  await page.getByText("Сохранить настройки").click();
+  await expect(page.getByText("Изменения сохранены")).toBeVisible();
   for(const path of ["/","/calendar","/integrations","/meetings","/notifications","/search","/assistant","/settings?tab=modules","/settings?tab=security","/settings?tab=log"]){
     await page.goto(path);
     await expect(page.locator("main")).toBeVisible();

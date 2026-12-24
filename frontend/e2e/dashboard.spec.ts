@@ -176,6 +176,8 @@ test("planner edits invalidate explicit confirmation", async ({ page }) => {
   await page.goto("/calendar");
   await page.getByText("Запланировать встречу").click();
   await page.getByLabel("Цель").fill("Тест");
+  // Working hours persist across browser projects. Set both ends of this invalid interval explicitly.
+  await page.getByLabel("Начало рабочего дня").selectOption("9");
   await page.getByLabel("Конец рабочего дня").selectOption("9");
   await expect(page.getByRole("button", { name: "Подобрать время" })).toBeDisabled();
   await page.getByLabel("Начало рабочего дня").selectOption("8");
