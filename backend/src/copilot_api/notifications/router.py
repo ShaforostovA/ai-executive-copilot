@@ -115,6 +115,7 @@ async def unmute(
 
 @router.get("/capabilities", response_model=Capabilities)
 async def capabilities(
+    request: Request,
     principal: PrincipalDependency,
     session: SessionDependency,
     telegram: SettingsDependency,
@@ -125,6 +126,8 @@ async def capabilities(
         session, principal.organization_id, principal.user_id, now, now
     )
     calendar_reason = None if snapshot.available else snapshot.reason or "Календарь недоступен."
+    from copilot_api.services.control import visible
+
     return Capabilities(
         timezones=[TimezoneOption(id=name, label=timezone_label(name)) for name in TIMEZONES],
         categories=[
@@ -136,7 +139,8 @@ async def capabilities(
             for category in NotificationCategory
             if category is not NotificationCategory.TEST
         ],
-        test_delivery=telegram.enabled,
+        test_delivery=telegram.enabled
+        and await visible(session, request.app.state.settings, principal, "notifications"),
     )
 
 

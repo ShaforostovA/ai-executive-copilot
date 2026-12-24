@@ -169,14 +169,18 @@ async def revoke_calendar(
 
 
 @integration_router.get("/scheduler", response_model=CalendarSchedulerStatus)
-def scheduler_status(
+async def scheduler_status(
     request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     principal: Annotated[Principal, Depends(get_current_principal)],
 ) -> CalendarSchedulerStatus:
     settings = request.app.state.settings
+    from copilot_api.services.control import visible
+
+    allowed = await visible(session, settings, principal, "calendar_auto")
     return CalendarSchedulerStatus(
-        enabled=settings.calendar_auto_sync_enabled,
-        active=request.app.state.calendar_scheduler.active,
+        enabled=allowed and settings.calendar_auto_sync_enabled,
+        active=allowed and request.app.state.calendar_scheduler.active,
         interval_seconds=settings.calendar_auto_sync_interval_seconds,
         max_concurrent_syncs=settings.calendar_auto_sync_max_concurrent,
     )

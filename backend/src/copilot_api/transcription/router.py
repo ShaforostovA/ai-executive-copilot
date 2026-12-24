@@ -241,11 +241,16 @@ async def capabilities(
             )
         )
         used = round(int(stored or 0) / 1024 / 1024, 1)
+    from copilot_api.services.control import visible
+
+    core = request.app.state.settings
+    can_transcribe = settings.enabled and await visible(session, core, principal, "speech")
+    can_extract = can_transcribe and await visible(session, core, principal, "minutes")
     return api.CapabilitiesView(
-        enabled=settings.enabled,
+        enabled=can_transcribe,
         provider=settings.provider,
         mock_transcription=settings.provider == "mock",
-        minutes_extractor=settings.minutes_extractor,
+        minutes_extractor=settings.minutes_extractor if can_extract else "none",
         formats=[f.value for f in AudioFormat],
         max_upload_mb=settings.max_upload_mb,
         max_duration_minutes=settings.max_duration_minutes,

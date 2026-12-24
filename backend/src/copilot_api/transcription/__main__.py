@@ -193,6 +193,7 @@ async def cmd_worker(settings: TranscriptionSettings) -> int:
         storage,
         QueueConfig(
             worker_id=worker_id(),
+            policy_settings=Settings(),
             provider=settings.provider,
             lease_seconds=settings.lease_seconds,
             retry_base_seconds=settings.retry_base_seconds,

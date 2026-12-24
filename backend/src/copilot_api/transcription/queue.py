@@ -61,6 +61,7 @@ class QueueConfig:
     retry_max_seconds: int = 1800
     failed_audio_retention_hours: int = 72
     playback_retention_hours: int = 72
+    policy_settings: object | None = None
 
 
 @dataclass
@@ -182,8 +183,38 @@ class PostgresJobSource:
     async def _claim_one(self) -> tuple[ClaimedJob | None, bool]:
         token = uuid4()
         async with self.session_factory() as session, session.begin():
+            eligibility = []
+            core = self.config.policy_settings
+            if core is not None and core.deployment_profile != "legacy":
+                from copilot_api.services.control import (
+                    SystemPolicy,
+                    User,
+                    active,
+                    admission,
+                    dependencies,
+                    sample,
+                )
+
+                cfg = (await session.get(SystemPolicy, 1)).config
+                if not active("speech", cfg, {"consent": True}, core):
+                    return None, False
+                verdict, _ = admission(core, sample(core), "speech", cfg.get("enabled", []))
+                if verdict != "ALLOWED":
+                    return None, False
+                deps = dependencies("speech", cfg)
+                owners = select(User.id).where(User.is_active)
+                for key in ["speech", *deps]:
+                    owners = owners.where(~User.preferences.contains({"paused": [key]}))
+                if "external" in deps:
+                    owners = owners.where(User.preferences.contains({"consent": True}))
+                eligibility.append(
+                    TranscriptionJob.recording_id.in_(
+                        select(MeetingRecording.id).where(MeetingRecording.owner_id.in_(owners))
+                    )
+                )
             candidate = await session.scalar(
                 select(TranscriptionJob.id)
+                .where(*eligibility)
                 .where(
                     (
                         TranscriptionJob.status.in_(("QUEUED", "RETRY"))

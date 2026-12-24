@@ -102,15 +102,20 @@ async def verify_yandex(
 
 
 @router.get("/scheduler", response_model=YandexSchedulerStatus)
-def get_yandex_scheduler_status(
+async def get_yandex_scheduler_status(
     request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
     principal: Annotated[Principal, Depends(get_current_principal)],
 ) -> YandexSchedulerStatus:
     settings = request.app.state.settings
+    from copilot_api.services.control import visible
+
+    allowed = await visible(session, settings, principal, "mail_auto")
     return YandexSchedulerStatus(
-        enabled=settings.yandex_auto_sync_enabled,
+        enabled=allowed and settings.yandex_auto_sync_enabled,
         active=(
-            settings.yandex_auto_sync_enabled
+            allowed
+            and settings.yandex_auto_sync_enabled
             and (settings.gigachat_enabled or settings.deployment_profile != "legacy")
             and not settings.use_demo_repository
         ),

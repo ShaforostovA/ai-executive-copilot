@@ -247,6 +247,19 @@ def active(key, cfg, prefs, s):
     )
 
 
+async def visible(db, settings, principal, key):
+    if settings.deployment_profile == "legacy":
+        return True
+    owner = await db.get(User, principal.user_id)
+    cfg = (await db.get(SystemPolicy, 1)).config
+    return bool(
+        owner
+        and owner.is_active
+        and owner.organization_id == principal.organization_id
+        and active(key, cfg, owner.preferences, settings)
+    )
+
+
 async def lock(db, slot=False, write=False):
     for value, shared in [(LOCK, not write), *([(SLOT, False)] if slot else [])]:
         q = (

@@ -705,3 +705,54 @@ async def test_ready_transcript_indexed_after_minutes_failure(factory, storage, 
         )
         assert snapshot.source.content == "Текст сохранён"
         assert [doc.source_type for doc in snapshot.documents] == ["transcript_segment"]
+
+
+async def test_paused_recording_keeps_its_queue_slot(factory, storage, tmp_path, monkeypatch):  # noqa: ANN001
+    from dataclasses import replace
+
+    from copilot_api.core.config import Settings
+    from copilot_api.infrastructure.database.models import SystemPolicy, User
+    from copilot_api.services import control
+
+    _, owner = await create_owner(factory)
+    await uploaded_recording(factory, owner, storage, tmp_path, seconds=1)
+    source = job_source(factory, storage)
+    core = Settings(
+        _env_file=None,
+        environment="test",
+        deployment_profile="full",
+        module_limits={"speech": {"cpu": 5, "ram": 64, "disk": 256}},
+    )
+    source.config = replace(source.config, policy_settings=core)
+    monkeypatch.setenv("COPILOT_TRANSCRIPTION_PROVIDER", "mock")
+    monkeypatch.setattr(
+        control,
+        "sample",
+        lambda _: {
+            "memory": 8192,
+            "available": 4000,
+            "disk_free": 10000,
+            "cpus": 4,
+            "average": 5,
+            "peak": 10,
+            "paused_until": 0,
+        },
+    )
+    async with factory() as db:
+        policy = await db.get(SystemPolicy, 1)
+        old = policy.config
+        policy.config = {}
+        await db.commit()
+        try:
+            assert await source.claim() is None
+            policy.config = {"enabled": ["speech"], "stt": "mock"}
+            u = await db.get(User, owner.owner_id)
+            u.preferences = {"paused": ["speech"]}
+            await db.commit()
+            assert await source.claim() is None
+            u.preferences = {}
+            await db.commit()
+            assert await source.claim() is not None
+        finally:
+            policy.config = old
+            await db.commit()
