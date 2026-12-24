@@ -134,7 +134,13 @@ def verified():
         report["passed"]
         and report["commit"] == sha
         and report["archive_sha256"] == digest(out / files[2])
-        and report["duration_seconds"] >= 1800,
+        and report["duration_seconds"] >= 1800
+        and report["requests"] >= 1500
+        and report["users"] == 5
+        and report["mock_sync"]
+        and report["p95_ms"] <= 3000
+        and report["free_mib"] >= 3072
+        and report["reserved_mib"] >= 880,
         "Missing matching load test",
     )
     return release()
@@ -549,6 +555,14 @@ def ci(publish=False):
     require(
         any(j["name"] == "secret_detection" and j["status"] == "success" for j in jobs),
         "Secret Detection missing",
+    )
+    job = next(
+        j for j in jobs if j["name"] == "secret_detection" and j["status"] == "success"
+    )
+    findings = api(f"/jobs/{job['id']}/artifacts/gl-secret-detection-report.json")
+    require(
+        findings.get("vulnerabilities") == [],
+        "Review GitLab Secret Detection report privately before deploying",
     )
 
 

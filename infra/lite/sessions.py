@@ -163,8 +163,13 @@ asyncio.run(create())"""
     ensure(ids[0] != ids[1], "Session collision")
     settings = "/api/v1/settings"
     ensure(json.loads(a.request(settings))["role"] == "system", "Admin role missing")
+    snapshot = json.loads(a.request(settings + "/resources"))
     ensure(
-        json.loads(a.request(settings + "/resources"))["postgres"] == "ok",
+        snapshot.get("host") and snapshot.get("profile") == "lite",
+        "Missing host metrics",
+    )
+    ensure(
+        snapshot["postgres"] == "ok",
         "Database not ready",
     )
     b.request(settings + "/resources", code=403)

@@ -65,6 +65,18 @@ systemctl daemon-reload
 systemctl enable --now copilot-metrics.service
 for i in {1..30}; do test ! -s /run/copilot-metrics/metrics.json || break; sleep 1; done
 test -s /run/copilot-metrics/metrics.json
+python3 - <<'PY'
+import json,time
+for _ in range(25):
+    sample=json.load(open("/run/copilot-metrics/metrics.json"))
+    if len(sample["history"])>=3 and 0<=time.time()-sample["timestamp"]<=20:
+        break
+    time.sleep(1)
+else:
+    raise SystemExit("Host metrics unavailable")
+if sample["available"] < 1088+128 or sample["disk_free"]<3072 or sample["paused_until"]>time.time():
+    raise SystemExit("Insufficient headroom after Docker installation")
+PY
 "${stack[@]}" config --format json | python3 "$here/guard.py"
 trap 'echo "Startup failed. Stopping only the new closed stack." >&2; "${stack[@]}" stop || true' ERR
 systemctl start copilot-lite.service

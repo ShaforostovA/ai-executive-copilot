@@ -22,15 +22,49 @@ def limited(*a, **kw):
             return
         raise RuntimeError("No deployment in validation")
     if a[0] == sys.executable:
-        cfg = json.loads(kw["input"])
-        cfg["services"]["caddy"]["ports"][0]["host_ip"] = "0.0.0.0"
-        assert (
-            subprocess.run(
-                a, check=False, input=json.dumps(cfg).encode(), stderr=subprocess.PIPE
-            ).returncode
-            != 0
-        )
-        print("Rejected public port")
+        for failure in (
+            "public port",
+            "swap",
+            "CPU",
+            "credentials",
+            "socket",
+            "memory",
+            "calendar write",
+        ):
+            cfg = json.loads(kw["input"])
+            api = cfg["services"]["api"]
+            if failure == "public port":
+                cfg["services"]["caddy"]["ports"][0]["host_ip"] = "0.0.0.0"
+            elif failure == "swap":
+                api["memswap_limit"] = 2**30
+            elif failure == "CPU":
+                api["cpus"] = 1
+            elif failure == "credentials":
+                api["environment"]["COPILOT_GIGACHAT_CREDENTIALS"] = "test"
+            elif failure == "socket":
+                api["volumes"].append(
+                    dict(
+                        type="bind",
+                        source="/var/run/docker.sock",
+                        target="/var/run/docker.sock",
+                        read_only=True,
+                    )
+                )
+            elif failure == "memory":
+                api["mem_limit"] = api["memswap_limit"] = 2**30
+            elif failure == "calendar write":
+                api["environment"]["COPILOT_CALENDAR_WRITE_ENABLED"] = "true"
+            if (
+                subprocess.run(
+                    a,
+                    check=False,
+                    input=json.dumps(cfg).encode(),
+                    stderr=subprocess.PIPE,
+                ).returncode
+                == 0
+            ):
+                raise RuntimeError("Unsafe configuration accepted: " + failure)
+            print("Rejected " + failure)
     return raw(*a, **kw)
 
 
