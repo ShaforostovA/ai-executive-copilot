@@ -18,7 +18,7 @@ PY
 python3 - "$sha" <<'PY'
 import sys,json
 result=json.load(open("benchmark.json"))
-if not (result["commit"]==sys.argv[1] and result["duration_seconds"]>=1800 and result["passed"] and result["p95_ms"]<=3000 and result["archive_sha256"]==open("copilot-images-lite-23.tar.sha256").read().split()[0]):raise SystemExit("LITE gate failed")
+if not (result["target_seconds"]==1800 and not result["diagnostic"] and result["errors"]==0 and result["users"]==5 and result["requests"]>=1500 and result["mock_sync"] and result["free_mib"]>=3072 and result["reserved_mib"]>=880 and result["archive_commit"]==sys.argv[1] and result["commit"]==sys.argv[1] and result["duration_seconds"]>=1800 and result["passed"] and result["p95_ms"]<=3000 and result["archive_sha256"]==open("copilot-images-lite-23.tar.sha256").read().split()[0]):raise SystemExit("LITE gate failed")
 PY
 mkdir -m 700 before
 dpkg-query -W > before/packages

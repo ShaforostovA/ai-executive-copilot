@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Build','Publish','Deploy','Check','Account','Resume','Tunnel','Backup','RestoreVerification','Rollback','Status')]
+    [ValidateSet('Build','Benchmark','Publish','Deploy','Check','Account','Resume','Tunnel','Backup','RestoreVerification','Rollback','Status')]
     [string]$Action='Status'
 )
 $ErrorActionPreference='Stop'
 if ($Action -eq 'RestoreVerification') { $Action='Backup' }
-if ($Action -eq 'Build') {
+if ($Action -in 'Build','Benchmark') {
     Write-Host 'Shared Docker Desktop build. Private image names, internal networks and no published test ports.'
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path

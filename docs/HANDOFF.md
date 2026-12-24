@@ -1,5 +1,9 @@
 # Handoff — координация Kimi и Claude
 
+## 24.12.2026 · Продолжение LITE после 2908288
+
+Сохранить каталог offline-lite-2908288b651b для Benchmark. Выполнить [короткую проверку и новый Build](RESOURCE_BENCHMARK.md) с открытой крышкой. При ошибке смотреть последний events.jsonl и last.json. Без BUILD_VERIFIED установку не начинать. Доступ к Docker Desktop из песочницы ограничен.
+
 ## 24.12.2026 · продолжение в .release-smoke/lite23
 
 [Точное состояние и ограничения](CURRENT_STATE.md) · [команды](VPS_LITE_DEPLOYMENT.md). Рабочая ветка feat/kimi/lite-settings создана от проверенного candidate22 148f834. Не сбрасывать основную копию и не переносить поверх неё патч 21 декабря. origin у candidate22 локальный. Для публикации предусмотрена отдельная проверяемая операция Publish в GitLab. MR !50 оставлен без изменений.

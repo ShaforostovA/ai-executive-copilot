@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
+import bench_watch as watch
 import isolated
 import scan
 import scope
@@ -87,11 +88,11 @@ def source():
     require((repo / "infra/compose.closed.yml").is_file(), "Closed overlay missing")
 
 
-def release():
+def release(out=out, expected_sha=sha):
     m = json.loads((out / manifest).read_text())
     require(
         m.get("profile") == "lite"
-        and m["commit"] == sha
+        and m["commit"] == expected_sha
         and m["version"] == ver
         and m["platform"] == "linux/amd64"
         and len(m["images"]) == 4
@@ -132,6 +133,10 @@ def verified():
     report = json.loads((out / "benchmark.json").read_text())
     require(
         report["passed"]
+        and not report["diagnostic"]
+        and report["archive_commit"] == sha
+        and report["target_seconds"] == 1800
+        and watch.accepted(report, 1800)
         and report["commit"] == sha
         and report["archive_sha256"] == digest(out / files[2])
         and report["duration_seconds"] >= 1800
@@ -191,7 +196,7 @@ def measure(stack, config):
     return rows
 
 
-def blank_stack(tmp, project=None, aliases=None):
+def blank_stack(tmp, project=None, aliases=None, *, diagnostic=False, archive=None):
     # All networks internal. No host ports, pre-existing projects or DB URLs.
     project = project or "closedcheck" + secrets.token_hex(12)
     aliases = aliases or isolated.tags(project, "load")
@@ -246,6 +251,8 @@ def blank_stack(tmp, project=None, aliases=None):
     )
     scope.smoke_guard(config, project, aliases.values())
     start = time.monotonic()
+    trace = None
+    seconds = 120 if diagnostic else 1800
     try:
         run(
             *stack,
@@ -259,6 +266,29 @@ def blank_stack(tmp, project=None, aliases=None):
             "360",
         )
         cold = time.monotonic() - start
+        path = (
+            runtime
+            / "benchmarks"
+            / (
+                time.strftime("%Y%m%d-%H%M%S")
+                + "-"
+                + ("short" if diagnostic else "full")
+                + "-"
+                + project[-8:]
+            )
+        )
+        trace = watch.Trace(path, sha, seconds)
+        trace.save(
+            "ready",
+            project=project,
+            cold_seconds=cold,
+            archive_commit=archive["commit"],
+            archive_sha256=archive["images_archive"]["sha256"],
+        )
+        for service in watch.SERVICES:
+            cid = get(*stack, "ps", "-q", service, timeout=10)
+            require(re.fullmatch("[0-9a-f]{12,64}", cid), "Missing " + service)
+            trace.ids[service] = cid
         pem = get(
             *stack,
             "exec",
@@ -269,6 +299,7 @@ def blank_stack(tmp, project=None, aliases=None):
         )
         time.sleep(8)
         idle = measure(stack, config)
+        trace.save("idle", containers=idle)
         creds = []
         for i in range(1, 6):
             c = {
@@ -315,44 +346,45 @@ def blank_stack(tmp, project=None, aliases=None):
             + "\nsmoke(ca, credentials, Site, ensure)\n"
         )
         for turn in (1, 2):
+            trace.stage = f"smoke_{turn}"
+            trace.save("smoke")
             if turn == 2:
                 run(*stack, "restart", "postgres", "api", "frontend", "caddy")
             run(*stack, "exec", "-T", "api", "python", "-", input=code.encode())
-        print("LITE: five users, 30 minutes, internal network only", flush=True)
+        print(
+            f"LITE: five users, {seconds // 60} minutes, internal network only. Keep the lid open.",
+            flush=True,
+        )
         driver = (
             code.split("smoke(ca, credentials, Site, ensure)")[0]
-            + (here / "load_test.py").read_text()
-            + "\nbenchmark(Site, ca, credentials)\n"
+            + (here / "load_test.py").read_text(encoding="utf-8")
+            + f"\nbenchmark(Site, ca, credentials, {seconds})\n"
         )
-        result = get(
-            *stack,
-            "exec",
-            "-T",
-            "api",
-            "python",
-            "-",
-            input=driver.encode(),
-            timeout=2100,
-        )
-        report = json.loads(result.split("REPORT ")[-1])
+        trace.stage = "exec"
+        trace.snapshot()
+        with watch.keep_awake():
+            report = watch.supervise(
+                ["docker", "exec", "-i", trace.ids["api"], "python", "-u", "-"],
+                driver.encode(),
+                trace,
+                420 if diagnostic else 2700,
+            )
+        trace.stage = "post_load"
         peak = measure(stack, config)
         report.update(
             cold_seconds=cold,
             idle=idle,
             after=peak,
             commit=sha,
-            archive_sha256=digest(out / files[2]),
+            archive_sha256=archive["images_archive"]["sha256"],
+            archive_commit=archive["commit"],
+            target_seconds=seconds,
             reserved_mib=880,
         )
-        report["passed"] = (
-            report["duration_seconds"] >= 1800
-            and report["users"] == 5
-            and report["p95_ms"] <= 3000
-            and report["free_mib"] >= 3072
-        )
-        (out / "benchmark.json").write_text(json.dumps(report, indent=2))
-        print(json.dumps(report), flush=True)
-        require(report["passed"], "LITE benchmark failed")
+        if not watch.accepted(report, seconds):
+            raise watch.Stopped("acceptance_failed")
+        trace.stage = "restart"
+        trace.save("restart", containers=peak)
         run(*stack, "restart", "postgres", "api", "frontend", "caddy")
         check_code = (
             code
@@ -361,12 +393,61 @@ def blank_stack(tmp, project=None, aliases=None):
             + "\nverify_restart(Site, ca, credentials[0])\n"
         )
         run(*stack, "exec", "-T", "api", "python", "-", input=check_code.encode())
-        measure(stack, config)
+        after_restart = measure(stack, config)
+        trace.stage = "verified"
+        report["passed"] = not diagnostic
+        report["diagnostic"] = diagnostic
+        destination = (
+            trace.folder / "diagnostic.json" if diagnostic else out / "benchmark.json"
+        )
+        destination.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        trace.save("short_ok" if diagnostic else "full_ok", containers=after_restart)
+        print("Report:", destination, flush=True)
+    except BaseException as exc:
+        if trace is not None:
+            reason = str(exc) if isinstance(exc, watch.Stopped) else type(exc).__name__
+            trace.save("failed", reason=reason)
+            print("Benchmark stopped:", trace.stage, reason, flush=True)
+            trace.snapshot(failed=True, reason=reason)
+        raise
     finally:
         run(*stack, "down", "--volumes")
 
 
-def build():
+DIAGNOSTIC_BASE = "2908288b651bb4448ea3b70eecd86d2c59b28418"
+BASE_MANIFEST = "51e86cb2a3b83f732c3733613811243aa962d3d66668447a53180bb7cad865fa"
+
+
+def diagnostic_archive():
+    # Only for a short test. Do not select an arbitrary partial archive or touch PASS.
+    folder = runtime / ("offline-lite-" + DIAGNOSTIC_BASE[:12])
+    git("merge-base", "--is-ancestor", DIAGNOSTIC_BASE, sha)
+    git(
+        "diff",
+        "--quiet",
+        DIAGNOSTIC_BASE,
+        sha,
+        "--",
+        "backend",
+        "frontend",
+        "infra/compose*.yml",
+        "infra/Caddyfile*",
+        ".dockerignore",
+    )
+    require(
+        (folder / manifest).is_file() and digest(folder / manifest) == BASE_MANIFEST,
+        "Missing or changed diagnostic archive 2908288",
+    )
+    info = release(folder, DIAGNOSTIC_BASE)
+    require(
+        set(info["images"]) == set(isolated.NAMES)
+        and info["images_archive"]["sha256"] == digest(folder / files[2]),
+        "Unexpected diagnostic images",
+    )
+    return folder, info
+
+
+def build(diagnostic=False):
     source()
     scan.scan()
     require(not os.getenv("DOCKER_HOST"), "Unset remote DOCKER_HOST before use")
@@ -404,16 +485,22 @@ def build():
     with scope.lock(runtime), tempfile.TemporaryDirectory(dir=runtime) as folder:
         tmp = Path(folder)
         with scope.managed(project, tmp) as imported:
-            package(project, tmp, imported)
+            package(project, tmp, imported, diagnostic=diagnostic)
+        if diagnostic:
+            print("DIAGNOSTIC_OK (not release acceptance)", sha)
+            return
         (out / "PASS").write_text(sha + " " + digest(out / "SHA256SUMS"))
         print("BUILD_VERIFIED", sha)
 
 
-def package(project, tmp, imported):
-    require(not (out / "PASS").exists(), "Verified build already exists. Use Deploy.")
-    if out.exists():
-        out.rename(out.with_name(out.name + "-partial-" + secrets.token_hex(4)))
-    out.mkdir()
+def package(project, tmp, imported, *, diagnostic=False):
+    if not diagnostic:
+        require(
+            not (out / "PASS").exists(), "Verified build already exists. Use Deploy."
+        )
+        if out.exists():
+            out.rename(out.with_name(out.name + "-partial-" + secrets.token_hex(4)))
+        out.mkdir()
     shell = Path(shutil.which("git")).parent.parent / "bin/bash.exe"
     require(shell.is_file(), "Git for Windows with Bash is required")
     env = {
@@ -434,6 +521,14 @@ def package(project, tmp, imported):
     )
     run(sys.executable, "-B", here / "test_isolation.py", env=env)
     run(sys.executable, "-B", here / "validate.py", env=env)
+    run(sys.executable, "-B", here / "test_benchmark.py", env=env)
+    if diagnostic:
+        folder, info = diagnostic_archive()
+        import_and_test(
+            folder, info, project, tmp, imported, shell, env, diagnostic=True
+        )
+        source()
+        return
     run(shutil.which("npm.cmd") or "npm.cmd", "audit", "--prefix", repo / "frontend")
     run(shell, (here / "linux-tests.sh").as_posix(), cwd=repo, env=env)
     run(
@@ -462,14 +557,7 @@ def package(project, tmp, imported):
             == image,
             "Tag changed before import",
         )
-    loader = isolated.loader_script(out / "offline_load.sh", tmp)
-    try:
-        run(shell, loader.as_posix(), ver, "--verify-import", cwd=out, env=env)
-    finally:
-        if (tmp / "import-started").exists():
-            imported.update(images)
-    scope.project_free(project)
-    blank_stack(tmp, project, isolated.tags(project, "load"))
+    import_and_test(out, release(), project, tmp, imported, shell, env)
     source()
     require(release()["images"] == images, "Package changed after verification")
     (out / "SHA256SUMS").write_text(
@@ -477,6 +565,28 @@ def package(project, tmp, imported):
             f"{digest(out / f)}  {f}\n" for f in files + tools + ["benchmark.json"]
         ),
         newline="\n",
+    )
+
+
+def import_and_test(
+    folder, info, project, tmp, imported, shell, env, *, diagnostic=False
+):
+    images = info["images"]
+    loader = isolated.loader_script(
+        (here if diagnostic else folder) / "offline_load.sh", tmp
+    )
+    try:
+        run(shell, loader.as_posix(), ver, "--verify-import", cwd=folder, env=env)
+    finally:
+        if (tmp / "import-started").exists():
+            imported.update(images)
+    scope.project_free(project)
+    blank_stack(
+        tmp,
+        project,
+        isolated.tags(project, "load"),
+        diagnostic=diagnostic,
+        archive=info,
     )
 
 
@@ -726,7 +836,7 @@ def main(action):
             input("Host fingerprint verified in new VPS console? Type YES: ") == "YES",
             "SSH cancelled",
         )
-    if action == "Build":
+    if action in ("Build", "Benchmark"):
         for k in list(os.environ):
             if k.startswith(
                 ("COMPOSE_", "POSTGRES_", "COPILOT_", "GIGACHAT_")
@@ -737,7 +847,7 @@ def main(action):
                 "CREDENTIAL_ENCRYPTION_KEY",
             ):
                 del os.environ[k]
-        build()
+        build(diagnostic=action == "Benchmark")
     elif action == "Publish":
         source()
         verified()
@@ -775,6 +885,8 @@ def main(action):
 if __name__ == "__main__":
     try:
         main(sys.argv[1])
+    except watch.Stopped as e:
+        raise SystemExit(f"LITE stopped: {e}") from None
     except sp.CalledProcessError as e:
         raise SystemExit(
             f"Command failed: {Path(e.cmd[0]).name} ({e.returncode})"
