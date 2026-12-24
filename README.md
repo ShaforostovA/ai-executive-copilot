@@ -1,5 +1,9 @@
 # AI Executive Co-pilot
 
+## Закрытый профиль LITE · 24.12.2026
+
+Экспериментальная конфигурация для одного ядра и 1968 MiB. Совместимость с VPS ещё не подтверждена. [Запуск из PowerShell](docs/VPS_LITE_DEPLOYMENT.md) · [Результаты и ограничения](docs/CURRENT_STATE.md) · [Мастер](docs/INITIAL_SETUP.md) · [Права](docs/SYSTEM_SETTINGS.md) · [Модули](docs/FEATURE_MANAGEMENT.md) · [Метрики](docs/RESOURCE_MANAGEMENT.md) · [Провайдеры](docs/AI_PROVIDERS.md).
+
 **21.12.2026 · локальное продолжение MR !50** — [профили LIVE и локальная речь](docs/LOCAL_LIVE.md), [проверенные сценарии и ограничения](docs/MVP_REQUIREMENTS_TRACEABILITY.md), [материалы для пилота](docs/PILOT_MEASUREMENTS.md). Для мобильного клиента используется адаптивная PWA.
 
 **MR !50 · проверка MVP от 18.12.2026** — [Запуск LIVE без DEMO на Windows и Linux](docs/LOCAL_LIVE.md) · [Сценарии, доказательства и открытые вопросы](docs/MVP_REQUIREMENTS_TRACEABILITY.md). Итоговая offline-сборка ожидает визуальной приёмки.

@@ -1,5 +1,21 @@
 # Фактический API contract backend/frontend
 
+## Управляемые профили · 24.12.2026
+
+Префикс `/api/v1`. Изменения требуют существующей сессионной cookie и разрешённого Origin. Поля identity берутся из сессии. У POST /auth/login появилось необязательное setup_pending для первого входа системного администратора.
+
+| Метод и путь | Доступ и данные |
+|---|---|
+| GET /settings | Свои preferences, role, organization, sessions, доступные modules, events. Состав members, providers, choices, credentials и test_available ограничен ролью. В credentials только имена провайдеров |
+| GET /settings/resources | Только system. host либо null, api_cgroup, queues, postgres, qdrant, настройки моделей и резервы |
+| PUT /settings | Изменение по action, ответ `{"ok":true}`. Неизвестные поля запрещены. Схема Change в routers/settings.py |
+
+* Личные действия — profile (value часовой пояс, start 0–22 и end 1–23), consent (enabled и confirmed), pause (key, enabled), password (current и password), revoke (все другие сессии).
+* Администратор организации — organization (value), create (value email и password), access (target UUID и enabled). Участники только своей организации. Назначение role (target и value user или organization) только system.
+* Только system — wizard (step 0–11), toggle (key и enabled), provider (key, value), credential (key, enabled, password при сохранении), probe (key gigachat). Изменения провайдера, внешнее разрешение, предупреждение о ресурсах, секреты и тест требуют confirmed. Повторный тест блокируется до следующих суток.
+* Коды 401, 403, 409, 422, 429 и 503 соответствуют отсутствию сессии, запрету, конфликту, некорректному запросу, лимиту и недоступности. Не повторяйте платный запрос автоматически.
+* Согласие на обработку аудио проверяется по consent_text_version из GET /meetings/capabilities и совпадению провайдера при выдаче работы. Для SpeechKit версия имеет отдельный суффикс.
+
 ## Уточнение от 22.12.2026
 
 Схемы и маршруты не изменены. В GET /api/v1/system/services поле problem может сообщить о состоянии накопительных журналов oauth, completions и embeddings. Проверка не расходует попытки и не подтверждает доступ поставщика. POST /api/v1/assistant/chat исключает предыдущий ответ из контекста, если какой-либо цитируемый фрагмент изменился или отсутствует в текущей выборке. Изменение одного score не исключает ответ.
