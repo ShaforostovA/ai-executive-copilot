@@ -1,5 +1,9 @@
 # Handoff — координация Kimi и Claude
 
+## MR !52 · backend:test:postgresql после 7be8295
+
+Явные alias postgres и qdrant исправляют обращение к короткому имени образа с namespace. Runner менять не требуется. DNS старой job не подтверждён напрямую. Локально пройдены пять проверок readiness на loopback и имитациях ошибок, проверка YAML и обработка тестовых security reports. В песочнице glab не видит авторизацию, GitLab HTTPS и Docker Desktop недоступны. Из lite23 команда `.\infra\ci\Check-LiteCI.ps1 -Original` проверяет старый pipeline и ожидаемо сообщает о его сбое. Без ключа проверяет последний pipeline MR !52 для локального HEAD. В обоих случаях вывод ограничен статусами и признаками ошибок. Для нового SHA использовать [процедуру Build и Publish](VPS_LITE_DEPLOYMENT.md), проверить новый CI до установки. Origin в lite23 указывает на локальный bundle.
+
 ## 24.12.2026 · Продолжение LITE после 2908288
 
 Сохранить каталог offline-lite-2908288b651b для Benchmark. Выполнить [короткую проверку и новый Build](RESOURCE_BENCHMARK.md) с открытой крышкой. При ошибке смотреть последний events.jsonl и last.json. Без BUILD_VERIFIED установку не начинать. Доступ к Docker Desktop из песочницы ограничен.

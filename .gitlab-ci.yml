@@ -31,6 +31,7 @@ workflow:
   - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH'
     changes:
       - backend/**/*
+      - infra/ci/**/*
       - .gitlab-ci.yml
 
 .frontend_rules: &frontend_rules
@@ -104,7 +105,9 @@ backend:test:postgresql:
   stage: test
   services:
     - name: postgres:17-alpine
+      alias: postgres
     - name: qdrant/qdrant:v1.20.2
+      alias: qdrant
   variables:
     POSTGRES_USER: copilot_test
     POSTGRES_DB: copilot_test
@@ -115,21 +118,7 @@ backend:test:postgresql:
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends ffmpeg=7:7.1.6-0+deb13u1
     - python -m pip install --disable-pip-version-check -e './backend[dev]' -c backend/requirements.lock
-    - |
-      python - <<'PY'
-      import socket
-      import time
-
-      for host, port in (("postgres", 5432), ("qdrant", 6333)):
-          for _ in range(60):
-              try:
-                  with socket.create_connection((host, port), timeout=1):
-                      break
-              except OSError:
-                  time.sleep(1)
-          else:
-              raise SystemExit(f"Disposable service {host}:{port} did not become ready.")
-      PY
+    - timeout 200s python -u infra/ci/wait_services.py
   script:
     - pytest -q backend/tests/integration
 
