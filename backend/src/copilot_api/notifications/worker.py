@@ -165,16 +165,31 @@ class NotificationDispatcher:
         self._semaphore = asyncio.Semaphore(settings.max_concurrency)
 
     async def run_once(self, notification_id: UUID | None = None) -> int:
+        from copilot_api.core.config import Settings
+        from copilot_api.services.control import SystemPolicy, admission, sample
+
+        core = Settings()
+        managed = core.deployment_profile != "legacy"
         async with self.session_factory() as session:
+            if managed:
+                enabled = (await session.get(SystemPolicy, 1)).config.get("enabled", [])
+                if "notifications" not in enabled or admission(
+                    core, sample(core), "notifications", enabled
+                )[0] in ("BLOCKED", "WARNING"):
+                    return 0
             rows = await claim_batch(
                 session,
-                limit=self.settings.dispatch_batch_size,
+                limit=1 if managed else self.settings.dispatch_batch_size,
                 lease=timedelta(seconds=self.settings.lease_seconds),
                 now=self.clock(),
                 notification_id=notification_id,
                 max_attempts=self.settings.max_attempts,
             )
-        await asyncio.gather(*(self._guarded(row) for row in rows))
+        if not managed:
+            await asyncio.gather(*(self._guarded(row) for row in rows))
+        else:
+            for row in rows:
+                await self._guarded(row)
         return len(rows)
 
     async def _guarded(self, row: NotificationOutbox) -> None:
@@ -535,12 +550,31 @@ class NotificationWorker:
         return produced
 
     async def _produce_for(self, owner: LinkedOwner, now: datetime) -> int:
+        from fastapi import HTTPException
+
+        from copilot_api.core.config import Settings
+        from copilot_api.services.control import permit
+
+        try:
+            async with permit(
+                self.session_factory, Settings(), owner.owner_id, "notifications"
+            ) as allowed:
+                return await self._produce_allowed(owner, now, allowed)
+        except HTTPException:
+            return 0
+
+    async def _produce_allowed(self, owner, now, allowed):
         produced = 0
         async with self.session_factory() as session:
             produced += await self.analysis_source.produce(session, owner, now)
             produced += await self.email_deadline_source.produce(session, owner, now)
             produced += await self.integration_source.produce(session, owner, now)
-            produced += await self.digest_scheduler.produce(session, owner, now)
+            if allowed is None:
+                produced += await self.digest_scheduler.produce(session, owner, now)
+            else:
+                produced += await self.digest_scheduler.produce(
+                    session, owner, now, allowed=allowed
+                )
             produced += await self.calendar_source.produce(session, owner, now)
             await reconcile_calendar_queue(session, self.dispatcher.calendar, owner, now)
             await self.dispatcher.update_outdated_calendar_messages(session, owner, now)

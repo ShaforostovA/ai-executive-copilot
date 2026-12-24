@@ -97,7 +97,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.semantic_index_worker_enabled:
         semantic_index_session = session_factory()
         semantic_index_worker = IndexingWorker(
-            PostgresIndexingJobRepository(semantic_index_session, manage_transactions=True),
+            PostgresIndexingJobRepository(
+                semantic_index_session, manage_transactions=True, policy_settings=settings
+            ),
             SemanticIndexingJobProcessor(
                 session_factory,
                 SemanticMemoryService(semantic_embeddings, semantic_store),

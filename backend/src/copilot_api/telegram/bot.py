@@ -536,11 +536,22 @@ class TelegramPoller:
         from copilot_api.services.control import SystemPolicy, lock
 
         if Settings().deployment_profile != "legacy":
+            from fastapi import HTTPException
+
+            enabled = False
             async with self.session_factory() as session:
-                await lock(session)
-                if "telegram" in (await session.get(SystemPolicy, 1)).config.get("enabled", []):
-                    return await self._poll_enabled(offset)
-            await self.sleep(5)
+                try:
+                    await lock(session)
+                except HTTPException:
+                    pass
+                else:
+                    enabled = "telegram" in (await session.get(SystemPolicy, 1)).config.get(
+                        "enabled", []
+                    )
+                    if enabled:
+                        offset = await self._poll_enabled(offset)
+            # Give pending policy changes a turn between long polls.
+            await self.sleep(0.5 if enabled else 5)
             return offset
         return await self._poll_enabled(offset)
 

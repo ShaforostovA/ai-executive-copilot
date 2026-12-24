@@ -247,6 +247,27 @@ def active(key, cfg, prefs, s):
     )
 
 
+async def eligible_owners(db, core, module):
+    """Filter before leasing. A pause must not consume a worker attempt."""
+    from sqlalchemy import select
+
+    cfg = (await db.get(SystemPolicy, 1, populate_existing=True)).config
+    if not active(module, cfg, {"consent": True}, core):
+        return None
+    verdict, _ = admission(core, sample(core), module, cfg.get("enabled", []))
+    if verdict != "ALLOWED":
+        return None
+    deps = {module}
+    while more := {d for k in deps for d in dependencies(k, cfg)} - deps:
+        deps.update(more)
+    owners = select(User.id).where(User.is_active)
+    for key in sorted(deps):
+        owners = owners.where(~User.preferences.contains({"paused": [key]}))
+    if "external" in deps:
+        owners = owners.where(User.preferences.contains({"consent": True}))
+    return owners
+
+
 async def visible(db, settings, principal, key):
     if settings.deployment_profile == "legacy":
         return True

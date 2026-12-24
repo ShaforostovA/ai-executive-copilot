@@ -809,3 +809,35 @@ async def test_startup_reconciliation_restores_missing_index_without_duplicate_w
             restarted_store,
         )
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_paused_memory_does_not_spend_index_attempts(db_session: AsyncSession) -> None:
+    from copilot_api.core.config import Settings
+    from copilot_api.infrastructure.database.models import SystemPolicy
+
+    organization, user = await owner(db_session)
+    now = datetime.now(UTC)
+    policy = await db_session.get(SystemPolicy, 1)
+    policy.config = {}
+    await db_session.flush()
+    repository = PostgresIndexingJobRepository(
+        db_session, policy_settings=Settings(_env_file=None, deployment_profile="lite")
+    )
+    for operation in (IndexingOperation.UPSERT, IndexingOperation.DELETE):
+        await repository.enqueue(
+            IndexingJob(
+                organization_id=organization.id,
+                owner_id=user.id,
+                source_type="meeting_recording",
+                source_id=str(uuid4()),
+                operation=operation,
+                content_hash="a" * 64,
+                next_attempt_at=now,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    job = await repository.claim("worker", now)
+    assert job and job.operation == IndexingOperation.DELETE
+    assert await repository.claim("worker", now) is None

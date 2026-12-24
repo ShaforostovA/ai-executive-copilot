@@ -902,7 +902,9 @@ DIGEST_GRACE = timedelta(hours=3)
 class DigestScheduler:
     """Enqueues at most one morning digest and one evening summary per owner per local day."""
 
-    async def produce(self, session: AsyncSession, owner: LinkedOwner, now: datetime) -> int:
+    async def produce(
+        self, session: AsyncSession, owner: LinkedOwner, now: datetime, *, allowed=None
+    ) -> int:
         local = local_now(owner.settings.timezone, now)
         enqueued = 0
         plans = (
@@ -924,6 +926,8 @@ class DigestScheduler:
             ),
         )
         for category, enabled, at, last_on, column, kind in plans:
+            if allowed is not None and kind not in allowed:
+                continue
             if not enabled or last_on == local.date():
                 continue
             scheduled = datetime.combine(local.date(), parse_hhmm(at), tzinfo=local.tzinfo)

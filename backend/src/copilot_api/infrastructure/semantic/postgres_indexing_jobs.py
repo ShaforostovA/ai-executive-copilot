@@ -25,7 +25,10 @@ _ACTIVE_STATUSES = (
 
 
 class PostgresIndexingJobRepository:
-    def __init__(self, session: AsyncSession, *, manage_transactions: bool = False) -> None:
+    def __init__(
+        self, session: AsyncSession, *, manage_transactions: bool = False, policy_settings=None
+    ) -> None:
+        self.policy_settings = policy_settings
         self.session = session
         self.manage_transactions = manage_transactions
 
@@ -97,9 +100,21 @@ class PostgresIndexingJobRepository:
         lease_seconds: int = 300,
     ) -> IndexingJob | None:
         async with self._transaction():
+            eligibility = []
+            core = self.policy_settings
+            if core is not None and core.deployment_profile != "legacy":
+                from copilot_api.services.control import eligible_owners
+
+                owners = await eligible_owners(self.session, core, "memory")
+                # Deletions must still propagate to protect privacy.
+                allowed = SemanticIndexJobRecord.operation == IndexingOperation.DELETE.value
+                if owners is not None:
+                    allowed = or_(allowed, SemanticIndexJobRecord.owner_id.in_(owners))
+                eligibility.append(allowed)
             for _ in range(10):
                 query = (
                     select(SemanticIndexJobRecord)
+                    .where(*eligibility)
                     .where(
                         or_(
                             and_(
