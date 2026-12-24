@@ -43,12 +43,12 @@ def limited(*a, **kw):
                 api["environment"]["COPILOT_GIGACHAT_CREDENTIALS"] = "test"
             elif failure == "socket":
                 api["volumes"].append(
-                    dict(
-                        type="bind",
-                        source="/var/run/docker.sock",
-                        target="/var/run/docker.sock",
-                        read_only=True,
-                    )
+                    {
+                        "type": "bind",
+                        "source": "/var/run/docker.sock",
+                        "target": "/var/run/docker.sock",
+                        "read_only": True,
+                    }
                 )
             elif failure == "memory":
                 api["mem_limit"] = api["memswap_limit"] = 2**30
