@@ -16,10 +16,30 @@ def test_ai_preflight_validates_public_ca_and_scope(tmp_path):
     with pytest.raises(SystemExit, match="SCOPE"):
         check({"GIGACHAT_SCOPE": "wrong"})
     pem = tmp_path / "ca.pem"
-    for data in ("broken", "-----BEGIN PRIVATE KEY-----"):
-        pem.write_text(data)
-        with pytest.raises(SystemExit):
-            check({"GIGACHAT_CA_BUNDLE": str(pem)})
+    pem.write_text("broken")
+    with pytest.raises(SystemExit, match="Invalid GIGACHAT_CA_BUNDLE"):
+        check({"GIGACHAT_CA_BUNDLE": str(pem)})
+
+
+def test_ai_preflight_rejects_private_material(tmp_path):
+    from tempfile import NamedTemporaryFile
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    # Reopen by name on Windows, then unlink on exit even if validation fails.
+    with NamedTemporaryFile(dir=tmp_path, delete_on_close=False) as bundle:
+        bundle.write(
+            Ed25519PrivateKey.generate().private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        )
+        bundle.close()
+        with pytest.raises(SystemExit, match="Use public CA certificates only"):
+            launcher["validate_ai"]({"GIGACHAT_CA_BUNDLE": bundle.name})
+    assert not Path(bundle.name).exists()
 
 
 @pytest.mark.parametrize("name", ["api", "telegram", "transcription-worker", "migrate"])
