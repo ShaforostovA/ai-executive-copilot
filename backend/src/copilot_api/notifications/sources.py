@@ -15,6 +15,7 @@ from copilot_api.infrastructure.database.models import (
     AnalysisResult,
     Connection,
     SourceMessage,
+    User,
     selected_source,
 )
 from copilot_api.notifications.calendar_feed import (
@@ -276,12 +277,21 @@ class LinkedOwner:
     watermark_id: UUID | None
     last_morning_digest_on: object
     last_evening_summary_on: object
+    weekdays: list[int] | None = None
 
 
 async def linked_owners(session: AsyncSession) -> list[LinkedOwner]:
     rows = (
         await session.execute(
-            select(TelegramLink, NotificationSettingsRecord, NotificationState)
+            select(TelegramLink, NotificationSettingsRecord, NotificationState, User.preferences)
+            .select_from(TelegramLink)
+            .join(
+                User,
+                and_(
+                    User.id == TelegramLink.owner_id,
+                    User.organization_id == TelegramLink.organization_id,
+                ),
+            )
             .outerjoin(
                 NotificationSettingsRecord,
                 and_(
@@ -303,14 +313,17 @@ async def linked_owners(session: AsyncSession) -> list[LinkedOwner]:
         LinkedOwner(
             organization_id=link.organization_id,
             owner_id=link.owner_id,
-            settings=to_model(record),
+            settings=to_model(record)
+            if record or not prefs.get("timezone")
+            else NotificationSettings(timezone=prefs["timezone"]),
+            weekdays=prefs.get("weekdays"),
             linked_at=link.linked_at,
             watermark_at=state.analysis_watermark_at if state else None,
             watermark_id=state.analysis_watermark_id if state else None,
             last_morning_digest_on=state.last_morning_digest_on if state else None,
             last_evening_summary_on=state.last_evening_summary_on if state else None,
         )
-        for link, record, state in rows
+        for link, record, state, prefs in rows
     ]
 
 
@@ -906,6 +919,8 @@ class DigestScheduler:
         self, session: AsyncSession, owner: LinkedOwner, now: datetime, *, allowed=None
     ) -> int:
         local = local_now(owner.settings.timezone, now)
+        if owner.weekdays and local.weekday() not in owner.weekdays:
+            return 0
         enqueued = 0
         plans = (
             (

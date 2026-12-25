@@ -1,7 +1,6 @@
 import asyncio
 from typing import Annotated, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -32,6 +31,8 @@ from copilot_api.services.control import (
     sample,
 )
 from copilot_api.services.dependencies import get_current_principal, get_db_session
+from copilot_api.services.work_time import ZONES, Weekdays
+from copilot_api.telegram.models import NotificationSettingsRecord, TelegramLink
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 DB = Annotated[AsyncSession, Depends(get_db_session)]
@@ -62,8 +63,11 @@ class Change(BaseModel):
     confirmed: bool = False
     target: UUID | None = None
     step: int = Field(default=0, ge=0, le=11)
-    start: int = Field(default=9, ge=0, le=22)
-    end: int = Field(default=18, ge=1, le=23)
+    start: int = Field(default=9, ge=0, le=23)
+    end: int = Field(default=18, ge=0, le=23)
+    start_minute: int = Field(default=0, ge=0, le=59)
+    end_minute: int = Field(default=0, ge=0, le=59)
+    weekdays: Weekdays = Field(default_factory=lambda: list(range(5)))
     password: SecretStr | None = None
     current: SecretStr | None = None
 
@@ -219,6 +223,20 @@ async def view(request: Request, p: Actor, db: DB):
         role=user.access_role,
         organization=org.name,
         preferences=prefs,
+        connected=sorted(
+            connected
+            | (
+                {"telegram"}
+                if await db.scalar(
+                    select(TelegramLink.id).where(
+                        TelegramLink.owner_id == p.user_id,
+                        TelegramLink.organization_id == p.organization_id,
+                        TelegramLink.status == "ACTIVE",
+                    )
+                )
+                else set()
+            )
+        ),
         managed=s.deployment_profile != "legacy",
         test_available=bool(
             system
@@ -418,12 +436,28 @@ async def change(body: Change, request: Request, p: Actor, db: DB):
         ensure(0 < len(value) <= 200, "Проверьте название", 422)
         (await db.get(Organization, p.organization_id)).name = value
     elif action == "profile":
-        try:
-            ZoneInfo(value)
-        except (ValueError, ZoneInfoNotFoundError):
-            raise HTTPException(422, "Неизвестный часовой пояс") from None
-        ensure(body.start < body.end, "Проверьте рабочие часы", 422)
-        prefs.update(timezone=value, start=body.start, end=body.end)
+        ensure(value in ZONES, "Выберите часовой пояс из списка", 422)
+        ensure(
+            (body.start, body.start_minute) < (body.end, body.end_minute),
+            "Конец рабочего дня должен быть позже начала",
+            422,
+        )
+        ensure(len(set(body.weekdays)) == len(body.weekdays), "Дни не должны повторяться", 422)
+        notification = await db.get(
+            NotificationSettingsRecord, (p.organization_id, p.user_id), with_for_update=True
+        )
+        if notification and notification.timezone == prefs.get("timezone", "Europe/Moscow"):
+            notification.timezone = value
+        prefs.update(
+            timezone=value,
+            start=body.start,
+            end=body.end,
+            start_minute=body.start_minute,
+            end_minute=body.end_minute,
+            weekdays=sorted(body.weekdays)
+            if "weekdays" in body.model_fields_set
+            else prefs.get("weekdays", list(range(5))),
+        )
     elif action in ("access", "role"):
         ensure(admin and body.target and body.target != user.id)
         other = await db.get(User, body.target, with_for_update=True)
@@ -481,6 +515,9 @@ async def change(body: Change, request: Request, p: Actor, db: DB):
         stop = getattr(request.app.state.semantic_embeddings, "stop", None)
         if stop:
             await stop()
+    if action in ("organization", "profile", "credential") and "step" in body.model_fields_set:
+        ensure(system)
+        prefs["step"] = body.step
     policy.config = cfg
     user.preferences = prefs
     db.add(ControlEvent(action=audit, actor=user.id, organization_id=user.organization_id))

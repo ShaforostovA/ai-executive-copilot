@@ -45,7 +45,32 @@ async def test_control(factory, database_url, monkeypatch):  # noqa:F811
         enable = dict(action="toggle", key="mail", enabled=True)
         assert c.put(url, json=enable).status_code == 403
         assert c.post("/api/v1/integrations/yandex/sync").status_code == 403
+        profile = dict(
+            action="profile",
+            value="Europe/Paris",
+            start=8,
+            start_minute=30,
+            end=17,
+            end_minute=45,
+            weekdays=[0, 2, 5],
+        )
+        assert c.put(url, json={**profile, "step": 2}).status_code == 403
+        assert c.put(url, json=profile).is_success
+        assert c.get(url).json()["preferences"]["start_minute"] == 30
+        for bad in (
+            {"value": "Mars/Foo"},
+            {"start_minute": 60},
+            {"end": 8, "end_minute": 30},
+            {"weekdays": []},
+            {"weekdays": [0, 0]},
+            {"weekdays": [7]},
+        ):
+            assert c.put(url, json={**profile, **bad}).status_code == 422
+        assert c.get(url).json()["preferences"]["weekdays"] == [0, 2, 5]
         login(c, a)
+        assert not c.get(url).json()["preferences"].get("weekdays")
+        assert c.put(url, json={**profile, "step": 2}).is_success
+        assert c.get(url).json()["preferences"]["step"] == 2
         assert c.get(url + "/resources").json()["postgres"] == "ok"
         assert c.put(url, json=dict(action="access", target=str(b.user_id))).status_code == 403
         assert c.put(url, json=dict(action="wizard", step=4)).is_success

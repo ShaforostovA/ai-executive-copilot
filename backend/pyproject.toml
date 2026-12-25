@@ -17,6 +17,7 @@ dependencies = [
     "alembic>=1.14,<2",
     "cryptography>=43,<47",
     "icalendar>=7.3,<8",
+    "tzdata>=2025.1",
     "python-dateutil>=2.9,<4",
 ]
 

@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from copilot_api.infrastructure.database.models import User
 from copilot_api.notifications.categories import (
     DEFAULT_TIMEZONE,
     TIMEZONES,
@@ -113,6 +114,12 @@ class NotificationSettingsService:
 
     async def get(self, organization_id: UUID, owner_id: UUID) -> NotificationSettings:
         record = await self.session.get(NotificationSettingsRecord, (organization_id, owner_id))
+        if record is None:
+            owner = await self.session.get(User, owner_id)
+            if owner and owner.organization_id == organization_id:
+                return NotificationSettings(
+                    timezone=owner.preferences.get("timezone", DEFAULT_TIMEZONE)
+                )
         return to_model(record)
 
     async def save(
@@ -141,7 +148,8 @@ class NotificationSettingsService:
         until: datetime | None,
     ) -> NotificationSettings:
         now = datetime.now(UTC)
-        defaults = _columns(NotificationSettingsUpdate())
+        profile = await self.get(organization_id, owner_id)
+        defaults = _columns(NotificationSettingsUpdate(timezone=profile.timezone))
         await self.session.execute(
             insert(NotificationSettingsRecord)
             .values(

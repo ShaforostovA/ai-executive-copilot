@@ -438,7 +438,10 @@ async def test_settings_and_delivery_api(session_factory, rc5_migrated) -> None:
         )
 
         caps = client.get("/api/v1/notifications/capabilities").json()
-        assert {"id": "Asia/Yekaterinburg", "label": "Екатеринбург (UTC+5)"} in caps["timezones"]
+        assert {"id": "Asia/Yekaterinburg", "label": "Екатеринбург (UTC+05:00)"} in caps[
+            "timezones"
+        ]
+        assert any(z["id"] == "Europe/Paris" for z in caps["timezones"])
         meeting = next(c for c in caps["categories"] if c["category"] == "MEETING")
         assert meeting["available"] is False and calendar_unavailable(meeting["reason"])
 

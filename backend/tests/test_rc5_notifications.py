@@ -147,7 +147,7 @@ def test_test_message_mentions_mode() -> None:
 
 def test_settings_validation() -> None:
     with pytest.raises(ValidationError):
-        NotificationSettingsUpdate(timezone="Europe/Paris")
+        NotificationSettingsUpdate(timezone="Europe/Unknown_City")
     with pytest.raises(ValidationError):
         NotificationSettingsUpdate(quiet_hours_enabled=True, quiet_start="22:00", quiet_end="22:00")
     with pytest.raises(ValidationError):

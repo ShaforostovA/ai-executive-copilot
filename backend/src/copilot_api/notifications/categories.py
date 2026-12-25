@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from enum import StrEnum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from copilot_api.services.work_time import ZONES
+
 
 class NotificationCategory(StrEnum):
     URGENT_EMAIL = "URGENT_EMAIL"
@@ -67,7 +69,7 @@ EMAIL_SOURCE_TYPES = frozenset({"yandex_email", "email", "synthetic"})
 
 # Russian time zones have had fixed offsets since 2014. The table is a fallback for platforms
 # without an IANA database (Windows without the `tzdata` package).
-TIMEZONES: dict[str, tuple[str, int]] = {
+CITIES: dict[str, tuple[str, int]] = {
     "Europe/Kaliningrad": ("Калининград", 2),
     "Europe/Moscow": ("Москва", 3),
     "Europe/Samara": ("Самара", 4),
@@ -85,19 +87,24 @@ TIMEZONES: dict[str, tuple[str, int]] = {
 DEFAULT_TIMEZONE = "Europe/Moscow"
 
 
+TIMEZONES = sorted(ZONES)
+
+
 def timezone_label(name: str) -> str:
-    city, offset = TIMEZONES[name]
-    return city if name == "UTC" else f"{city} (UTC+{offset})"
+    city = CITIES[name][0] if name in CITIES else name.split("/")[-1].replace("_", " ")
+    offset = datetime.now(ZoneInfo(name)).strftime("%z")
+    return f"{city} (UTC{offset[:3]}:{offset[3:]})"
 
 
 def resolve_timezone(name: str) -> tzinfo:
-    if name not in TIMEZONES:
-        raise ValueError(f"Unsupported timezone: {name}")
+    if name not in ZONES:
+        raise ValueError("Unsupported timezone")
     try:
         return ZoneInfo(name)
     except ZoneInfoNotFoundError:
-        offset = TIMEZONES[name][1]
-        return UTC if offset == 0 else timezone(timedelta(hours=offset), name)
+        if name not in CITIES:
+            raise
+        return timezone(timedelta(hours=CITIES[name][1]), name)
 
 
 def local_now(name: str, now: datetime | None = None) -> datetime:

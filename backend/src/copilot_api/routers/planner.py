@@ -3,7 +3,7 @@
 import hashlib
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from copilot_api.infrastructure.calendar.models import CalendarError
 from copilot_api.infrastructure.calendar.yandex_caldav import YandexCalDAVClient
 from copilot_api.infrastructure.credentials import CredentialEncryptionError
+from copilot_api.infrastructure.database.models import User as Account
 from copilot_api.infrastructure.database.repository import (
     AIRequestLimitError,
     PostgresDashboardRepository,
@@ -25,6 +26,7 @@ from copilot_api.schemas.auth import Principal
 from copilot_api.services.calendar import CalendarIntegrationError, CalendarService
 from copilot_api.services.dependencies import get_current_principal, get_db_session
 from copilot_api.services.locking import run_owner_integration_lock
+from copilot_api.services.work_time import ZONES, Weekdays, boundary
 
 planner_router = APIRouter(prefix="/calendar", tags=["calendar"])
 
@@ -48,8 +50,11 @@ class Prompt(BaseModel):
 class Search(Intent):
     zone: str
     buffer: int = Field(default=10, ge=0, le=60)
-    work_start: int = Field(default=9, ge=0, le=22)
-    work_end: int = Field(default=18, ge=1, le=23)
+    work_start: int = Field(default=9, ge=0, le=23)
+    work_end: int = Field(default=18, ge=0, le=23)
+    start_minute: int = Field(default=0, ge=0, le=59)
+    end_minute: int = Field(default=0, ge=0, le=59)
+    weekdays: Weekdays = Field(default_factory=lambda: list(range(5)))
 
 
 class Choice(Search):
@@ -64,24 +69,27 @@ class Confirmation(BaseModel):
 
 
 def timezone(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(name)
-    except (ValueError, ZoneInfoNotFoundError):
+    if name not in ZONES:
         raise HTTPException(422, "Неизвестный часовой пояс.") from None
+    return ZoneInfo(name)
 
 
 def slots(query: Search, events, now: datetime, exact: datetime | None = None) -> list[datetime]:
     zone = timezone(query.zone)
-    if not 0 <= (query.last - query.first).days <= 30 or query.work_end <= query.work_start:
+    if (
+        not 0 <= (query.last - query.first).days <= 30
+        or (query.work_end, query.end_minute) <= (query.work_start, query.start_minute)
+        or len(set(query.weekdays)) != len(query.weekdays)
+    ):
         raise HTTPException(422, "Проверьте рабочие часы и период до 31 дня.")
     options = []
     gap = timedelta(minutes=query.buffer)
     for offset in range((query.last - query.first).days + 1):
         day = query.first + timedelta(days=offset)
-        if day.weekday() >= 5:
+        if day.weekday() not in query.weekdays:
             continue
-        opening = datetime.combine(day, time(query.work_start), zone).astimezone(UTC)
-        closing = datetime.combine(day, time(query.work_end), zone).astimezone(UTC)
+        opening = boundary(day, query.work_start, query.start_minute, zone)
+        closing = boundary(day, query.work_end, query.end_minute, zone)
         start = exact.astimezone(UTC) if exact else opening
         while opening <= start and start + timedelta(minutes=query.duration) <= closing:
             end = start + timedelta(minutes=query.duration)
@@ -163,6 +171,21 @@ def cipher(service):
 async def process(request, session, user, body):
     service = calendar._service(request, session)
     try:
+        explicit = set(body.model_fields_set)
+        if not {"weekdays", "work_start", "work_end"} <= explicit:
+            account = await session.get(Account, user.user_id)
+            if account and account.organization_id == user.organization_id:
+                prefs = account.preferences
+                for field in ("weekdays", "work_start", "work_end", "start_minute", "end_minute"):
+                    name = field.removeprefix("work_")
+                    if (
+                        field not in explicit
+                        and name in prefs
+                        and not (
+                            field.endswith("_minute") and "work_" + field.split("_")[0] in explicit
+                        )
+                    ):
+                        setattr(body, field, prefs[name])
         result = await proposal(service, user, body)
         scope = result.pop("binding")
         if isinstance(body, Choice):

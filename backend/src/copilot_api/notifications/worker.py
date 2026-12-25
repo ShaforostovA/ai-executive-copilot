@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from copilot_api.infrastructure.database.models import User
 from copilot_api.notifications.calendar_feed import (
     CALENDAR_HORIZON_PADDING,
     CalendarFeed,
@@ -65,6 +66,7 @@ from copilot_api.notifications.sources import (
     mark_outdated,
     reconcile_calendar_queue,
 )
+from copilot_api.services.work_time import next_opening
 from copilot_api.telegram.linking import TelegramLinkService
 from copilot_api.telegram.models import NotificationOutbox
 from copilot_api.telegram.settings import TelegramSettings
@@ -287,6 +289,18 @@ class NotificationDispatcher:
                     return
             if category not in _IMMEDIATE:
                 until = deferral_until(settings, now)
+                # Explicit digest times and time-critical reminders retain their own schedules.
+                if category in {
+                    NotificationCategory.IMPORTANT_EVENT,
+                    NotificationCategory.MEETING_READY,
+                    NotificationCategory.INTEGRATION_ERROR,
+                }:
+                    prefs = await session.scalar(
+                        select(User.preferences).where(
+                            User.id == row.owner_id, User.organization_id == row.organization_id
+                        )
+                    )
+                    until = next_opening(prefs or {}, until or now) or until
                 if until is not None:
                     await self._finish(row, DeliveryStatus.DEFERRED, next_attempt_at=until)
                     return
