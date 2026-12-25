@@ -3,7 +3,9 @@ import { Planner } from "../components/Planner";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorState, LoadingState } from "../components/States";
-import { ApiError, api } from "../lib/api";
+import {TimeZonePicker} from "../components/TimeZonePicker";
+import {localStamp,deviceZone,cityName,type Preferences} from "../lib/zones";
+import { request,ApiError, api } from "../lib/api";
 import {
   calendarRange,
   calendarQuery,
@@ -44,7 +46,17 @@ function periodLabel(days: Date[]) {
 export function CalendarPage() {
   const auth = useAuth();
   const [view, setView] = useState<CalendarView>("day");
-  const [anchor, setAnchor] = useState(() => new Date());
+  const [zone,setZone]=useState(deviceZone);
+  const [anchor,setAnchor]=useState(()=>new Date(localStamp(new Date(),zone)));
+  const touched=useRef(false);
+  function changeZone(next:string){touched.current=true;setZone(next);setAnchor(new Date(localStamp(new Date(),next)));}
+  useEffect(()=>{
+    let active=true;
+    request<{preferences:Preferences}>("/api/v1/settings").then(({preferences})=>{
+      if(active&&!touched.current&&preferences.timezone){setZone(preferences.timezone);setAnchor(new Date(localStamp(new Date(),preferences.timezone)));}
+    }).catch(()=>undefined);
+    return ()=>{active=false;};
+  },[]);
   const [retry, setRetry] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<{
@@ -56,12 +68,12 @@ export function CalendarPage() {
   const range = useMemo(() => calendarRange(anchor, view), [anchor, view]);
 
   const period = useMemo(() => calendarQuery(range), [range]);
-  const key = period.start + period.end + ":" + retry;
+  const key = period.start + period.end + ":" + retry+zone;
   const current = result?.key === key ? result : undefined;
   const loading = !current;
   const data = current?.data;
   const error = current?.error;
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
   const selected = dateKey(anchor);
 
   useEffect(() => {
@@ -137,7 +149,7 @@ export function CalendarPage() {
         <Link className="button button-secondary" to="/integrations">Настроить интеграцию</Link>
       </div>
       <div className="calendar-period">
-        <h2>{periodLabel(days)}</h2><span className="muted">{zone}</span>
+        <h2>{periodLabel(days)}</h2><details><summary>{cityName(zone)} · изменить пояс</summary><TimeZonePicker label="Часовой пояс календаря" value={zone} onChange={changeZone}/></details>
       </div>
       <section className="calendar-toolbar" aria-label="Параметры календаря">
         <div className="segmented-control" aria-label="Представление">
@@ -148,7 +160,7 @@ export function CalendarPage() {
           <button className="button button-secondary" type="button" onClick={() => setAnchor(shiftCalendarAnchor(anchor, view, -1))}>
             Назад
           </button>
-          <button className="button button-secondary" type="button" onClick={() => setAnchor(new Date())}>
+          <button className="button button-secondary" type="button" onClick={() => setAnchor(new Date(localStamp(new Date(),zone)))}>
             Сегодня
           </button>
           <button className="button button-secondary" type="button" onClick={() => setAnchor(shiftCalendarAnchor(anchor, view, 1))}>
@@ -176,7 +188,7 @@ export function CalendarPage() {
       )}
       {loading ? <LoadingState label="Загружаем календарь…" /> : null}
       {error ? <ErrorState message={error} onRetry={() => setRetry((value) => value + 1)} /> : null}
-      <Planner />
+      <Planner zone={zone}/>
       {data && !error && !loading ? (
         <p className="notice" role="status">
           Событий: {filtered.length} · Занято: {minutes(filtered)} мин. · Конфликтов: {conflictCount(filtered)} · Ближайших дедлайнов: {filtered.filter((event) => data.deadline_event_ids?.includes(event.event_id)).length}
@@ -222,7 +234,7 @@ export function CalendarPage() {
             return (
               <section className={key === selected ? "calendar-day selected" : "calendar-day"} key={key} aria-labelledby={`day-${key}`}>
                 <div className="calendar-day-heading">
-                  <h2 id={`day-${key}`}>{formatCalendarDay(day)}{key === dateKey(new Date()) && " · Сегодня"}</h2>
+                  <h2 id={`day-${key}`}>{formatCalendarDay(day)}{key === localStamp(new Date(),zone).slice(0,10) && " · Сегодня"}</h2>
                   {events.length ? (
                     <span className={totalMinutes > 240 ? "load-warning" : "muted"}>
                       {events.length} событий · {totalMinutes} мин.
@@ -288,7 +300,7 @@ function CalendarEventCard({
             <dl>
               <div><dt>Начало</dt><dd>{formatEventDateTime(event.start_at, event.time_zone)}</dd></div>
               <div><dt>Окончание</dt><dd>{formatEventDateTime(event.end_at, event.time_zone)}</dd></div>
-              <div><dt>Часовой пояс</dt><dd>{event.time_zone}</dd></div>
+              <div><dt>Часовой пояс</dt><dd>{cityName(event.time_zone)}</dd></div>
             </dl>
             {event.description && event.description.trim() !== event.summary.trim() ? <p>{event.description}</p> : null}
             {event.importance_reason ? (

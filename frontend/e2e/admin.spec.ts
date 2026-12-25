@@ -8,16 +8,48 @@ test("system administrator can resume and finish setup", async ({ page, baseURL 
   await page.getByLabel("Пароль").fill(process.env.E2E_DEMO_PASSWORD!);
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page.getByText("Шаг 1 из 11", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Название организации")).toBeVisible();
+  await expect(page.getByLabel("Начало дня")).toHaveCount(0);
   for (let i = 1; i < 11; i++) {
     await page.getByRole("button", { name: "Далее", exact: true }).click();
     await expect(page.getByText("Шаг " + (i + 1) + " из 11", { exact: true })).toBeVisible();
+    if(i===1){
+      await expect(page.getByLabel("Название организации")).toHaveCount(0);
+      await page.getByRole("button",{name:"Определить автоматически"}).click();
+      const picker=page.getByLabel("Часовой пояс",{exact:true});
+      await expect(picker).toHaveValue(await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone));
+      const search=page.getByLabel("Поиск по городу, региону или UTC");
+      for(const query of ["Kaliningrad","UTC+02:00","Калининград"]){
+        await search.fill(query);
+        await expect(picker.locator('option[value="Europe/Kaliningrad"]')).toHaveCount(1);
+      }
+      await page.getByLabel("Часовой пояс",{exact:true}).selectOption("Europe/Kaliningrad");
+      await page.getByLabel("Начало дня").fill("08:30");
+      await page.getByLabel("Конец дня").fill("08:15");
+      await expect(page.getByRole("button",{name:"Далее",exact:true})).toBeDisabled();
+      await page.getByLabel("Конец дня").fill("17:30");
+      await page.getByLabel("Сб",{exact:true}).check();
+      await page.getByRole("button",{name:"Назад",exact:true}).click();
+      await expect(page.getByLabel("Название организации")).toBeVisible();
+      await page.getByRole("button",{name:"Далее",exact:true}).click();
+      await expect(page.getByLabel("Начало дня")).toHaveValue("08:30");
+    }
     if (i === 2) {
       await page.reload();
       await expect(page.getByText("Шаг 3 из 11", { exact: true })).toBeVisible();
     }
   }
   await page.getByRole("button", { name: "Завершить", exact: true }).click();
-  await expect(page.getByLabel("Начало дня")).toBeVisible();
+  await expect(page.getByLabel("Начало дня")).toHaveValue("08:30");
+  await page.reload();
+  await expect(page.getByLabel("Конец дня")).toHaveValue("17:30");
+  await expect(page.getByLabel("Сб",{exact:true})).toBeChecked();
+  await expect(page.getByLabel("Часовой пояс",{exact:true})).toHaveValue("Europe/Kaliningrad");
+  await page.goto("/calendar");
+  await page.getByText("Запланировать встречу",{exact:true}).click();
+  await expect(page.getByLabel("Часовой пояс встречи")).toHaveValue("Europe/Kaliningrad");
+  await expect(page.getByLabel("Начало рабочего дня")).toHaveValue("08:30");
+  await expect(page.getByLabel("Сб",{exact:true})).toBeChecked();
   for (const tab of ["users", "resources", "ai", "jobs", "modules", "storage", "security", "log"]) {
     await page.goto("/settings?tab=" + tab);
     await expect(page.locator(".setup-layout")).toBeVisible();

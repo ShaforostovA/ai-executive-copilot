@@ -5,12 +5,9 @@ import type { AttentionItem } from "../types";
 import { priorityForScore, priorityLabels, sourceTypeLabel } from "../lib/attention";
 import { OriginBadge } from "./OriginBadge";
 
-const timestamp = new Intl.DateTimeFormat("ru-RU", {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+import {formatDateTime} from "../lib/integrations";
 
-export function AttentionCard({ item, reload }: { item: AttentionItem; reload?: () => Promise<void> }) {
+export function AttentionCard({ item, reload, zone }: { item: AttentionItem; zone?:string; reload?: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   async function save(hidden: boolean, value: string) {
@@ -49,7 +46,7 @@ export function AttentionCard({ item, reload }: { item: AttentionItem; reload?: 
         <p className="deadline-note">
           <strong>Срок: </strong>
           {item.deadline_at
-            ? timestamp.format(new Date(item.deadline_at))
+            ? formatDateTime(item.deadline_at,zone)
             : item.deadline_text}
           {item.deadline_timezone ? ` (${item.deadline_timezone})` : ""}
         </p>
@@ -72,7 +69,7 @@ export function AttentionCard({ item, reload }: { item: AttentionItem; reload?: 
       </div>}
       <div className="card-footer">
         <time dateTime={item.source_timestamp}>
-          {timestamp.format(new Date(item.source_timestamp))}
+          {formatDateTime(item.source_timestamp,zone)}
         </time>
         <Link to={`/sources/${item.source_id}`}>Открыть источник</Link>
       </div>

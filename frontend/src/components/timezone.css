@@ -1,0 +1,8 @@
+.zone-picker{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0;width:100%;max-width:100%;text-align:left}
+.zone-picker :is(select,input){box-sizing:border-box;min-width:0;width:100%;max-width:100%;font:inherit;padding:.68rem;border-radius:10px;border:1px solid #91a79b;background:white;color:#193e31;text-overflow:ellipsis}
+.zone-picker label{font-weight:600}.zone-meta,.workdays{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;font-size:.92rem}
+.zone-meta span{color:#405e51}.zone-meta .button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.workdays strong{flex-basis:100%}.workdays.workdays label{display:flex;align-items:center;gap:.32rem;margin:0;padding:.6rem;border-radius:.65rem;background:#edf5f1;color:#154838;cursor:pointer}
+.workdays.workdays input{width:1rem;height:1rem;accent-color:#146c4e}
+.workdays label:has(:checked){background:#cef0dd}.workdays [role=alert]{color:#a52627}
+.zone-picker :focus-visible,.workdays input:focus-visible{outline:3px solid #c68d18;outline-offset:2px}

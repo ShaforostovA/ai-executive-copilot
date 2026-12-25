@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { api } from "../lib/api";
 import {
@@ -26,6 +26,13 @@ import { TelegramIntegrationCard } from "../telegram/TelegramIntegrationCard";
 type LocalKnowledge = "connected" | "revoked" | "verified" | null;
 
 export function IntegrationsPage() {
+  const [params]=useSearchParams();
+  const focus=params.get("setup");
+  if(focus && ["yandex_email","yandex_calendar","telegram"].includes(focus))return <div className="integrations-page">
+    <Link to="/settings?tab=wizard">← Вернуться к мастеру</Link>
+    {focus==="telegram"?<TelegramIntegrationCard/>:<YandexSources only={focus}/>}
+    <Link className="button" to="/settings?tab=wizard">Продолжить настройку</Link>
+  </div>;
   return (
     <div className="integrations-page">
       <div className="section-heading">
@@ -42,7 +49,7 @@ export function IntegrationsPage() {
   );
 }
 
-function YandexSources() {
+function YandexSources({only}:{only?:string}) {
   const { expireSession } = useAuth();
   const [integrations, setIntegrations] = useState<IntegrationStatus[] | null>(null);
   const [scheduler, setScheduler] = useState<YandexSchedulerStatus | null>(null);
@@ -231,7 +238,7 @@ function YandexSources() {
     <>
       {loadError ? <OperationError error={loadError} /> : null}
 
-      <article className="integration-card" aria-labelledby="yandex-heading" aria-busy={busy || undefined}>
+      {only!=="yandex_calendar"&&<article className="integration-card" aria-labelledby="yandex-heading" aria-busy={busy || undefined}>
         <header className="integration-card-header">
           <div>
             <h2 id="yandex-heading">Яндекс Почта</h2>
@@ -362,11 +369,11 @@ function YandexSources() {
             onCancel={canOperate ? () => setFormOpen(false) : undefined}
           />
         ) : null}
-      </article>
+      </article>}
 
-      <YandexCalendarIntegration integration={calendarIntegration} />
+      {only!=="yandex_email"&&<YandexCalendarIntegration integration={calendarIntegration} />}
 
-      {others.length > 0 ? (
+      {!only&&others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">
           <h2 id="other-integrations-heading">Другие источники</h2>
           <ul className="integration-list">

@@ -1,6 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useState,useEffect } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { browserTimezone, localInputToIso, validateRecordingFile } from "./format";
+import {TimeZonePicker} from "../components/TimeZonePicker";
+import {instantFor,deviceZone,type Preferences} from "../lib/zones";
+import {request} from "../lib/api";
+import { validateRecordingFile } from "./format";
 import type { CapabilitiesView, RecordingDraft, RetentionPolicy } from "./types";
 
 interface RecordingUploadFormProps {
@@ -16,6 +19,13 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
   const [fileError, setFileError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
+  const [zone,setZone]=useState<string>();
+  const [dateError,setDateError]=useState("");
+  useEffect(()=>{
+    let active=true;
+    if(capabilities.enabled)request<{preferences:Preferences}>("/api/v1/settings").then(({preferences})=>{if(active)setZone(z=>z??preferences.timezone);}).catch(()=>undefined);
+    return ()=>{active=false;};
+  },[capabilities.enabled]);
   const [policy, setPolicy] = useState<RetentionPolicy>(capabilities.default_retention_policy);
   const [customHours, setCustomHours] = useState(24);
   const [transfer,setTransfer] = useState(false);
@@ -53,11 +63,15 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!ready || file === null) return;
+    const selected=zone??deviceZone();
+    let instant=null;
+    try{if(meetingAt)instant=instantFor(meetingAt,selected);}
+    catch{setDateError("В выбранном поясе время пропущено или повторяется из-за перевода часов. Выберите другое время.");return;}
     onSubmit({
       file,
       title: title.trim(),
-      meetingAt: localInputToIso(meetingAt),
-      meetingTimezone: meetingAt ? browserTimezone() : null,
+      meetingAt: instant,
+      meetingTimezone: meetingAt ? selected : null,
       retentionPolicy: policy,
       retentionHours: policy === "custom" ? customHours : null,
       consentTextVersion: capabilities.consent_text_version,
@@ -103,8 +117,10 @@ export function RecordingUploadForm({ capabilities, onSubmit, busy = false }: Re
           id={`${ids}-date`}
           type="datetime-local"
           value={meetingAt}
-          onChange={(event) => setMeetingAt(event.target.value)}
+          onChange={(event) => {setMeetingAt(event.target.value);setDateError("");}}
         />
+        {meetingAt&&<TimeZonePicker label="Часовой пояс записи" value={zone??deviceZone()} onChange={v=>{setZone(v);setDateError("");}}/>}
+        {dateError&&<span role="alert">{dateError}</span>}
         <p className="muted">Нужна, чтобы понять сроки вроде «до пятницы». Без даты срок останется текстом.</p>
       </div>
       <fieldset className="field meeting-retention">

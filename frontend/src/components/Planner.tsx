@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { postJson, request } from "../lib/api";
-import { dateKey } from "../lib/calendar";
+import { clock,localStamp,instantFor,cityName,defaultDays,workFields,type Preferences } from "../lib/zones";
+import { TimeZonePicker, WorkDays } from "./TimeZonePicker";
 
 interface Intent { title: string; first: string; last: string; duration: number }
 interface Options {
@@ -9,33 +10,31 @@ interface Options {
 }
 
 const path = "/api/v1/calendar/planner/";
-function localTime(value: string) {
-  const d = new Date(value);
-  return dateKey(d) + "T" + d.toTimeString().slice(0, 5);
-}
-
-export function Planner() {
-  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [zone, setZone] = useState(browserZone);
+export function Planner({zone:initialZone}:{zone:string}) {
+  const [selectedZone,setZone]=useState<string>();
+  const zone=selectedZone??initialZone;
+  const localTime=(value:string)=>localStamp(new Date(value),zone);
+  const preferred=useRef<string>("");
+  const [days,setDays]=useState(defaultDays);
   const edited = useRef(false);
   const [profileError, setProfileError] = useState(false);
   const [text, setText] = useState("");
   const [intent, setIntent] = useState<Intent>(() => ({
-    title: "", first: dateKey(new Date()), last: dateKey(new Date(Date.now() + 604800000)), duration: 30,
+    title: "", first: localStamp(new Date(),zone).slice(0,10), last: localStamp(new Date(Date.now()+604800000),zone).slice(0,10), duration: 30,
   }));
   const [buffer, setBuffer] = useState(10);
-  const [workStart, setWorkStart] = useState(9);
-  const [workEnd, setWorkEnd] = useState(18);
+  const [workStart, setWorkStart] = useState("09:00");
+  const [workEnd, setWorkEnd] = useState("18:00");
   useEffect(() => {
     let current = true;
-    request<{preferences:{start?:number;end?:number;timezone?:string}}>("/api/v1/settings")
+    request<{preferences:Preferences}>("/api/v1/settings")
       .then(({preferences}) => {
         if (!current || edited.current) return;
         if (preferences.start !== undefined && preferences.end !== undefined) {
-          setWorkStart(preferences.start);
-          setWorkEnd(preferences.end);
+          setWorkStart(clock(preferences.start,preferences.start_minute));
+          setWorkEnd(clock(preferences.end,preferences.end_minute));
         }
-        if (preferences.timezone) setZone(preferences.timezone);
+        if (preferences.weekdays) setDays(preferences.weekdays);
       })
       .catch(() => { if (current) setProfileError(true); });
     return () => { current = false; };
@@ -47,13 +46,17 @@ export function Planner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
-  function reset() { edited.current = true; setVersion(""); setError(""); setCreated(""); }
+  function reset() { setZone(z=>z??zone); edited.current = true; setVersion(""); setError(""); setCreated(""); }
+  const span=(Date.parse(intent.last)-Date.parse(intent.first))/86400000;
+  const invalidRange=!(span>=0&&span<=30);
+  const invalidMinutes=![intent.duration,buffer].every(Number.isInteger)||intent.duration<15||intent.duration>240||buffer<0||buffer>60;
   async function act(step: "intent" | "options" | "preview" | "confirm") {
     if (busy) return;
     setBusy(true);
     reset();
     try {
-      const body = { ...intent, zone, buffer, work_start: workStart, work_end: workEnd };
+      const {start:work_start,end:work_end,...minutes}=workFields(workStart,workEnd,days);
+      const body = { ...intent, zone, buffer, work_start, work_end, ...minutes };
       if (step === "intent") {
         setOptions(undefined);
         setIntent(await postJson<Intent>(path + step, { text, zone }));
@@ -61,11 +64,11 @@ export function Planner() {
         setOptions(undefined);
         const result = await postJson<Options>(path + step, body);
         setOptions(result);
-        setStart(result.options.length ? localTime(result.options[0]) : "");
+        preferred.current=result.options[0]; setStart(result.options.length ? localTime(result.options[0]) : "");
         setTarget(Object.keys(result.calendars)[0]);
       } else if (step === "preview") {
         const result = await postJson<Options>(path + step, {
-          ...body, start: new Date(start).toISOString(), calendar_id: target,
+          ...body, start: instantFor(start,zone,preferred.current), calendar_id: target,
         });
         setOptions(result);
         setVersion(result.version ?? "");
@@ -80,8 +83,8 @@ export function Planner() {
   return <details className="planner">
     <summary>Запланировать встречу</summary>
     <fieldset disabled={busy} aria-busy={busy} onChange={reset}>
-      <legend>Понедельник — пятница · {zone}</legend>
-      {zone !== browserZone && <p>Рабочие часы заданы в {zone}. Варианты и подтверждение показываются по времени устройства · {browserZone}.</p>}
+      <legend>Время встречи · {cityName(zone)}</legend>
+      <TimeZonePicker label="Часовой пояс встречи" value={zone} onChange={value=>{reset();setOptions(undefined);setZone(value);}}/>
       {profileError && <p role="status">Рабочие часы из профиля недоступны. Проверьте параметры вручную.</p>}
       <label>Запрос для GigaChat
         <input value={text} placeholder="Обсудить бюджет завтра, 45 минут" onChange={(e) => {
@@ -97,35 +100,35 @@ export function Planner() {
         <label>По дату<input type="date" value={intent.last} onChange={(e) => setIntent({ ...intent, last: e.target.value })} /></label>
         <label>Длительность, мин<input type="number" min={15} max={240} value={intent.duration} onChange={(e) => setIntent({ ...intent, duration: Number(e.target.value) })} /></label>
         <label>Перерыв, мин<input type="number" min={0} max={60} value={buffer} onChange={(e) => setBuffer(Number(e.target.value))} /></label>
-        <label>Начало рабочего дня<select value={workStart} onChange={(e) => setWorkStart(Number(e.target.value))}>
-          {Array.from({ length: 23 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
-        </select></label>
-        <label>Конец рабочего дня<select value={workEnd} onChange={(e) => setWorkEnd(Number(e.target.value))}>
-          {Array.from({ length: 23 }, (_, i) => <option key={i} value={i + 1}>{String(i + 1).padStart(2, "0")}:00</option>)}
-        </select></label>
+        <label>Начало рабочего дня<input type="time" required value={workStart} onChange={e=>setWorkStart(e.target.value)}/></label>
+        <label>Конец рабочего дня<input type="time" required value={workEnd} onChange={e=>setWorkEnd(e.target.value)}/></label>
       </div>
+      <WorkDays value={days} onChange={d=>{setDays(d);setOptions(undefined);}}/>
+      {invalidRange&&<p role="alert">Выберите даты по порядку, не более 31 дня включительно.</p>}
+      {invalidMinutes&&<p role="alert">Укажите длительность от 15 до 240 минут и перерыв от 0 до 60 минут.</p>}
+      {!intent.title.trim()&&<small>Для подбора времени укажите цель встречи.</small>}
       {workEnd <= workStart && <p role="alert">Конец рабочего дня должен быть позже начала.</p>}
-      <button className="button" type="button" disabled={!intent.title.trim() || workEnd <= workStart} onClick={() => void act("options")}>Подобрать время</button>
+      <button className="button" type="button" disabled={invalidRange || invalidMinutes || !intent.title.trim() || !days.length || !workStart || !workEnd || workEnd <= workStart} onClick={() => void act("options")}>Подобрать время</button>
       {options && <>
-        <p>Синхронизация {new Date(options.synced).toLocaleString("ru")}. Занятость участников неизвестна. Приглашения не отправляются.</p>
+        <p>Синхронизация {new Date(options.synced).toLocaleString("ru",{timeZone:zone,timeZoneName:"short"})}. Занятость участников неизвестна. Приглашения не отправляются.</p>
         {!options.options.length && <p>Нет свободных вариантов</p>}
         <div className="planner-fields">
           {options.options.map((value) => <button key={value} className="button button-secondary" type="button"
-            onClick={() => { reset(); setStart(localTime(value)); }}>{new Date(value).toLocaleString("ru")}</button>)}
+            onClick={() => { reset(); preferred.current=value; setStart(localTime(value)); }}>{new Date(value).toLocaleString("ru",{timeZone:zone,timeZoneName:"short"})}</button>)}
           <label>Начало<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label>Куда записать<select value={target} onChange={(e) => setTarget(e.target.value)}>
             {Object.entries(options.calendars).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
           </select></label>
         </div>
-        {!options.write ? <p>Запись отключена администратором · CALENDAR_WRITE</p> :
+        {!options.write ? <p>Запись отключена администратором</p> :
           version ? <div>
-            <p>{intent.title} · {options.calendars[target]} · {start.replace("T", " ")} · {browserZone} · {intent.duration} мин</p>
+            <p>{intent.title} · {options.calendars[target]} · {start.replace("T", " ")} · {cityName(zone)} · {intent.duration} мин</p>
             <button type="button" className="button" onClick={() => void act("confirm")}>Подтверждаю создание события без приглашений</button>
           </div> : <button type="button" className="button" disabled={!start} onClick={() => void act("preview")}>Проверить вариант</button>}
       </>}
       {busy && <p role="status">Обрабатываем запрос…</p>}
       {error && <p role="alert">{error}</p>}
-      {created && <p role="status">Событие проверено по UID {created}. Обновите календарь через синхронизацию.</p>}
+      {created && <p role="status">Встреча создана и проверена в календаре. Обновите календарь через синхронизацию.</p>}
     </fieldset>
   </details>;
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, api } from "../lib/api";
+import { request as getJson, ApiError, api } from "../lib/api";
 import { meetingsApi } from "../meetings/api";
 import type { DashboardActionItem } from "../meetings/types";
 import { useAuth } from "../auth/AuthContext";
@@ -22,10 +22,18 @@ import {
 import type { AttentionFilters } from "../lib/attention";
 import type { Digest } from "../types";
 
-const deadlineDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
+const deadlineDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone:"UTC" });
 
 export function DashboardPage() {
   const auth = useAuth();
+  const [zone,setZone]=useState<string>();
+  useEffect(()=>{
+    let active=true;
+    getJson<{preferences:{timezone?:string}}>("/api/v1/settings").then(({preferences})=>{
+      if(active)setZone(preferences.timezone);
+    }).catch(()=>undefined);
+    return ()=>{active=false;};
+  },[]);
   const [digest, setDigest] = useState<Digest | null>(null);
   const [actionItems, setActionItems] = useState<DashboardActionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -163,7 +171,7 @@ export function DashboardPage() {
               <section className="priority-group" key={priority} aria-labelledby={`priority-${priority}`}>
                 <h2 id={`priority-${priority}`}>{priorityLabels[priority]} · {items.length}</h2>
                 <div className="card-grid">
-                  {items.map((item) => <AttentionCard reload={load} item={item} key={item.item_id} />)}
+                  {items.map((item) => <AttentionCard zone={zone} reload={load} item={item} key={item.item_id} />)}
                 </div>
               </section>
             );

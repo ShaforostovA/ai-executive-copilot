@@ -1,3 +1,4 @@
+import {TimeZonePicker} from "../components/TimeZonePicker";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -50,11 +51,11 @@ const MUTE_OPTIONS = [
   { minutes: 1440, label: "сутки" },
 ];
 
-function deliveryDetails(item: Delivery): string {
+function deliveryDetails(item: Delivery, zone: string): string {
   return [
-    item.sent_at ? `доставлено ${formatDateTime(item.sent_at)}` : null,
-    item.last_error ? DELIVERY_ERROR_LABELS[item.last_error] ?? item.last_error : null,
-    item.next_attempt_at ? `следующая попытка ${formatDateTime(item.next_attempt_at)}` : null,
+    item.sent_at ? `доставлено ${formatDateTime(item.sent_at, zone)}` : null,
+    item.last_error ? DELIVERY_ERROR_LABELS[item.last_error] ?? "Не удалось доставить уведомление" : null,
+    item.next_attempt_at ? `следующая попытка ${formatDateTime(item.next_attempt_at, zone)}` : null,
     item.attempts > 1 ? `попыток: ${item.attempts}` : null,
   ]
     .filter(Boolean)
@@ -206,6 +207,7 @@ export function NotificationsPage() {
         <div>
           <p className="eyebrow">Telegram</p>
           <h1>Уведомления</h1>
+          {new URLSearchParams(location.search).get("setup")==="wizard"&&<Link to="/settings?tab=wizard">Вернуться в мастер настройки</Link>}
         </div>
       </div>
 
@@ -224,7 +226,7 @@ export function NotificationsPage() {
         <h2 id="mute-heading">Без уведомлений</h2>
         <p data-testid="mute-state">
           {muted
-            ? `Уведомления отключены до ${formatDateTime(saved.muted_until!)}. Они не потеряются и придут после окончания паузы.`
+            ? `Уведомления отключены до ${formatDateTime(saved.muted_until!, saved.timezone)}. Они не потеряются и придут после окончания паузы.`
             : "Уведомления включены."}
         </p>
         <div className="integration-actions">
@@ -298,14 +300,8 @@ export function NotificationsPage() {
 
         <fieldset className="settings-group">
           <legend>Дайджесты и часовой пояс</legend>
-          <div className="field">
-            <label htmlFor="timezone">Часовой пояс</label>
-            <select id="timezone" value={form.timezone} onChange={(event) => update("timezone", event.target.value)} disabled={disabled}>
-              {(capabilities?.timezones ?? [{ id: form.timezone, label: form.timezone }]).map((zone) => (
-                <option key={zone.id} value={zone.id}>{zone.label}</option>
-              ))}
-            </select>
-          </div>
+          <TimeZonePicker value={form.timezone} onChange={zone=>update("timezone",zone)} disabled={disabled}/>
+          <p className="muted">Расписание действует в этом часовом поясе. Рабочие дни задаются в общих настройках.</p>
           <div className="digest-row">
             <label className="check-row">
               <input type="checkbox" checked={form.morning_digest_enabled}
@@ -396,10 +392,10 @@ export function NotificationsPage() {
                 const status = deliveryStatus(item.status);
                 return (
                   <tr key={item.notification_id}>
-                    <td>{formatDateTime(item.created_at)}</td>
+                    <td>{formatDateTime(item.created_at, saved.timezone)}</td>
                     <td>{categoryLabel(item.category)}</td>
                     <td><span className={`status-pill status-${status.tone}`}>{status.label}</span></td>
-                    <td className="small">{deliveryDetails(item) || "—"}</td>
+                    <td className="small">{deliveryDetails(item, saved.timezone) || "—"}</td>
                   </tr>
                 );
               })}

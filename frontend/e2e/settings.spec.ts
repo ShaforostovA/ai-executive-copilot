@@ -10,7 +10,7 @@ test("settings, profile persistence and responsive navigation",async({page})=>{
   await navigateTo(page,"Настройки");
   await expect(page.getByRole("heading",{name:"Общие настройки"})).toBeVisible();
   const previous = await page.getByLabel("Начало дня").inputValue();
-  const next = previous === "8" ? "7" : "8";
+  const next = previous === "08:30" ? "07:15" : "08:30";
   await page.getByLabel("Начало дня").fill(next);
   await page.getByText("Сохранить настройки").click();
   await expect(page.getByText("Изменения сохранены")).toBeVisible();

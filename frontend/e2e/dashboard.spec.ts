@@ -177,11 +177,11 @@ test("planner edits invalidate explicit confirmation", async ({ page }) => {
   await page.getByText("Запланировать встречу").click();
   await page.getByLabel("Цель").fill("Тест");
   // Working hours persist across browser projects. Set both ends of this invalid interval explicitly.
-  await page.getByLabel("Начало рабочего дня").selectOption("9");
-  await page.getByLabel("Конец рабочего дня").selectOption("9");
+  await page.getByLabel("Начало рабочего дня").fill("09:00");
+  await page.getByLabel("Конец рабочего дня").fill("09:00");
   await expect(page.getByRole("button", { name: "Подобрать время" })).toBeDisabled();
-  await page.getByLabel("Начало рабочего дня").selectOption("8");
-  await page.getByLabel("Конец рабочего дня").selectOption("17");
+  await page.getByLabel("Начало рабочего дня").fill("08:00");
+  await page.getByLabel("Конец рабочего дня").fill("17:00");
   await page.getByRole("button", { name: "Подобрать время" }).click();
   const check = page.getByRole("button", { name: "Проверить вариант" });
   await check.click();
@@ -192,7 +192,7 @@ test("planner edits invalidate explicit confirmation", async ({ page }) => {
   expect(writes).toBe(0);
   await check.click();
   await confirm.click();
-  await expect(page.getByText(/Событие проверено по UID/)).toBeVisible();
+  await expect(page.getByText(/Встреча создана и проверена в календаре/)).toBeVisible();
   expect(writes).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

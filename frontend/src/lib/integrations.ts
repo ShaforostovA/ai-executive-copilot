@@ -54,9 +54,12 @@ export function findYandexIntegration(integrations: IntegrationStatus[]): Integr
 
 const dateTime = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
 
-export function formatDateTime(value: string): string {
+export function formatDateTime(value: string, timeZone?: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateTime.format(date);
+  if (Number.isNaN(date.getTime())) return value;
+  if (!timeZone) return dateTime.format(date);
+  try { return date.toLocaleString("ru-RU", {dateStyle:"medium",timeStyle:"short",timeZone}); }
+  catch { return date.toISOString(); }
 }
 
 export type IntegrationOperation = "load" | "connect" | "verify" | "sync" | "revoke";
