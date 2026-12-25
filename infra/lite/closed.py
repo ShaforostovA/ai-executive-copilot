@@ -590,10 +590,13 @@ def import_and_test(
     )
 
 
-branch = "feat/kimi/lite-settings"
-
-
-def ci(publish=False):
+def ci(publish=False, *, preferences=False):
+    branch = (
+        "feat/kimi/preferences-wizard" if preferences else "feat/kimi/lite-settings"
+    )
+    target = (
+        "feat/kimi/lite-settings" if preferences else "feat/kimi/v1-product-completion"
+    )
     project = "projects/" + quote(slug, safe="")
 
     def api(path):
@@ -635,9 +638,11 @@ def ci(publish=False):
                 "--source-branch",
                 branch,
                 "--target-branch",
-                "feat/kimi/v1-product-completion",
+                target,
                 "--title",
-                "LITE: managed settings and closed deployment",
+                "LITE: time zones, work week and setup"
+                if preferences
+                else "LITE: managed settings and closed deployment",
                 "--description",
                 "Experimental profile. See docs/VPS_LITE_DEPLOYMENT.md. Do not merge automatically.",
                 "--yes",
@@ -651,7 +656,7 @@ def ci(publish=False):
     mr = api("/merge_requests/" + str(matches[0]["iid"]))
     require(
         mr["source_project_id"] == mr["target_project_id"]
-        and mr["target_branch"] == "feat/kimi/v1-product-completion"
+        and mr["target_branch"] == target
         and mr["source_branch"] == branch
         and mr["sha"] == sha,
         "Wrong LITE MR",
@@ -758,6 +763,7 @@ def backup():
         "Offsite checksum mismatch",
     )
     print("Verified private copy:", target)
+    return stamp
 
 
 def tunnel():
@@ -825,6 +831,8 @@ def main(action):
         "Resume",
         "Backup",
         "Rollback",
+        "UpdatePreferences",
+        "UndoPreferences",
     ):
         keygen = openssh / "ssh-keygen.exe"
         identities = get(
@@ -848,6 +856,15 @@ def main(action):
             ):
                 del os.environ[k]
         build(diagnostic=action == "Benchmark")
+    elif action in (
+        "PreparePreferences",
+        "UpdatePreferences",
+        "UndoPreferences",
+        "PublishPreferences",
+    ):
+        import preferences_update
+
+        preferences_update.execute(sys.modules[__name__], action)
     elif action == "Publish":
         source()
         verified()
