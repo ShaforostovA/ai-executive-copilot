@@ -9,6 +9,7 @@ import secrets
 import shutil
 import subprocess as sp
 import sys
+import tarfile
 import tempfile
 import time
 from pathlib import Path
@@ -728,41 +729,100 @@ def deploy():
     print("Now use Account. No passwords were assigned.")
 
 
-def backup():
-    result = remote(
-        "bash /etc/copilot-closed/finish.sh", stdout=sp.PIPE
-    ).stdout.decode()
-    match = re.search(r"^VERIFIED=(\d{8}T\d{6}Z)$", result, re.MULTILINE)
-    require(match, "No verified backup")
-    stamp = match[1]
-    target = runtime / ("private-backup-" + stamp)
-    target.mkdir()
-    user = get("whoami")
-    run(
-        "icacls",
-        target,
-        "/inheritance:r",
-        "/grant:r",
-        user + ":(OI)(CI)F",
-        stdout=sp.DEVNULL,
-    )
-    names = ["database.dump", "budget.tar", "postgres.image", "VERIFIED", "SHA256SUMS"]
-    run(
-        scp,
-        *options,
-        "-P",
-        "22",
-        *[server + ":/var/backups/copilot-closed/" + stamp + "/" + x for x in names],
-        ".",
-        cwd=target,
-    )
-    require((target / "VERIFIED").read_text().strip() == stamp, "Wrong timestamp")
+BACKUP_FILES = (
+    "database.dump",
+    "budget.tar",
+    "postgres.image",
+    "VERIFIED",
+    "SHA256SUMS",
+)
+
+
+def unpack_backup(stream, target, stamp):
+    # No extractall, links, directories, paths, duplicates or unrequested members.
+    with tarfile.open(fileobj=stream, mode="r:") as archive:
+        for name in BACKUP_FILES:
+            member = archive.next()
+            require(
+                member
+                and member.name == name
+                and member.isreg()
+                and not member.sparse
+                and member.size > 0,
+                "Invalid backup member",
+            )
+            if name in BACKUP_FILES[2:]:
+                require(member.size < 1024, "Oversized backup metadata")
+            with archive.extractfile(member) as src, (target / name).open("xb") as dest:
+                shutil.copyfileobj(src, dest)
+            require(
+                (target / name).stat().st_size == member.size, "Short backup member"
+            )
+        end = archive.offset
+        require(archive.next() is None, "Unexpected backup member")
+        stream.seek(end)
+        padding = stream.read(10241)
+        require(
+            1024 <= len(padding) <= 10240 and not any(padding),
+            "Incomplete or trailing archive",
+        )
     require(
-        (target / "SHA256SUMS").read_text()
-        == "".join(f"{digest(target / x)}  {x}\n" for x in names[:3]),
+        (target / "VERIFIED").read_bytes() == (stamp + "\n").encode(), "Wrong timestamp"
+    )
+    require(
+        (target / "SHA256SUMS").read_bytes()
+        == "".join(f"{digest(target / x)}  {x}\n" for x in BACKUP_FILES[:3]).encode(),
         "Offsite checksum mismatch",
     )
-    print("Verified private copy:", target)
+
+
+def backup(stamp=None):
+    if stamp is None:
+        result = remote(
+            "bash /etc/copilot-closed/finish.sh", stdout=sp.PIPE
+        ).stdout.decode()
+        match = re.search(r"^VERIFIED=([0-9]{8}T[0-9]{6}Z)$", result, re.MULTILINE)
+        require(match, "No verified backup")
+        stamp = match[1]
+    require(re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", stamp), "Invalid timestamp")
+    print("Server snapshot:", stamp, flush=True)
+    target = runtime / ("private-backup-" + stamp)
+    require(not target.exists(), "Copy already exists. Preserving it.")
+    partial = runtime / (".partial-" + stamp + "-" + secrets.token_hex(6))
+    partial.mkdir()
+    run(
+        "icacls",
+        partial,
+        "/inheritance:r",
+        "/grant:r",
+        get("whoami") + ":(OI)(CI)F",
+        stdout=sp.DEVNULL,
+    )
+    try:
+        # Windows OpenSSH 8.6 defaults to legacy SCP. Binary stdout never passes through PowerShell.
+        with tempfile.TemporaryFile(dir=partial) as stream:
+            remote(
+                "set -eu; cd /var/backups/copilot-closed/"
+                + stamp
+                + '; test "$(cat VERIFIED)" = '
+                + stamp
+                + "; sha256sum --quiet -c SHA256SUMS >&2; exec tar --format=ustar -cf - -- "
+                + " ".join(BACKUP_FILES),
+                stdout=stream,
+                timeout=1800,
+            )
+            stream.seek(0)
+            unpack_backup(stream, partial, stamp)
+        partial.rename(target)
+    except (OSError, sp.SubprocessError, tarfile.TarError, SystemExit) as exc:
+        raise SystemExit(
+            "Local backup incomplete. Preserve staging. Retry with -Action RetryBackup and timestamp "
+            + stamp
+            + " ("
+            + type(exc).__name__
+            + ")"
+        ) from None
+    print("BACKUP_VERIFIED", target)
     return stamp
 
 
@@ -830,6 +890,7 @@ def main(action):
         "Account",
         "Resume",
         "Backup",
+        "RetryBackup",
         "Rollback",
         "UpdatePreferences",
         "UndoPreferences",
@@ -881,6 +942,8 @@ def main(action):
             tty=True,
         )
         backup()
+    elif action == "RetryBackup":
+        backup(input("Server snapshot timestamp: ").strip())
     elif action == "Backup":
         backup()
     elif action == "Tunnel":
