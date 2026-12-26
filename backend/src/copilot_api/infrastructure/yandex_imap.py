@@ -1,6 +1,8 @@
 import asyncio
 import email
 import imaplib
+import os
+import socket
 import ssl
 from datetime import UTC, date, datetime
 from email.header import decode_header, make_header
@@ -55,6 +57,26 @@ class IMAPClient(Protocol):
         pass
 
 
+class _RelayedIMAP(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        if (self.host, self.port) != ("imap.yandex.com", 993):
+            raise OSError("Unexpected IMAP endpoint")
+        sock = socket.create_connection(("yandex-gate", 1993), timeout=20)
+        try:
+            return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+        except BaseException:
+            sock.close()
+            raise
+
+
+def _open(host, port):
+    client = _RelayedIMAP if os.getenv("COPILOT_YANDEX_RELAY") == "1" else imaplib.IMAP4_SSL
+    try:
+        return client(host, port, ssl_context=ssl.create_default_context())
+    except (OSError, imaplib.IMAP4.error) as exc:
+        raise YandexIMAPError("Mailbox connection failed.") from exc
+
+
 class YandexIMAPClient:
     def __init__(self, host: str, port: int) -> None:
         self.host = host
@@ -69,11 +91,7 @@ class YandexIMAPClient:
         await asyncio.to_thread(self._verify_sync, username, password, folder)
 
     def _verify_sync(self, username: str, password: str, folder: str) -> None:
-        client = imaplib.IMAP4_SSL(
-            self.host,
-            self.port,
-            ssl_context=ssl.create_default_context(),
-        )
+        client = _open(self.host, self.port)
         try:
             client.login(username, password)
             status, _ = client.select(folder, readonly=True)
@@ -120,11 +138,7 @@ class YandexIMAPClient:
         limit: int,
         since: str | None = None,
     ) -> MailboxBatch:
-        client = imaplib.IMAP4_SSL(
-            self.host,
-            self.port,
-            ssl_context=ssl.create_default_context(),
-        )
+        client = _open(self.host, self.port)
         try:
             client.login(username, password)
             status, _ = client.select(folder, readonly=True)

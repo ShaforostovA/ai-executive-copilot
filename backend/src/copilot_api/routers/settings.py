@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from copilot_api.services.control import (
     cgroup,
     dependencies,
     lock,
+    personal_pause,
     reason,
     sample,
 )
@@ -156,12 +158,21 @@ async def view(request: Request, p: Actor, db: DB):
         )
     ).all()
     connected = {c.provider for c in connections if c.status == "CONNECTED"}
+    if await db.scalar(
+        select(TelegramLink.id).where(
+            TelegramLink.owner_id == p.user_id,
+            TelegramLink.organization_id == p.organization_id,
+            TelegramLink.status == "ACTIVE",
+        )
+    ):
+        connected.add("telegram")
+    checked_at = datetime.now(UTC)
     for k, (title, description, _, api) in CATALOG.items():
         deps = dependencies(k, cfg)
         missing = [CATALOG[x][0] for x in deps if x not in enabled]
         why = reason(k, cfg, s) or ("Сначала включите: " + ", ".join(missing) if missing else "")
         verdict, hint = admission(s, host, k, enabled)
-        paused = k in prefs.get("paused", [])
+        paused = personal_pause(k, prefs, s)
         available = active(k, cfg, prefs, s)
         block = verdict == "BLOCKED" or verdict == "UNKNOWN" and k in HEAVY
         if s.deployment_profile == "legacy":
@@ -181,6 +192,8 @@ async def view(request: Request, p: Actor, db: DB):
             and ("yandex_email" if k == "mail" else "yandex_calendar") not in connected
         ):
             status = "Требуется подключение"
+        elif k == "telegram" and "telegram" not in connected:
+            status = "Требуется подключение"
         elif verdict == "WARNING":
             status = "Ограниченная производительность"
         else:
@@ -196,6 +209,14 @@ async def view(request: Request, p: Actor, db: DB):
                 enabled=k in enabled,
                 paused=paused,
                 status=status,
+                checked_at=checked_at,
+                usable=bool(available and not block) if s.deployment_profile != "legacy" else True,
+                check="Требуется подготовка"
+                if why
+                else "Не хватает ресурсов"
+                if block
+                else "Конфигурация проверена",
+                resource_hint=hint if system else None,
                 limits=s.module_limits.get(k) if system else None,
                 blocked=bool(why or block),
                 verdict=verdict if system else None,
@@ -223,20 +244,9 @@ async def view(request: Request, p: Actor, db: DB):
         role=user.access_role,
         organization=org.name,
         preferences=prefs,
-        connected=sorted(
-            connected
-            | (
-                {"telegram"}
-                if await db.scalar(
-                    select(TelegramLink.id).where(
-                        TelegramLink.owner_id == p.user_id,
-                        TelegramLink.organization_id == p.organization_id,
-                        TelegramLink.status == "ACTIVE",
-                    )
-                )
-                else set()
-            )
-        ),
+        connected=sorted(connected),
+        current_user=p.user_id,
+        last_sync={c.provider: c.last_sync_at for c in connections if c.last_sync_at},
         managed=s.deployment_profile != "legacy",
         test_available=bool(
             system
@@ -252,7 +262,18 @@ async def view(request: Request, p: Actor, db: DB):
         members=[
             dict(id=u.id, email=u.email, active=u.is_active, role=u.access_role) for u in users
         ],
-        events=[dict(time=e.created_at, action=e.action, actor=e.actor) for e in events],
+        events=[
+            dict(
+                time=e.created_at,
+                action=e.action
+                if e.organization_id in (p.organization_id, None)
+                or not e.action.startswith(("access.", "role."))
+                else "membership",
+                actor=e.actor if e.organization_id == p.organization_id else None,
+                foreign=e.organization_id not in (p.organization_id, None),
+            )
+            for e in events
+        ],
         sessions=await db.scalar(
             text("select count(*) from auth_sessions where user_id=:id and expires_at>now()"),
             {"id": user.id},
@@ -334,6 +355,9 @@ async def test_provider(db, request, p, body):
 @router.put("")
 async def change(body: Change, request: Request, p: Actor, db: DB):
     s = request.app.state.settings
+    # Only controlled names are allowed in failure records.
+    subject = body.key if body.key in {*CATALOG, *CHOICES, "gigachat", "speechkit"} else "settings"
+    request.state.audit = (p, f"{body.action}.{subject}", False)
     if body.action == "probe":
         return await test_provider(db, request, p, body)
     await lock(db, write=True)
@@ -420,6 +444,15 @@ async def change(body: Change, request: Request, p: Actor, db: DB):
         audit += f".{key}.{value}"
     elif action == "pause":
         ensure(key in CATALOG)
+        if s.yandex_relay and key in {"mail_auto", "calendar_auto"}:
+            automatic = set(prefs.get("automatic", []))
+            ensure(
+                body.enabled or (body.confirmed and key in enabled),
+                "Подтвердите автоматическую синхронизацию",
+                409,
+            )
+            (automatic.discard if body.enabled else automatic.add)(key)
+            prefs["automatic"] = sorted(automatic)
         paused = set(prefs.get("paused", []))
         (paused.add if body.enabled else paused.discard)(key)
         prefs["paused"] = sorted(paused)

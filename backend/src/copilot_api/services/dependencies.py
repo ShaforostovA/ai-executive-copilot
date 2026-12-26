@@ -36,7 +36,31 @@ async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
 
     async with AsyncExitStack() as stack, request.app.state.session_factory() as session:
         request.state.policy_stack = stack
-        yield session
+        try:
+            yield session
+        except HTTPException as error:
+            await audit_result(request, session, error.status_code)
+            raise
+        else:
+            await audit_result(request, session, 200)
+
+
+async def audit_result(request, session, status):
+    from copilot_api.infrastructure.database.models import ControlEvent
+
+    audit = getattr(request.state, "audit", None)
+    if not audit or (status < 400 and not audit[2]):
+        return
+    principal, operation, _ = audit
+    await session.rollback()
+    session.add(
+        ControlEvent(
+            organization_id=principal.organization_id,
+            actor=principal.user_id,
+            action=f"result.{operation}.{status}",
+        )
+    )
+    await session.commit()
 
 
 def get_auth_service(
@@ -66,6 +90,26 @@ async def get_current_principal(
 
         path = request.scope["route"].path.removeprefix(settings.api_v1_prefix)
         key = required(path, request.method)
+        if request.method != "GET" and path.startswith(("/integrations/", "/telegram/")):
+            module = (
+                "telegram"
+                if path.startswith("/telegram/")
+                else "calendar"
+                if "/calendar/" in path
+                else "mail"
+            )
+            op = "disconnect" if request.method == "DELETE" else path.rsplit("/", 1)[-1]
+            if op in {
+                "connect",
+                "verify",
+                "selection",
+                "sync",
+                "disconnect",
+                "confirm",
+                "reject",
+                "link-token",
+            }:
+                request.state.audit = (principal, f"{op}.{module}", True)
         if key:
             request.state.permissions = await request.state.policy_stack.enter_async_context(
                 permit(request.app.state.session_factory, settings, principal.user_id, key)

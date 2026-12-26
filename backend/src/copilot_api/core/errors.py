@@ -54,7 +54,9 @@ async def http_exception_handler(
     return _error_response(
         request,
         exc.status_code,
-        _STATUS_CODES.get(exc.status_code, "http_error"),
+        "module_disabled"
+        if (exc.headers or {}).get("X-Module-Blocked")
+        else _STATUS_CODES.get(exc.status_code, "http_error"),
         message,
     )
 

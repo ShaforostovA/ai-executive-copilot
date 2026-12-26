@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     login_rate_limit_attempts: int = Field(default=5, ge=1, le=100)
     session_cleanup_interval_seconds: int = Field(default=300, ge=30, le=86400)
     credential_encryption_key: SecretStr | None = None
+    yandex_relay: bool = False
     yandex_imap_host: str = "imap.yandex.com"
     yandex_imap_port: int = Field(default=993, ge=1, le=65535)
     yandex_allowed_folders: str = "INBOX"

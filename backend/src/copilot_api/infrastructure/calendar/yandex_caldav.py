@@ -1,4 +1,5 @@
 import hashlib
+import os
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from urllib.parse import quote, urljoin, urlsplit
@@ -40,6 +41,8 @@ class YandexCalDAVClient(CalendarProvider):
         self.default_timezone = default_timezone
         self._client = client or httpx.AsyncClient(
             verify=True,
+            trust_env=False,
+            proxy="http://yandex-gate:8443" if os.getenv("COPILOT_YANDEX_RELAY") == "1" else None,
             timeout=httpx.Timeout(timeout_seconds),
         )
         self._owns_client = client is None

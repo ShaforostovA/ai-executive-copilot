@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from pydantic import SecretStr
 from sqlalchemy import text
 
-from copilot_api.infrastructure.credentials import CredentialCipher
+from copilot_api.infrastructure.credentials import CredentialCipher, CredentialEncryptionError
 from copilot_api.infrastructure.database.models import SystemPolicy, User
 
 vault = ContextVar("provider_secret", default=None)
@@ -186,15 +186,17 @@ def reason(key, cfg, s):
     choice = cfg.get(task, "disabled")
     if task in CHOICES and choice == "disabled":
         return "Выберите провайдера в разделе ИИ."
+    if key in {"mail", "calendar"}:
+        try:
+            CredentialCipher(s.credential_encryption_key)
+        except CredentialEncryptionError:
+            return "Проверьте исходный CREDENTIAL_ENCRYPTION_KEY в защищённой копии. Не создавайте новый ключ."
     if key in ("mail", "calendar") and (
-        not s.credential_encryption_key
-        or (
-            s.yandex_imap_host == "127.0.0.1"
-            if key == "mail"
-            else "127.0.0.1" in str(s.calendar_caldav_base_url)
-        )
+        s.yandex_imap_host == "127.0.0.1"
+        if key == "mail"
+        else "127.0.0.1" in str(s.calendar_caldav_base_url)
     ):
-        return "Администратору нужно подготовить защищённое подключение Яндекса."
+        return "Сеть Яндекса закрыта. Владелец сервера запускает ClosedVps.ps1 -Action EnableYandexRead после обновления. Затем разрешите модуль здесь."
     if (
         key == "mail_auto"
         and not s.yandex_auto_sync_enabled
@@ -202,6 +204,15 @@ def reason(key, cfg, s):
         and not s.calendar_auto_sync_enabled
     ):
         return "Включите фоновый планировщик в конфигурации сервера."
+    if (
+        key == "external"
+        and s.environment == "production"
+        and s.deployment_profile == "lite"
+        and not s.gigachat_enabled
+        and s.managed_stt != "speechkit"
+        and not s.semantic_enabled
+    ):
+        return "В закрытом LITE облачные службы отключены. Нужен отдельный профиль с разрешённым провайдером и лимитами."
     if task == "Bot API" and not s.managed_telegram:
         return "Подготовьте Telegram worker с контролем доступа."
     if task == "text" and (
@@ -237,10 +248,18 @@ def reason(key, cfg, s):
     return ""
 
 
+def personal_pause(key, prefs, s):
+    return key in prefs.get("paused", []) or (
+        key in {"mail_auto", "calendar_auto"}
+        and s.yandex_relay
+        and key not in prefs.get("automatic", [])
+    )
+
+
 def active(key, cfg, prefs, s):
     return (
         key in cfg.get("enabled", [])
-        and key not in prefs.get("paused", [])
+        and not personal_pause(key, prefs, s)
         and (key != "external" or prefs.get("consent"))
         and not reason(key, cfg, s)
         and all(active(dep, cfg, prefs, s) for dep in dependencies(key, cfg))
@@ -329,7 +348,11 @@ async def permit(factory, s, owner, key):
         user = await db.get(User, owner)
         cfg = (await db.get(SystemPolicy, 1)).config
         if not user or not user.is_active or not active(key, cfg, user.preferences, s):
-            raise HTTPException(403, "Модуль недоступен. Проверьте настройки и согласие.")
+            raise HTTPException(
+                403,
+                "Модуль недоступен. Откройте Настройки → Интеграции и проверьте разрешение сервера и личные настройки.",
+                headers={"X-Module-Blocked": "1"},
+            )
         verdict, why = admission(s, sample(s), key, cfg.get("enabled", []))
         if (
             verdict == "BLOCKED"
@@ -348,7 +371,12 @@ async def permit(factory, s, owner, key):
             raise HTTPException(503, why)
         allowed = {k for k in CATALOG if active(k, cfg, user.preferences, s)}
         secrets = {}
-        if "external" in allowed:
+        if "external" in allowed and not (
+            key in {"mail", "mail_auto"}
+            and "mail_ai" not in allowed
+            or key in {"calendar", "calendar_auto"}
+            and "calendar_ai" not in allowed
+        ):
             providers = {"gigachat"}
             if key == "speech":
                 providers = {"speechkit"}
