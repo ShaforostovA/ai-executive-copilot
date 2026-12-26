@@ -11,8 +11,9 @@ import type {
 } from "../types";
 
 export function YandexCalendarIntegration({
-  integration: initialIntegration,
+  integration: initialIntegration, onChanged,
 }: {
+  onChanged?: () => void;
   integration?: IntegrationStatus;
 }) {
   const auth = useAuth();
@@ -37,7 +38,20 @@ export function YandexCalendarIntegration({
       auth.expireSession();
       return;
     }
-    setError(reason instanceof Error ? reason.message : "Неизвестная ошибка календаря.");
+    if(reason instanceof ApiError){
+      if(reason.code==="module_disabled"){setError(reason.message);return;}
+      const messages:Record<number,string>={
+        400:"Проверьте адрес и выбранные календари.",
+        403:reason.code==="csrf_rejected"?"Запрос отклонён защитой. Обновите страницу.":"Недостаточно прав для изменения календаря.",
+        422:"Проверьте параметры подключения.",
+        429:"Достигнут лимит запросов. Повторите позже.",
+        502:"Яндекс отклонил вход. Проверьте адрес и пароль приложения для Календаря.",
+        503:"Календарь недоступен. Проверьте подключение CalDAV и состояние сервера."
+      };
+      setError(messages[reason.status]??"Не удалось выполнить операцию календаря.");
+      return;
+    }
+    setError("Нет ответа сервера. Проверьте соединение и повторите попытку.");
   }
 
   async function loadCalendars() {
@@ -57,6 +71,7 @@ export function YandexCalendarIntegration({
       handleError(reason);
     } finally {
       setOperation(null);
+      onChanged?.();
     }
   }
 
@@ -124,7 +139,7 @@ export function YandexCalendarIntegration({
       <header className="integration-card-header">
         <div>
           <h2 id="calendar-integration-heading">Яндекс Календарь</h2>
-          <p className="muted">CalDAV read-only: выбор календарей, события, конфликты и подготовка к встречам.</p>
+          <p className="muted">Чтение через CalDAV · выбор календарей, события и проверка конфликтов.</p>
         </div>
         <span className={`status-pill ${hasCredentials && integration?.status === "CONNECTED" ? "status-ok" : "status-neutral"}`}>
           {status}

@@ -28,6 +28,7 @@ describe("integration labels", () => {
 describe("describeOperationError", () => {
   const cases: Array<[string, ApiError, RegExp]> = [
     ["400 connect", new ApiError("Yandex Mail configuration is invalid.", 400, "bad_request"), /INBOX/],
+    ["403 module",new ApiError("Проверьте модуль",403,"module_disabled"),/Проверьте модуль/],
     ["403 csrf", new ApiError("CSRF", 403, "csrf_rejected"), /подделки запросов/],
     ["403 forbidden", new ApiError("Forbidden", 403, "forbidden"), /Недостаточно прав/],
     ["429", new ApiError("Analysis request limit exceeded.", 429, "rate_limit_exceeded"), /лимит AI-анализа/],

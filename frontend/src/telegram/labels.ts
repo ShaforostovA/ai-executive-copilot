@@ -67,6 +67,7 @@ function message(operation: TelegramOperation, error: ApiError): string {
   if (error.status === NETWORK_ERROR_STATUS) return "Нет соединения с сервером. Проверьте сеть и повторите.";
   if (error.status === 401) return "Сессия истекла. Войдите снова.";
   if (error.status === 403) {
+    if(error.code==="module_disabled")return error.message;
     return error.code === "csrf_rejected"
       ? "Запрос отклонен защитой от подделки запросов. Обновите страницу."
       : "Недостаточно прав для этого действия.";

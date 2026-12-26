@@ -49,7 +49,7 @@ export function IntegrationsPage() {
   );
 }
 
-function YandexSources({only}:{only?:string}) {
+export function YandexSources({only,onChanged}:{only?:string;onChanged?:()=>void}) {
   const { expireSession } = useAuth();
   const [integrations, setIntegrations] = useState<IntegrationStatus[] | null>(null);
   const [scheduler, setScheduler] = useState<YandexSchedulerStatus | null>(null);
@@ -120,7 +120,8 @@ function YandexSources({only}:{only?:string}) {
         ? `Dashboard обновлен: приоритетных событий — ${digestResult.value.attention_items.length}.`
         : "Не удалось обновить Dashboard, откройте его вручную.",
     );
-  }, []);
+    onChanged?.();
+  }, [onChanged]);
   const sync = useYandexSync(afterSync);
 
   useEffect(() => {
@@ -132,6 +133,7 @@ function YandexSources({only}:{only?:string}) {
       ...(current ?? []).filter((item) => item.provider !== YANDEX_PROVIDER),
       integration,
     ].sort((a, b) => a.provider.localeCompare(b.provider)));
+    onChanged?.();
     setKnowledge("connected");
     setFormOpen(false);
     setConfirmRevoke(false);
@@ -166,6 +168,7 @@ function YandexSources({only}:{only?:string}) {
       setVerifyError(view);
     } finally {
       setVerifying(false);
+      onChanged?.();
     }
   }
 
@@ -175,6 +178,7 @@ function YandexSources({only}:{only?:string}) {
     setRevokeError(null);
     try {
       await api.revokeYandex();
+      onChanged?.();
       setKnowledge("revoked");
       setConfirmRevoke(false);
       setFormOpen(false);
@@ -243,7 +247,7 @@ function YandexSources({only}:{only?:string}) {
           <div>
             <h2 id="yandex-heading">Яндекс Почта</h2>
             <p className="muted">
-              Письма из выбранных папок импортируются по IMAP только на чтение и проходят AI-анализ приоритетов.
+              Письма из выбранных папок импортируются по IMAP только на чтение без обязательного AI-анализа. Анализ выполняется только при его отдельном включении.
             </p>
           </div>
           <span className={`status-pill status-${tone}`} data-testid="yandex-status">{label}</span>
@@ -371,7 +375,7 @@ function YandexSources({only}:{only?:string}) {
         ) : null}
       </article>}
 
-      {only!=="yandex_email"&&<YandexCalendarIntegration integration={calendarIntegration} />}
+      {only!=="yandex_email"&&<YandexCalendarIntegration integration={calendarIntegration} onChanged={onChanged} />}
 
       {!only&&others.length > 0 ? (
         <section className="integrations-panel" aria-labelledby="other-integrations-heading">

@@ -50,7 +50,27 @@ test("system administrator can resume and finish setup", async ({ page, baseURL 
   await expect(page.getByLabel("Часовой пояс встречи")).toHaveValue("Europe/Kaliningrad");
   await expect(page.getByLabel("Начало рабочего дня")).toHaveValue("08:30");
   await expect(page.getByLabel("Сб",{exact:true})).toBeChecked();
-  for (const tab of ["users", "resources", "ai", "jobs", "modules", "storage", "security", "log"]) {
+  await page.goto("/settings?tab=integrations");
+  const services=page.getByRole("combobox",{name:"Сервис",exact:true});
+  for(const key of ["mail","calendar","telegram","gigachat","memory","speech","jobs"]){
+    await services.selectOption(key);
+    await expect(page.getByText(/Проверка настроек ·/).first()).toBeVisible();
+    await expect(page.getByRole("switch").first()).toBeVisible();
+    await expect(page.locator("main")).not.toContainText("ALLOWED");
+    for(const width of [375,1366]){
+      await page.setViewportSize({width,height:844});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),key).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.getByRole("button",{name:"Обновить состояние"}).click();
+  await expect(page.getByText("Состояние и ограничения обновлены")).toBeVisible();
+  await page.goto("/settings?tab=log");
+  await page.getByLabel("Поиск в журнале").fill("мастере");
+  await expect(page.getByText("Переход в мастере настройки").first()).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("wizard");
+  await page.getByRole("combobox",{name:"Результат",exact:true}).selectOption("Ошибка");
+  await expect(page.getByText("Совпадений нет")).toBeVisible();
+  for (const tab of ["integrations","users", "resources", "ai", "jobs", "modules", "storage", "security", "log"]) {
     await page.goto("/settings?tab=" + tab);
     await expect(page.locator(".setup-layout")).toBeVisible();
     for (const width of [375, 390, 768, 1024, 1366, 1440, 1920]) {

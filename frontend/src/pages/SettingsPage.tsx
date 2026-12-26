@@ -6,14 +6,28 @@ import { useAuth } from "../auth/AuthContext";
 import { request, putJson } from "../lib/api";
 import "./settings.css";
 
+import {YandexSources} from "./IntegrationsPage";
+import {TelegramIntegrationCard} from "../telegram/TelegramIntegrationCard";
 import {formatDateTime} from "../lib/integrations";
 
+const services:Record<string,[string,string[]]>={
+ mail:["Яндекс Почта",["mail","mail_auto"]],
+ calendar:["Яндекс Календарь",["calendar","calendar_auto"]],
+ telegram:["Telegram",["telegram","notifications","morning","evening"]],
+ gigachat:["GigaChat",["external","mail_ai","calendar_ai","planner","assistant"]],
+ memory:["Qdrant и поиск",["vectors","memory","search"]],
+ speech:["Распознавание речи",["speech","local","minutes","actions"]],
+ jobs:["Фоновые задачи",["mail_auto","calendar_auto","notifications","morning","evening"]]
+};
+const personal:Record<string,string>={mail:"yandex_email",calendar:"yandex_calendar",telegram:"telegram"};
+const operations:Record<string,string>={connect:"Сохранение подключения",disconnect:"Отключение",verify:"Проверка доступа",selection:"Выбор календарей",sync:"Синхронизация",confirm:"Подтверждение связи",reject:"Отказ от привязки","link-token":"Получение кода привязки",toggle:"Разрешение модуля",credential:"Изменение ключа",provider:"Выбор провайдера",pause:"Личный доступ",probe:"Тест провайдера",access:"Доступ пользователя",role:"Смена роли",create:"Создание пользователя",wizard:"Мастер настройки",organization:"Организация",profile:"Личные настройки",password:"Смена пароля",consent:"Согласие",revoke:"Закрытие сеансов"};
+const problems:Record<string,string>={400:"Проверьте параметры подключения.",403:"Проверьте права, разрешение модуля и согласие.",409:"Проверьте зависимости, ограничения и текущие операции.",422:"Проверьте введённые данные.",429:"Достигнут лимит запросов. Повторите позже.",502:"Проверьте логин и пароль приложения.",503:"Проверьте доступность службы и ресурсы."};
 const endpoint="/api/v1/settings";
 const tabs: Record<string,string>={general:"Общие настройки", users:"Пользователи и доступ", integrations:"Интеграции", ai:"Искусственный интеллект", modules:"Функциональные модули", resources:"Ресурсы сервера", jobs:"Фоновые задачи", storage:"Хранение данных", security:"Безопасность", log:"Журнал событий", wizard:"Мастер настройки"};
 const roles:Record<string,string>={system:"Системный администратор",organization:"Администратор организации",user:"Пользователь"};
 const labels:Record<string,string>={text:"Генерация текста",embedding:"Векторизация",stt:"Распознавание речи",disabled:"Выключено",gigachat:"GigaChat",e5_small:"multilingual-e5-small",compute:"Вычислительный узел",speechkit:"Яндекс SpeechKit",faster_whisper:"Локальный faster-whisper"};
-type Module={key:string;title:string;description:string;status:string;enabled:boolean;paused:boolean;blocked:boolean;hint:string;verdict:string|null;api:string;deps:string[];paid:boolean;limits:{cpu:number;disk:number;ram:number}|null};
-type Settings={test_available:boolean;credentials:string[];role:string;managed:boolean;organization:string;preferences:Preferences;connected?:string[];members:{email:string;active:boolean;role:string;id:string}[];events:{time:string;action:string;actor:string}[];modules:Module[];choices:Record<string,string[]>;providers:Record<string,string>;sessions:number};
+type Module={usable?:boolean;checked_at?:string;check?:string;resource_hint?:string;key:string;title:string;description:string;status:string;enabled:boolean;paused:boolean;blocked:boolean;hint:string;verdict:string|null;api:string;deps:string[];paid:boolean;limits:{cpu:number;disk:number;ram:number}|null};
+type Settings={current_user?:string;last_sync?:Record<string,string>;test_available:boolean;credentials:string[];role:string;managed:boolean;organization:string;preferences:Preferences;connected?:string[];members:{email:string;active:boolean;role:string;id:string}[];events:{time:string;action:string;actor:string|null;foreign?:boolean}[];modules:Module[];choices:Record<string,string[]>;providers:Record<string,string>;sessions:number};
 type Metrics={tasks:Record<string,string>;profile:string;host:null|{timestamp:number;cpus:number;cpu:number;average:number;peak:number;history:number[];memory:number;available:number;disk:number;disk_free:number;swap:number;swap_free:number;paused_until:number};queues:Record<string,number>;postgres:string;qdrant:string;text_model:string|null;embedding:string|null;stt:string;api_cgroup:Record<string,string>;reserve:number;disk_reserve:number};
 const steps=[["Организация","general"],["Личные настройки","general"],["Ресурсы сервера","resources"],["Яндекс Почта","integrations"],["Яндекс Календарь","integrations"],["GigaChat","ai"],["Telegram","integrations"],["Векторизация","ai"],["Распознавание речи","ai"],["Уведомления и расписания","jobs"],["Проверка готовности","summary"]];
 const descriptions=[
@@ -29,7 +43,7 @@ const descriptions=[
  "Настройте фоновые обновления и время получения сводок.",
  "Проверьте, какие функции доступны сейчас. К каждому шагу можно вернуться."
 ];
-const serviceNames:Record<string,string>={running:"Работает",active:"Работает",disabled:"Выключено",unavailable:"Недоступно",idle:"Ожидание",ready:"Готово",ok:"Доступно",stopped:"Остановлено",error:"Ошибка",unknown:"Нет данных",allowed:"Можно включить",blocked:"Включение заблокировано",warning:"Повышенная нагрузка"};
+const serviceNames:Record<string,string>={running:"Работает",active:"Работает",disabled:"Выключено",unavailable:"Недоступно",idle:"Ожидание",ready:"Готово",ok:"Доступно",stopped:"Остановлено",error:"Ошибка",unknown:"Нет данных",allowed:"Достаточно по расчёту",blocked:"Включение заблокировано",warning:"Повышенная нагрузка"};
 const statusLabel=(value:string)=>serviceNames[value?.toLowerCase()]??value;
 function ResourcePanel({compact=false}:{compact?:boolean}){
  const [metrics,setMetrics]=useState<Metrics|null>(null);
@@ -71,6 +85,9 @@ export function SettingsPage(){
  const [data,setData]=useState<Settings|null>(null);
  const [notice,setNotice]=useState("");
  const [failed,setFailed]=useState("");
+ const [service,setService]=useState("mail");
+ const [query,setQuery]=useState("");
+ const [outcome,setOutcome]=useState("");
  const [busy,setBusy]=useState(false);
  const pending=useRef(false);
  const [draft,setDraft]=useState<Preferences>({});
@@ -92,13 +109,24 @@ export function SettingsPage(){
  if(!data)return failed?<p role="alert">{failed} <button type="button" className="button" onClick={()=>location.reload()}>Повторить</button></p>:<div role="status" className="settings-busy">Загружаем настройки…</div>;
  const {role,preferences:p,modules,managed}=data;
  const system=role==="system";
- function actorName(id:string){
+ async function refresh(){
+   setBusy(true);setFailed("");setNotice("");
+   try{setData(await request<Settings>(endpoint));setNotice("Состояние и ограничения обновлены");}
+   catch{setFailed("Не удалось обновить состояние. Повторите позже.");}
+   finally{setBusy(false);}
+ }
+ function actorName(id:string|null){
+   if(!id)return "Система";
+   if(id===data?.current_user)return user?.email??"Моя учётная запись";
    return data?.members.find(u=>u.id===id)?.email??(role==="user"?"Моя учётная запись":"Другая учётная запись");
  }
  function actionName(value:string){
    const [key,subject,state]=value.split(".");
    const simple:Record<string,string>={organization:"Название организации",profile:"Личные настройки",revoke:"Завершение других сеансов",create:"Создание пользователя",password:"Смена пароля",wizard:"Переход в мастере настройки","probe.gigachat":"Проверка GigaChat","probe.ok":"GigaChat доступен","probe.error":"Ошибка проверки GigaChat"};
    if(simple[value])return simple[value];
+   if(key==="membership")return "Права участника другой организации";
+   if(key==="result")return (operations[subject]??"Операция")+" · "+(modules.find(m=>m.key===state)?.title??labels[state]??"Настройки");
+   if(key==="throttle")return "Автоматическая пауза · "+(modules.find(m=>m.key===subject)?.title??"Служба");
    if(key==="role")return actorName(subject)+" · "+roles[state];
    if(key==="access")return actorName(subject)+(state==="True"?" · доступ открыт":" · доступ закрыт");
    if(key==="consent")return subject==="True"?"Разрешена облачная обработка":"Отозвано согласие на облачную обработку";
@@ -151,7 +179,31 @@ export function SettingsPage(){
  }
 
  const moduleKey=wizard?({3:"mail",4:"calendar",5:"external",6:"telegram",7:"vectors",8:"speech"} as Record<number,string>)[step]:undefined;
- const list=moduleKey?modules.filter(m=>m.key===moduleKey):panel==="jobs"?modules.filter(m=>m.key.endsWith("_auto")||["notifications","morning","evening"].includes(m.key)):modules;
+ const center=panel==="integrations"&&!wizard;
+ const aiCenter=center&&["gigachat","memory","speech"].includes(service);
+ const memberModule=modules.find(m=>m.key===service);
+ const personalKey=personal[service];
+ const lastCheck=data.events.find(e=>e.actor===data.current_user&&(
+   e.action.startsWith("result.verify."+service+".")||
+   service==="gigachat"&&["probe.error","probe.ok"].includes(e.action)
+ ));
+ const guidance:Record<string,string>={
+   mail:"Используйте пароль приложения для Почты и разрешите IMAP в Яндексе. Сначала сохраните подключение, затем проверьте доступ и запустите чтение.",
+   calendar:"Создайте отдельный пароль приложения для Календаря. Проверьте CalDAV, выберите календари и запустите синхронизацию. Профиль чтения не позволяет создавать встречи в Яндексе.",
+   telegram:"Для реальной привязки нужен подготовленный Telegram-бот и работающий обработчик. Никому не передавайте код привязки.",
+   gigachat:"Для генерации нужны серверное разрешение GigaChat, лимит запросов, ключ и согласие на обработку. Тест расходует бюджет.",
+   memory:"Администратор подготавливает Qdrant и совместимую векторизацию. После включения памяти проверьте доступность хранилища в разделе служб.",
+   speech:"Нужен подготовленный обработчик выбранного провайдера. Для SpeechKit необходимы ключ и дневные лимиты. Локальные модели требуют вычислительного узла.",
+   jobs:"Разрешите каждый планировщик на сервере и отдельно подтвердите фоновое чтение в личном аккаунте."
+ };
+ const history=data.events.map(e=>{
+   const [key,,,code]=e.action.split(".");
+   const error=key==="result"&&code!=="200"||e.action==="probe.error";
+   const state=error?"Ошибка":key==="throttle"?"Пауза":e.action==="probe.gigachat"?"Начато":"Выполнено";
+   const reason=error?problems[code]??"Проверьте подключение и настройки провайдера.":key==="throttle"?"Недостаточно свободных ресурсов или нет свежих метрик.":"";
+   return {date:formatDateTime(e.time,p.timezone),actor:e.foreign?"Другая организация":actorName(e.actor),action:actionName(e.action),state,reason};
+ }).filter(e=>(!outcome||e.state===outcome)&&Object.values(e).join(" ").toLowerCase().includes(query.toLowerCase().trim()));
+ const list=center?modules.filter(m=>services[service][1].includes(m.key)):moduleKey?modules.filter(m=>m.key===moduleKey):panel==="jobs"?modules.filter(m=>m.key.endsWith("_auto")||["notifications","morning","evening"].includes(m.key)):modules;
  return <section className="setup">
  <p className="eyebrow">{data.organization} · {roles[role]}</p>
  <h1>Настройки</h1>
@@ -182,27 +234,39 @@ export function SettingsPage(){
  {system&&<button className="button" onClick={()=>void save({action:"role",target:u.id,value:u.role==="organization"?"user":"organization"},"Изменить роль пользователя?")}>{u.role==="organization"?"Снять полномочия":"Назначить администратором организации"}</button>}</div>}</article>)}</>}</>}
 
  {wizard&&integration&&<article><Link className="button" to={"/integrations?setup="+integration}>Настроить · {steps[step][0]}</Link><p>После подключения вернитесь к текущему шагу мастера.</p></article>}
- {panel==="integrations"&&!wizard&&<article><p>Почта, календарь и Telegram подключаются отдельно для каждого пользователя.</p><Link to="/integrations">Подключить или проверить сервисы</Link> · <Link to="?tab=modules">Разрешения модулей</Link></article>}
- {panel==="ai"&&<>
- {system&&managed&&(!wizard||step===5)&&<article><h3>Проверка GigaChat</h3>
+ {center&&<><article>
+ <label>Сервис<select value={service} onChange={e=>{setService(e.target.value);setNotice("");setFailed("");}}>{Object.entries(services).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}</select></label>
+ <button type="button" className="button button-secondary" onClick={()=>void refresh()}>Обновить состояние</button>
+ <p>Проверяются настройки и ограничения. Проверка личного доступа запускается отдельно.</p>
+ <p>{guidance[service]}</p>
+ {lastCheck&&<p>Последняя проверка доступа · {formatDateTime(lastCheck.time,p.timezone)} · {lastCheck.action==="probe.ok"||lastCheck.action.endsWith(".200")?"Успешно":problems[lastCheck.action.split(".").at(-1)??""]??"Ошибка провайдера"}</p>}
+ {personalKey&&<><h3>Моё подключение</h3>
+ {service!=="telegram"&&<p>{data.connected?.includes(personalKey)?"Подключено":"Подключение не подтверждено"}{data.last_sync?.[personalKey]&&" · последняя синхронизация "+formatDateTime(data.last_sync[personalKey],p.timezone)}</p>}
+ {memberModule?.usable||!managed||data.connected?.includes(personalKey)?<div key={service} className="integrations-page">{service==="telegram"?<TelegramIntegrationCard/>:<YandexSources only={personalKey} onChanged={refresh}/>}</div>:<p>Сначала разрешите модуль на сервере и в своём аккаунте. {memberModule?.hint}</p>}</>}
+ {service==="jobs"&&<Link to="/notifications">Настроить личное расписание уведомлений</Link>}
+ {system&&["jobs","memory"].includes(service)&&<ResourcePanel/>}</article>
+ <h3>{system?"Настройки сервера и личный доступ":"Доступные мне функции"}</h3></>}
+ {(panel==="ai"||aiCenter)&&<>
+ {system&&managed&&(!center||service==="gigachat")&&(!wizard||step===5)&&<article><h3>Проверка GigaChat</h3>
  {data.test_available?<button type="button" className="button" disabled={busy} onClick={()=>void save({action:"probe",key:"gigachat"},"Отправить один платный запрос GigaChat с фразой «Проверка подключения»? Ответ ограничен 32 токенами. Тест доступен один раз в сутки на организацию.")}>Отправить платный тест</button>:<p>Для платного теста настройте сервер и ключ, выберите GigaChat, разрешите внешние AI-провайдеры и подтвердите передачу данных.</p>}</article>}
  {wizard&&managed&&(step===5||step===8&&data.providers.stt==="speechkit")&&<article><label>Новый ключ · {step===5?"GigaChat":"Яндекс SpeechKit"}<input id="wizard-key" type="password" autoComplete="new-password" minLength={12} maxLength={4096}/></label><small>Оставьте пустым, чтобы сохранить текущий ключ. При пропуске введённый секрет очищается.</small></article>}
- {system&&managed&&!wizard&&["gigachat","speechkit"].map(k=><CredentialForm key={k} k={k} exists={data.credentials.includes(k)} save={save}/>)}
+ {system&&managed&&!wizard&&["gigachat","speechkit"].filter(k=>!center||k===(service==="speech"?"speechkit":"gigachat")).map(k=><CredentialForm key={k} k={k} exists={data.credentials.includes(k)} save={save}/>)}
  {system&&<article><p>Выбор не запускает платные операции. Ключи и модель должны быть подготовлены на сервере. {(!wizard||step===7)&&"Смена векторизации требует совместимого индекса и отдельного решения о переиндексации."}</p>
- {Object.entries(data.choices).filter(([k])=>!wizard||k===provider).map(([k,choices])=><label key={k}>{labels[k]}<select disabled={!managed} value={data.providers[k]} onChange={e=>void save({action:"provider",key:k,value:e.target.value},"Изменить провайдера? Прежде чем включать модуль, проверьте параметры сервера.")}>{choices.map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>)}</article>}
+ {Object.entries(data.choices).filter(([k])=>center?k===({memory:"embedding",gigachat:"text",speech:"stt"} as Record<string,string>)[service]:!wizard||k===provider).map(([k,choices])=><label key={k}>{labels[k]}<select disabled={!managed} value={data.providers[k]} onChange={e=>void save({action:"provider",key:k,value:e.target.value},"Изменить провайдера? Прежде чем включать модуль, проверьте параметры сервера.")}>{choices.map(v=><option key={v} value={v}>{labels[v]}</option>)}</select></label>)}</article>}
  {(!wizard||step===5)&&<article><p>Облачным сервисам могут передаваться текст источников, запросы и расшифровки. Перед отправкой аудио требуется отдельное согласие на запись. Возможна оплата по тарифу провайдера.</p>
  {managed?<label className="setup-check"><input type="checkbox" checked={Boolean(p.consent)} onChange={e=>void save({action:"consent",enabled:e.target.checked},e.target.checked?"Разрешить передачу данных разрешённым внешним AI-сервисам и использование их лимитов?":undefined)}/> Разрешаю облачную обработку своих данных</label>:<p>Профиль управляется на сервере.</p>}
  <Link to="?tab=modules">Проверить доступные функции</Link></article>}</>}
- {(moduleKey||panel==="modules"||panel==="jobs")&&<>
+ {(center||moduleKey||panel==="modules"||panel==="jobs")&&<>
  {panel==="jobs"&&<Link to={wizard?"/notifications?setup=wizard":"/notifications"}>Расписание и каналы уведомлений</Link>}
  <div className="settings-grid">{list.map(m=><article key={m.key}>
  <h3>{m.title}</h3><span className="setup-pill">{m.status}</span><p>{m.description}</p>
+ {m.checked_at&&<p><small>Проверка настроек · {formatDateTime(m.checked_at,p.timezone)} · {m.check}</small></p>}
  <small>Зависимости · {m.deps.join(", ")||"нет"}<br/>Сервис · {labels[m.api]??m.api} {m.paid&&" · возможна оплата"}</small>
- {system&&<><p>{m.limits?"RAM "+m.limits.ram+" MiB · CPU "+m.limits.cpu+"% · диск "+m.limits.disk+" MiB":"RAM, CPU и диск · нет проверенных замеров"}</p><small>{m.verdict&&statusLabel(m.verdict)} · {m.hint}</small></>}
+ {system&&<><p>{m.limits?"Лимит профиля · RAM "+m.limits.ram+" MiB · CPU "+m.limits.cpu+"% · диск "+m.limits.disk+" MiB":"RAM, CPU и диск · нет проверенных замеров"}</p><small>Ресурсы · {m.verdict&&statusLabel(m.verdict)} · {m.resource_hint??m.hint}{m.resource_hint&&m.hint!==m.resource_hint&&<strong> · {m.hint}</strong>}</small></>}
  {!system&&m.hint&&<p>{m.hint}</p>}
- {managed&&system&&<label className="setup-check"><input type="checkbox" role="switch" checked={m.enabled} disabled={!m.enabled&&m.blocked} onChange={e=>void save({action:"toggle",key:m.key,enabled:e.target.checked},e.target.checked?m.hint+" Разрешить модуль для организации и других пользователей сервера?":"Отключить модуль и зависимые функции на всём сервере?")}/> Разрешено на сервере</label>}
- {managed&&m.enabled&&<label className="setup-check"><input type="checkbox" checked={!m.paused} onChange={e=>void save({action:"pause",key:m.key,enabled:!e.target.checked})}/> Использовать в моём аккаунте</label>}
- {!wizard&&m.status==="Требуется подключение"&&<Link to="/integrations">Настроить</Link>}</article>)}</div></>}
+ {managed&&system&&<label className="setup-check"><input type="checkbox" role="switch" checked={m.enabled} disabled={!m.enabled&&m.blocked} onChange={e=>void save({action:"toggle",key:m.key,enabled:e.target.checked},e.target.checked?[m.resource_hint,m.hint].filter(Boolean).join(" ")+" Разрешить модуль для организации и других пользователей сервера?":"Отключить модуль и зависимые функции на всём сервере?")}/> Разрешено на сервере</label>}
+ {managed&&m.enabled&&<label className="setup-check"><input type="checkbox" checked={!m.paused} onChange={e=>void save({action:"pause",key:m.key,enabled:!e.target.checked},m.key.endsWith("_auto")&&e.target.checked?"Разрешить фоновое чтение данных этого подключения по расписанию?":undefined)}/> Использовать в моём аккаунте</label>}
+ {!center&&!wizard&&m.status==="Требуется подключение"&&<Link to="/integrations">Настроить</Link>}</article>)}</div></>}
  {panel==="resources"&&system&&<ResourcePanel/>}
  {panel==="storage"&&<article><p>Срок хранения аудио выбирается для каждой записи. В карточке встречи можно удалить аудиофайл отдельно от протокола или удалить встречу целиком.</p><Link to="/meetings">Управлять записями</Link></article>}
  {panel==="security"&&<><article>Активных сеансов · {data.sessions}<p><button className="button" onClick={()=>void save({action:"revoke"},"Завершить все сеансы, кроме текущего?")}>Выйти на других устройствах</button></p></article>
@@ -210,7 +274,11 @@ export function SettingsPage(){
  <label>Текущий пароль<input type="password" autoComplete="current-password" name="current" required/></label>
  <label>Новый пароль<input type="password" autoComplete="new-password" name="password" required minLength={12}/></label>
  <button className="button">Сменить пароль и закрыть другие сеансы</button></form></>}
- {panel==="log"&&<article>{data.events.length?data.events.map((e,i)=><p key={i}><time>{formatDateTime(e.time,p.timezone)}</time> · {actionName(e.action)}<br/><small>{actorName(e.actor)}</small></p>):"Событий пока нет"}</article>}
+ {panel==="log"&&<><article><p>Последние 50 событий в пределах вашего доступа.</p>
+ <label>Поиск в журнале<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Пользователь, действие, сервис или дата"/></label>
+ <label>Результат<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="">Все результаты</option>{["Выполнено","Ошибка","Пауза","Начато"].map(s=><option key={s}>{s}</option>)}</select></label>
+ <button className="button" onClick={()=>void refresh()}>Обновить журнал</button></article>
+ {history.length?history.map((e,i)=><article key={i}><time>{e.date}</time> · {e.actor}<p>{e.action}</p><strong>{e.state}</strong> {e.reason}</article>):<p role="status">{data.events.length?"Совпадений нет":"Событий пока нет"}</p>}</>}
  {panel==="summary"&&<article><h3>Готовность системы</h3>{steps.slice(0,10).map(([name],i)=><p key={name}><button className="button button-secondary" onClick={()=>void go(i,true)}>{name}</button> · {readyState(i)}</p>)}<Link to="?tab=modules">Состояние всех функций</Link></article>}
  {wizard&&<div className="setup-row">
  {step>0&&<button className="button" onClick={()=>void go(step-1,step===1)}>Назад</button>}

@@ -123,6 +123,7 @@ function messageFor(operation: IntegrationOperation, error: ApiError): string {
     case 401:
       return "Сессия истекла. Войдите снова.";
     case 403:
+      if(error.code==="module_disabled")return error.message;
       return error.code === "csrf_rejected"
         ? "Запрос отклонен защитой от подделки запросов. Обновите страницу и повторите действие."
         : "Недостаточно прав для этого действия.";
