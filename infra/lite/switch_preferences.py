@@ -51,6 +51,50 @@ def render(original, aliases):
     }
 
 
+def read_overlay(revised, image):
+    # Reallocate a bounded slice of the existing API budget. Never add public ports.
+    header = f"""  yandex-gate:
+    image: {image}
+    pull_policy: never
+    user: "10001:10001"
+    command: ["python","-IBS","/app/backend/scripts/yandex_gate.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [default,yandex-egress]
+    restart: "on-failure:3"
+    mem_limit: 32m
+    memswap_limit: 32m
+    cpus: 0.03
+    pids_limit: 12
+    logging:
+      driver: local
+      options: {{max-size: "2m", max-file: "2"}}
+    healthcheck:
+      test: ["CMD","python","-IBS","-c","import socket; socket.create_connection(('127.0.0.1',8443),2).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  api:
+    mem_limit: 352m
+    memswap_limit: 352m
+    cpus: 0.35
+    environment:
+      COPILOT_YANDEX_RELAY: "1"
+      COPILOT_YANDEX_IMAP_HOST: imap.yandex.com
+      COPILOT_YANDEX_IMAP_PORT: "993"
+      COPILOT_YANDEX_ALLOWED_FOLDERS: INBOX
+      COPILOT_CALENDAR_CALDAV_BASE_URL: https://caldav.yandex.ru
+      COPILOT_YANDEX_AUTO_SYNC_ENABLED: "true"
+      COPILOT_CALENDAR_AUTO_SYNC_ENABLED: "true"
+"""
+    host = revised[HOST].decode().replace("  api:\n", header)
+    return {
+        **revised,
+        HOST: (host + "\nnetworks:\n  yandex-egress:\n    driver: bridge\n").encode(),
+    }
+
+
 def command(*args):
     return sp.check_output(args, cwd=ROOT, text=True).strip()
 
@@ -69,10 +113,10 @@ def atomic(name, content):
     os.replace(tmp.name, path)
 
 
-def guard():
+def guard(ids):
     # Keep expanded secrets in the pipe, never print the Compose document.
     sp.run(
-        ["python3", "guard.py"],
+        ["python3", "guard.py"] + (["--yandex-read"] if "yandex-gate" in ids else []),
         input=stack("config", "--format", "json"),
         text=True,
         check=True,
@@ -80,7 +124,7 @@ def guard():
 
 
 def state(ids):
-    guard()
+    guard(ids)
     for service, (ref, identities) in ids.items():
         cid = stack("ps", "-q", service)
         require(
@@ -128,9 +172,11 @@ def state(ids):
 
 
 def switch(files, ids, snapshot):
+    if "yandex-gate" not in ids and b"  yandex-gate:" in (ROOT / HOST).read_bytes():
+        stack("stop", "yandex-gate")
     for name, data in files.items():
         atomic(name, data)
-    guard()
+    guard(ids)
     stack(
         "up",
         "-d",
@@ -143,6 +189,7 @@ def switch(files, ids, snapshot):
         "240",
         "api",
         "frontend",
+        *(["yandex-gate"] if "yandex-gate" in ids else []),
     )
     require(state(ids) == snapshot, "Unexpected change to persistent installation")
 
@@ -199,7 +246,13 @@ def main():
     original = {k: Path(v).read_bytes() for k, v in original.items()}
     revised = render(original, plan["aliases"])
     undo = plan["undo"]
+    mode = plan["action"]
     current, target = (revised, original) if undo else (original, revised)
+    relay = read_overlay(revised, plan["aliases"]["copilot-api:lite-23"])
+    if mode == "EnableYandexRead":
+        current, target = revised, relay
+    elif mode == "DisableYandexRead":
+        current, target = relay, revised
     for name, expected in plan["files"].items():
         path = ROOT / name
         require(
@@ -217,7 +270,7 @@ def main():
         key.split(":")[0].removeprefix("copilot-"): (key, v[:2])
         for key, v in plan["before"].items()
     }
-    if not undo:
+    if mode == "UpdatePreferences":
         snapshot = state(old)
         existing = set(
             command(
@@ -240,6 +293,33 @@ def main():
     for service in ("api", "frontend"):
         name = f"copilot-{service}:lite-23"
         new[service] = (plan["aliases"][name], plan["after"][name][:2])
+    if mode in {"EnableYandexRead", "DisableYandexRead"}:
+        prepared = {**new, "yandex-gate": new["api"]}
+        previous, following = (
+            (new, prepared) if mode == "EnableYandexRead" else (prepared, new)
+        )
+        snapshot = state(previous)
+        if mode == "EnableYandexRead":
+            require(
+                stack(
+                    "exec",
+                    "-T",
+                    "postgres",
+                    "psql",
+                    "-XAt",
+                    "-U",
+                    "closed",
+                    "-d",
+                    "closed",
+                    "-c",
+                    "select count(*) from system_policy where config->'enabled' ?| array['mail_auto','calendar_auto']",
+                )
+                == "0",
+                "Disable scheduled sync before preparing the relay",
+            )
+        apply(target, following, current, previous, snapshot)
+        print(mode + "_OK", plan["commit"])
+        return
     if undo:
         snapshot = state(new)
     require(

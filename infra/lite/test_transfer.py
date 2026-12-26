@@ -12,8 +12,9 @@ import closed
 STAMP = "20261226T122000Z"
 
 
-def payload(wrong="", corrupt=False):
+def payload(wrong="", corrupt=False, extra=0):
     data = {name: b"\x00\r\n\xff" + name.encode() for name in closed.BACKUP_FILES[:3]}
+    data["database.dump"] += bytes(extra)
     data["VERIFIED"] = (STAMP + "\n").encode()
     data["SHA256SUMS"] = "".join(
         hashlib.sha256(data[n]).hexdigest() + "  " + n + "\n"
@@ -31,6 +32,13 @@ def payload(wrong="", corrupt=False):
 
 
 class Transfer(unittest.TestCase):
+    def test_all_record_boundaries(self):
+        for blocks in range(20):
+            with tempfile.TemporaryDirectory() as folder:
+                closed.unpack_backup(
+                    io.BytesIO(payload(extra=blocks * 512)), Path(folder), STAMP
+                )
+
     def test_strict_archive(self):
         for bad in [
             payload("../escape"),

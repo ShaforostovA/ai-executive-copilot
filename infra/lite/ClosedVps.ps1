@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Build','Benchmark','Publish','Deploy','Check','Account','Resume','Tunnel','Backup','RetryBackup','RestoreVerification','Rollback','Status','PreparePreferences','UpdatePreferences','UndoPreferences','PublishPreferences')]
+    [ValidateSet('Build','Benchmark','Publish','Deploy','Check','Account','Resume','Tunnel','Backup','RetryBackup','RestoreVerification','Rollback','Status','PreparePreferences','UpdatePreferences','UndoPreferences','PublishPreferences','CheckPreferencesCI','EnableYandexRead','DisableYandexRead','VerifyPreferences')]
     [string]$Action='Status'
 )
 $ErrorActionPreference='Stop'

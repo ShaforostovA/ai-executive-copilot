@@ -21,6 +21,31 @@ OLD = (
 
 
 class TestUpdate(unittest.TestCase):
+    def test_health_command_is_read_only(self):
+        import shutil
+        import subprocess
+        from unittest.mock import Mock
+
+        c = Mock()
+        sha = "sha256:" + "a" * 64
+        images = {k: [sha, sha, []] for k in isolated.NAMES}
+        update.verify_remote(
+            c,
+            {
+                "aliases": {k: k for k in images},
+                "before": images,
+                "after": images,
+                "pin": "a" * 64,
+            },
+        )
+        command = c.remote.call_args.args[0]
+        self.assertIn("127.0.0.1:8443", command)
+        self.assertNotIn("docker compose up", command)
+        self.assertNotIn("closed.env", command)
+        shell = Path(shutil.which("git")).parent.parent / "bin/bash.exe"
+        if shell.is_file():
+            subprocess.run([shell, "-n", "-c", command], check=True)
+
     def test_rollback_on_unhealthy_update(self):
         with patch.object(
             switch, "switch", side_effect=[RuntimeError("not ready"), None]

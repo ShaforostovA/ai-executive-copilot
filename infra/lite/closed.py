@@ -497,7 +497,8 @@ def build(diagnostic=False):
 def package(project, tmp, imported, *, diagnostic=False):
     if not diagnostic:
         require(
-            not (out / "PASS").exists(), "Verified build already exists. Use Deploy."
+            not (out / "PASS").exists(),
+            "Verified build already exists. For an installed VPS use PreparePreferences.",
         )
         if out.exists():
             out.rename(out.with_name(out.name + "-partial-" + secrets.token_hex(4)))
@@ -523,6 +524,19 @@ def package(project, tmp, imported, *, diagnostic=False):
     run(sys.executable, "-B", here / "test_isolation.py", env=env)
     run(sys.executable, "-B", here / "validate.py", env=env)
     run(sys.executable, "-B", here / "test_benchmark.py", env=env)
+    for check in ("test_transfer.py", "test_yandex_overlay.py", "test_preferences.py"):
+        run(
+            sys.executable,
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            here,
+            "-p",
+            check,
+            env=env,
+        )
     if diagnostic:
         folder, info = diagnostic_archive()
         import_and_test(
@@ -761,9 +775,10 @@ def unpack_backup(stream, target, stamp):
         end = archive.offset
         require(archive.next() is None, "Unexpected backup member")
         stream.seek(end)
-        padding = stream.read(10241)
+        required = 1024 + (-(end + 1024)) % tarfile.RECORDSIZE
+        padding = stream.read(required + 1)
         require(
-            1024 <= len(padding) <= 10240 and not any(padding),
+            len(padding) == required and not any(padding),
             "Incomplete or trailing archive",
         )
     require(
@@ -894,6 +909,9 @@ def main(action):
         "Rollback",
         "UpdatePreferences",
         "UndoPreferences",
+        "EnableYandexRead",
+        "DisableYandexRead",
+        "VerifyPreferences",
     ):
         keygen = openssh / "ssh-keygen.exe"
         identities = get(
@@ -922,6 +940,10 @@ def main(action):
         "UpdatePreferences",
         "UndoPreferences",
         "PublishPreferences",
+        "CheckPreferencesCI",
+        "EnableYandexRead",
+        "DisableYandexRead",
+        "VerifyPreferences",
     ):
         import preferences_update
 

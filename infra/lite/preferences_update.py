@@ -87,6 +87,34 @@ def prepare(c, folder, undo):
     }
 
 
+def verify_remote(c, info):
+    # Fixed read-only commands. No container environment or user data leaves the server.
+    checks = [
+        "set -eu",
+        "cd /etc/copilot-closed",
+        "echo '" + info["pin"] + "  root.crt' | sha256sum --quiet -c -",
+        "python3 sessions.py health",
+        "systemctl is-active --quiet copilot-lite.service",
+        "systemctl is-active --quiet copilot-metrics.service",
+        "systemctl is-active --quiet copilot-closed-backup.timer",
+        """test "$(docker port copilot-lite-caddy-1 443/tcp)" = 127.0.0.1:8443""",
+        """test "$(docker exec copilot-lite-postgres-1 psql -XAt -U closed -d closed -c 'select version_num from alembic_version')" = lite_20261223_01""",
+    ]
+    for name in isolated.NAMES:
+        service = name.split(":")[0].removeprefix("copilot-")
+        expected = info["after" if name in isolated.APPS else "before"][name]
+        ref = info["aliases"][name] if name in isolated.APPS else name
+        checks.append(
+            "case $(docker inspect -f '{{.State.Running}}|{{.Config.Image}}|{{.Image}}' copilot-lite-"
+            + service
+            + "-1) in "
+            + "|".join("'true|" + ref + "|" + v + "'" for v in expected[:2])
+            + ") ;; *) exit 1 ;; esac"
+        )
+    c.remote("; ".join(checks))
+    print("PREFERENCES_HEALTH_OK", c.sha)
+
+
 def execute(c, action):
     c.source()
     c.scan.scan()
@@ -107,17 +135,28 @@ def execute(c, action):
         "backend/src/copilot_api/infrastructure/database",
         *FILES,
     )
+    require((c.out / "PASS").is_file(), "Run Build for this SHA first.")
+    if action == "CheckPreferencesCI":
+        c.verified()
+        c.ci(preferences=True)
+        print("PREFERENCES_CI_OK", c.sha)
+        return
     if action == "PublishPreferences":
         c.verified()
         return c.ci(publish=True, preferences=True)
     undo = action == "UndoPreferences"
     with tempfile.TemporaryDirectory(dir=c.runtime) as tmp:
         folder = c.Path(tmp)
-        info = prepare(c, folder, undo)
+        info = prepare(
+            c, folder, action not in {"UpdatePreferences", "PreparePreferences"}
+        )
+        info.update(action=action, undo=undo)
+        if action == "VerifyPreferences":
+            return verify_remote(c, info)
         if action == "PreparePreferences":
             print("UPDATE_PACKAGE_CHECKED", c.sha, "No remote operations.")
             return
-        if not undo:
+        if action in {"UpdatePreferences", "EnableYandexRead"}:
             c.ci(preferences=True)
         require(
             input(

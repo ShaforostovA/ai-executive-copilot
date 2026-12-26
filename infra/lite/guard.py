@@ -7,10 +7,14 @@ def require(ok):
         raise SystemExit("Unsafe or unexpected closed configuration")
 
 
+require(sys.argv[1:] in ([], ["--yandex-read"]))
+reading = sys.argv[1:] == ["--yandex-read"]
 config = json.load(sys.stdin)
 services = config["services"]
 require(
-    set(services) == {"api", "postgres", "frontend", "migrate", "budget-init", "caddy"}
+    set(services)
+    == {"api", "postgres", "frontend", "migrate", "budget-init", "caddy"}
+    | ({"yandex-gate"} if reading else set())
 )
 require(config["networks"]["default"]["internal"] is True)
 for name, svc in services.items():
@@ -31,14 +35,72 @@ for name, svc in services.items():
                     and "docker.sock" not in mount["source"]
                 )
             )
-    if name != "caddy":
+    if name == "yandex-gate":
+        require(
+            reading
+            and svc["image"] == services["api"]["image"]
+            and not svc.get("ports")
+            and not svc.get("volumes")
+            and not svc.get("environment")
+        )
+        require(
+            set(svc["networks"]) == {"default", "yandex-egress"}
+            and config["networks"]["yandex-egress"]["driver"] == "bridge"
+        )
+        require(
+            svc["command"] == ["python", "-IBS", "/app/backend/scripts/yandex_gate.py"]
+            and not svc.get("entrypoint")
+        )
+        require(
+            svc["read_only"]
+            and svc["cap_drop"] == ["ALL"]
+            and svc["user"] == "10001:10001"
+        )
+        require(
+            int(svc["mem_limit"]) == 32 * 1048576
+            and float(svc["cpus"]) == 0.03
+            and svc["pids_limit"] == 12
+        )
+        require(
+            not any(
+                svc.get(k)
+                for k in (
+                    "network_mode",
+                    "pid",
+                    "ipc",
+                    "secrets",
+                    "configs",
+                    "extra_hosts",
+                    "dns",
+                )
+            )
+        )
+    elif name != "caddy":
         require(not svc.get("ports") and set(svc.get("networks", {})) <= {"default"})
     if name in ("api", "migrate"):
         e = svc["environment"]
+        prepared = reading and name == "api"
         require(
-            e["COPILOT_YANDEX_IMAP_HOST"] == "127.0.0.1"
-            and e["COPILOT_CALENDAR_CALDAV_BASE_URL"] == "https://127.0.0.1"
+            e["COPILOT_YANDEX_IMAP_HOST"]
+            == ("imap.yandex.com" if prepared else "127.0.0.1")
         )
+        require(
+            e["COPILOT_CALENDAR_CALDAV_BASE_URL"]
+            == ("https://caldav.yandex.ru" if prepared else "https://127.0.0.1")
+        )
+        require(e.get("COPILOT_YANDEX_RELAY") == ("1" if prepared else None))
+        if prepared:
+            require(
+                e["COPILOT_YANDEX_IMAP_PORT"] == "993"
+                and e["COPILOT_YANDEX_ALLOWED_FOLDERS"] == "INBOX"
+            )
+            require(
+                e["COPILOT_YANDEX_AUTO_SYNC_MAX_CONCURRENT"]
+                == e["COPILOT_CALENDAR_AUTO_SYNC_MAX_CONCURRENT"]
+                == "1"
+            )
+        for key in ("YANDEX_AUTO_SYNC_ENABLED", "CALENDAR_AUTO_SYNC_ENABLED"):
+            require(e["COPILOT_" + key] == ("true" if prepared else "false"))
         require(e["COPILOT_DEPLOYMENT_PROFILE"] == "lite")
         require(
             e["COPILOT_ENVIRONMENT"] == "production"
@@ -55,8 +117,6 @@ for name, svc in services.items():
         for k in (
             "GIGACHAT_ENABLED",
             "CALENDAR_WRITE_ENABLED",
-            "YANDEX_AUTO_SYNC_ENABLED",
-            "CALENDAR_AUTO_SYNC_ENABLED",
             "SEMANTIC_ENABLED",
             "ASSISTANT_ENABLED",
             "USE_DEMO_REPOSITORY",
